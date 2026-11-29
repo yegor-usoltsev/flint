@@ -208,37 +208,81 @@ const BranchRow = ({
 const Group = ({
   children,
   count,
+  folded = false,
+  label,
   title,
 }: {
   children: ReactNode;
   count: number;
+  folded?: boolean;
+  label: string;
   title: string;
-}) => (
-  <div className="flex flex-col">
-    <h3
-      className={cn(
-        "text-muted-foreground py-1 text-xs",
-        count === 1 && "sr-only"
+}) => {
+  const list = useId();
+  const [open, setOpen] = useState(false);
+  const shown = !folded || open;
+
+  return (
+    <div className="flex flex-col">
+      {folded ? (
+        <h3 className="flex">
+          <button
+            aria-controls={open ? list : undefined}
+            aria-expanded={open}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-11 items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2 md:h-7"
+            onClick={() => {
+              setOpen(!open);
+            }}
+            type="button"
+          >
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-3 transition-transform duration-(--duration-fast) motion-reduce:transition-none",
+                open && "rotate-90"
+              )}
+            />
+            {count} {label}
+          </button>
+        </h3>
+      ) : (
+        <h3
+          className={cn(
+            "text-muted-foreground py-1 text-xs",
+            count === 1 && "sr-only"
+          )}
+        >
+          {title}
+        </h3>
       )}
-    >
-      {title}
-    </h3>
-    <ul className="flex flex-col">{children}</ul>
-  </div>
-);
+      {shown ? (
+        <ul className="flex flex-col" id={list}>
+          {children}
+        </ul>
+      ) : null}
+    </div>
+  );
+};
 
 const CommitGroup = ({
   commits,
+  folded,
   manyRepos,
 }: {
   commits: GitLink[];
+  folded: boolean;
   manyRepos: boolean;
 }) => {
   const [all, setAll] = useState(false);
   const hidden = commits.length - shownCommits;
 
   return (
-    <Group count={commits.length} title="Commits">
+    <Group
+      count={commits.length}
+      folded={folded}
+      label={commits.length === 1 ? "commit" : "commits"}
+      title="Commits"
+    >
       {(all ? commits : commits.slice(0, shownCommits)).map((link) => (
         <LinkRow
           icon={<GitCommitHorizontalIcon aria-hidden className="size-3.5" />}
@@ -378,14 +422,23 @@ export const IssueDevelopment = ({
       {collapsible && !expanded ? null : (
         <div className="flex flex-col" id={details}>
           {pulls.length > 0 ? (
-            <Group count={pulls.length} title="Pull requests">
+            <Group
+              count={pulls.length}
+              label="pull requests"
+              title="Pull requests"
+            >
               {pulls.map((link) => (
                 <PullRequestRow key={link.id} link={link} />
               ))}
             </Group>
           ) : null}
           {branches.length > 0 ? (
-            <Group count={branches.length} title="Branches">
+            <Group
+              count={branches.length}
+              folded={pulls.length > 0}
+              label={branches.length === 1 ? "branch" : "branches"}
+              title="Branches"
+            >
               {branches.map((link) => (
                 <BranchRow
                   key={link.id}
@@ -396,7 +449,11 @@ export const IssueDevelopment = ({
             </Group>
           ) : null}
           {commits.length > 0 ? (
-            <CommitGroup commits={commits} manyRepos={manyRepos} />
+            <CommitGroup
+              commits={commits}
+              folded={pulls.length > 0 || branches.length > 0}
+              manyRepos={manyRepos}
+            />
           ) : null}
         </div>
       )}
