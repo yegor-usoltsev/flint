@@ -78,6 +78,7 @@ APP_URL=https://flint.example.com bun run gitea:external-tracker acme alice/webs
 | `EMBEDDING_TIMEOUT_MS` | `30000` | Embeddings request timeout while indexing |
 | `SEARCH_EMBEDDING_TIMEOUT_MS` | `1500` | How long search waits for semantic results before returning full-text ones |
 | `SEARCH_EMBEDDINGS_PER_MINUTE` | `300` | Query embeddings per account and minute; the search box asks for one per typed character |
+| `JEV_API_KEY` | empty | Turns on Jev, which suggests an issue's priority and labels on request; the issue's title and description, the project and the workspace's label names go to TypeSafe |
 | `UPLOADS_PER_USER` | `4` | Uploads an account can run at once; more answer 429 |
 | `STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
 | `PORT` | `3000` | Listening port |

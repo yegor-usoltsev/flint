@@ -75,6 +75,7 @@ const EnvSchema = v.object({
   EMBEDDING_MODEL: v.optional(Required, "perplexity/pplx-embed-v1-0.6b"),
   EMBEDDING_TIMEOUT_MS: positive("30000"),
   INSTANCE_ADMINS: v.optional(Usernames, ""),
+  JEV_API_KEY: v.optional(v.pipe(v.string(), v.trim()), ""),
   MAX_UPLOAD_BYTES: v.optional(
     v.pipe(
       v.string(),

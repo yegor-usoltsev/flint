@@ -23,12 +23,19 @@ interface EventOptions {
   from?: IssueEvent["fromValue"];
   to?: IssueEvent["toValue"];
   viaApi?: boolean;
+  viaJev?: boolean;
 }
 
 const event = (
   kind: IssueEvent["kind"],
   minutes: number,
-  { actor = alice, from = null, to = null, viaApi = false }: EventOptions = {}
+  {
+    actor = alice,
+    from = null,
+    to = null,
+    viaApi = false,
+    viaJev = false,
+  }: EventOptions = {}
 ): IssueEvent => {
   sequence += 1;
 
@@ -40,6 +47,7 @@ const event = (
     kind,
     toValue: to,
     viaApi,
+    viaJev,
   };
 };
 
@@ -94,6 +102,18 @@ describe("activityFeed", () => {
         event("label_added", 1, { to: "ui" }),
       ])
     ).toEqual([[{ added: ["ui"], kind: "labels", removed: [] }]]);
+  });
+
+  test("keeps changes by Jev apart from the same user's own", () => {
+    expect(
+      changes([
+        event("priority", 0, { from: 0, to: 2, viaJev: true }),
+        event("priority", 1, { from: 2, to: 3 }),
+      ])
+    ).toEqual([
+      [{ from: 0, kind: "priority", to: 2 }],
+      [{ from: 2, kind: "priority", to: 3 }],
+    ]);
   });
 
   test("collapses consecutive status changes to first and last", () => {

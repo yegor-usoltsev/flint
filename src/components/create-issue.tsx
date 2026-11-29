@@ -7,6 +7,7 @@ import type { RefObject, ReactNode } from "react";
 
 import { AttachButton } from "~/components/attach-button";
 import { IssueProperties } from "~/components/issue-properties";
+import { JevButton } from "~/components/jev-button";
 import { LazyMarkdownEditor } from "~/components/lazy-editor";
 import type { MarkdownEditorHandle } from "~/components/markdown-editor";
 import { SubmitHint } from "~/components/shortcuts-dialog";
@@ -499,6 +500,13 @@ const CreateForm = ({
             changeProperties(withLabelChanges(properties, patch));
           }}
           project={project}
+        />
+        <JevButton
+          onSuggest={(patch) => {
+            changeProperties(withLabelChanges(properties, patch));
+          }}
+          project={project}
+          text={{ description, title }}
         />
       </div>
       <div className="bg-surface-1 flex items-center gap-3 border-t px-4 py-2.5 sm:rounded-b-xl">

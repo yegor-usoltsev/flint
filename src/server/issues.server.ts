@@ -32,14 +32,14 @@ import { publish } from "~/server/realtime.server";
 
 const UuidSchema = v.pipe(v.string(), v.uuid());
 
-const TitleSchema = v.pipe(
+export const TitleSchema = v.pipe(
   v.string(),
   v.trim(),
   v.nonEmpty(),
   v.maxLength(500)
 );
 
-const DescriptionSchema = v.pipe(v.string(), v.maxLength(200_000));
+export const DescriptionSchema = v.pipe(v.string(), v.maxLength(200_000));
 const PrioritySchema = v.picklist([0, 1, 2, 3, 4]);
 
 const isSortKey = (key: string) => {
@@ -409,10 +409,10 @@ export const recordEvents = async (
 
   await tx`
     insert into issue_events (
-      id, issue_id, actor_id, via_token_id, kind, from_value, to_value
+      id, issue_id, actor_id, via_token_id, via_jev, kind, from_value, to_value
     )
     select e.id, ${issueId}, ${actor.userId}, ${actor.tokenId ?? null},
-      e.kind, e.from_value, e.to_value
+      ${actor.viaJev === true}, e.kind, e.from_value, e.to_value
     from jsonb_to_recordset(${rows}::jsonb)
       as e(id uuid, kind text, from_value jsonb, to_value jsonb)
   `;
@@ -675,7 +675,7 @@ const changedColumns = (
   return columns;
 };
 
-const summaryOf = ({
+export const summaryOf = ({
   deletedAt: _deletedAt,
   description: _description,
   links: _links,
@@ -851,6 +851,7 @@ export const listIssueEvents = async (actor: Actor, key: string) => {
   return await db<IssueEvent[]>`
     select e.id, e.kind, e.from_value as "fromValue", e.to_value as "toValue",
       e.created_at as "createdAt", e.via_token_id is not null as "viaApi",
+      e.via_jev as "viaJev",
       case when u.id is null then null else ${userRef} end as actor
     from issue_events e
     left join users u on u.id = e.actor_id

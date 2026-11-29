@@ -6,6 +6,7 @@ import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { embeddingsEnabled } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
+import { jevEnabled } from "~/server/jev.server";
 import { listWorkspaces } from "~/server/workspaces.server";
 
 export interface GiteaProfile {
@@ -80,6 +81,7 @@ export const getMe = async (actor: Actor): Promise<Me> => {
   return {
     ...user,
     giteaUrl: env.GITEA_PUBLIC_URL,
+    jev: jevEnabled(),
     semanticSearch: embeddingsEnabled(),
     trashDays: env.TRASH_RETENTION_DAYS,
     workspaces,

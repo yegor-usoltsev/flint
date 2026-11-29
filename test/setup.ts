@@ -96,3 +96,7 @@ if (process.env["LIVE_EMBEDDINGS"] !== "1") {
     EMBEDDING_API_URL: "https://embeddings.test/api/v1",
   });
 }
+
+if (process.env["LIVE_JEV"] !== "1") {
+  process.env["JEV_API_KEY"] = "";
+}
