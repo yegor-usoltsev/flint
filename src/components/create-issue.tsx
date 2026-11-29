@@ -225,6 +225,11 @@ const useSubmitIssue = () => {
   return submit;
 };
 
+const defaultStatus = (statuses: ProjectDetail["statuses"]) =>
+  statuses.find((status) => status.category === "backlog") ??
+  statuses.find((status) => status.category === "unstarted") ??
+  statuses[0];
+
 const defaultProperties = (
   project: ProjectDetail,
   statusId?: string
@@ -232,11 +237,7 @@ const defaultProperties = (
   assigneeId: null,
   labelIds: [],
   priority: 0,
-  statusId:
-    statusId ??
-    project.statuses.find((status) => status.category === "unstarted")?.id ??
-    project.statuses[0]?.id ??
-    "",
+  statusId: statusId ?? defaultStatus(project.statuses)?.id ?? "",
 });
 
 const ProjectPicker = ({
