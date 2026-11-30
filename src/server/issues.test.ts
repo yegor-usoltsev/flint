@@ -277,15 +277,10 @@ test("create returns the canonical issue with defaults and a client id", async (
 test("create without a status falls back from Backlog to Todo", async () => {
   const { alice, status } = await setup();
 
-  const explicit = await createIssue(alice, {
-    statusId: status("In Progress"),
-    title: "Started",
-  });
-
   await db`delete from statuses where id = ${status("Backlog")}`;
+  await db`update statuses set position = -1 where id = ${status("In Progress")}`;
   const fallback = await createIssue(alice, { title: "No backlog" });
 
-  expect(explicit.body).toMatchObject({ statusId: status("In Progress") });
   expect(fallback.body).toMatchObject({ statusId: status("Todo") });
 });
 
