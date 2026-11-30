@@ -23,7 +23,8 @@ import {
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import { Mapping } from "@tiptap/pm/transform";
+import type { Transaction } from "@tiptap/pm/state";
+import { Mapping, ReplaceStep } from "@tiptap/pm/transform";
 import { StarterKit } from "@tiptap/starter-kit";
 import type { createLowlight } from "lowlight";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
@@ -290,9 +291,20 @@ const adjacentLists = (doc: ProseMirrorNode) => {
   return joins;
 };
 
+const replacesDocument = (transaction: Transaction) =>
+  transaction.steps.some(
+    (step, index) =>
+      step instanceof ReplaceStep &&
+      step.from === 0 &&
+      step.to === transaction.docs[index]?.content.size
+  );
+
 const joinAdjacentLists = new Plugin({
   appendTransaction: (transactions, oldState, state) => {
-    if (!transactions.some((transaction) => transaction.docChanged)) {
+    if (
+      !transactions.some((transaction) => transaction.docChanged) ||
+      transactions.some(replacesDocument)
+    ) {
       return null;
     }
 

@@ -6,6 +6,7 @@ import { listHelpers } from "@tiptap/extension-list";
 import { MarkdownManager } from "@tiptap/markdown";
 
 import { markdownExtensions } from "~/lib/markdown";
+import { normalizeMarkdown } from "~/lib/markdown-changes";
 
 const manager = new MarkdownManager({ extensions: markdownExtensions() });
 
@@ -543,6 +544,9 @@ describe("editor blocks", () => {
     });
 
     expect(editor.state.doc.child(1).type.name).toBe("bulletList");
+    expect(
+      normalizeMarkdown(editor.state, manager, "- one\n\n* two\n\nend?")
+    ).toBe("- one\n\n- two\n\nend?");
   });
 
   test("drops empty paragraphs before a block that starts a list item", () => {
