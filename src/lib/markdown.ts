@@ -21,7 +21,9 @@ import {
   TableView,
 } from "@tiptap/extension-table";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
+import { Mapping } from "@tiptap/pm/transform";
 import { StarterKit } from "@tiptap/starter-kit";
 import type { createLowlight } from "lowlight";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
@@ -270,25 +272,39 @@ const withLeadingParagraph = (content: JSONContent[] = []) => {
     : [{ type: "paragraph" }, ...rest];
 };
 
+const adjacentLists = (doc: ProseMirrorNode) => {
+  const joins: number[] = [];
+
+  doc.descendants((node, pos, parent, index) => {
+    if (
+      index > 0 &&
+      node.type.isInGroup("list") &&
+      parent?.child(index - 1).sameMarkup(node) === true
+    ) {
+      joins.push(pos);
+    }
+
+    return !node.isTextblock;
+  });
+
+  return joins;
+};
+
 const joinAdjacentLists = new Plugin({
-  appendTransaction: (transactions, _, state) => {
+  appendTransaction: (transactions, oldState, state) => {
     if (!transactions.some((transaction) => transaction.docChanged)) {
       return null;
     }
 
-    const joins: number[] = [];
+    const mapping = new Mapping(
+      transactions.flatMap((transaction) => transaction.mapping.maps)
+    );
 
-    state.doc.descendants((node, pos, parent, index) => {
-      if (
-        index > 0 &&
-        node.type.isInGroup("list") &&
-        parent?.child(index - 1).sameMarkup(node) === true
-      ) {
-        joins.push(pos);
-      }
+    const existing = new Set(
+      adjacentLists(oldState.doc).map((pos) => mapping.map(pos))
+    );
 
-      return !node.isTextblock;
-    });
+    const joins = adjacentLists(state.doc).filter((pos) => !existing.has(pos));
 
     if (joins.length === 0) {
       return null;

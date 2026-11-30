@@ -527,6 +527,24 @@ describe("editor blocks", () => {
     );
   });
 
+  test("keeps lists apart that an edit did not bring together", () => {
+    const editor = new Editor({
+      content: "- one\n\n* two\n\nend",
+      contentType: "markdown",
+      extensions: markdownExtensions(),
+    });
+
+    editor.view.updateState(
+      editor.state.reconfigure({ plugins: editor.extensionManager.plugins })
+    );
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, {
+      text: "!",
+      type: "text",
+    });
+
+    expect(editor.state.doc.child(1).type.name).toBe("bulletList");
+  });
+
   test("drops empty paragraphs before a block that starts a list item", () => {
     const empty = { type: "paragraph" };
 
