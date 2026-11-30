@@ -21,6 +21,10 @@ import {
   TableView,
 } from "@tiptap/extension-table";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
+import type { Transaction } from "@tiptap/pm/state";
+import { Mapping, ReplaceStep } from "@tiptap/pm/transform";
 import { StarterKit } from "@tiptap/starter-kit";
 import type { createLowlight } from "lowlight";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
@@ -269,7 +273,69 @@ const withLeadingParagraph = (content: JSONContent[] = []) => {
     : [{ type: "paragraph" }, ...rest];
 };
 
+const adjacentLists = (doc: ProseMirrorNode) => {
+  const joins: number[] = [];
+
+  doc.descendants((node, pos, parent, index) => {
+    if (
+      index > 0 &&
+      node.type.isInGroup("list") &&
+      parent?.child(index - 1).sameMarkup(node) === true
+    ) {
+      joins.push(pos);
+    }
+
+    return !node.isTextblock;
+  });
+
+  return joins;
+};
+
+const replacesDocument = (transaction: Transaction) =>
+  transaction.steps.some(
+    (step, index) =>
+      step instanceof ReplaceStep &&
+      step.from === 0 &&
+      step.to === transaction.docs[index]?.content.size
+  );
+
+const joinAdjacentLists = new Plugin({
+  appendTransaction: (transactions, oldState, state) => {
+    if (
+      !transactions.some((transaction) => transaction.docChanged) ||
+      transactions.some(replacesDocument)
+    ) {
+      return null;
+    }
+
+    const mapping = new Mapping(
+      transactions.flatMap((transaction) => transaction.mapping.maps)
+    );
+
+    const existing = new Set(
+      adjacentLists(oldState.doc).map((pos) => mapping.map(pos))
+    );
+
+    const joins = adjacentLists(state.doc).filter((pos) => !existing.has(pos));
+
+    if (joins.length === 0) {
+      return null;
+    }
+
+    const { tr } = state;
+
+    for (const pos of joins.toReversed()) {
+      tr.join(pos);
+    }
+
+    return tr;
+  },
+});
+
 const listItem = ListItem.extend({
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), joinAdjacentLists];
+  },
   parseMarkdown(token, helpers) {
     if (
       token.tokens?.[0]?.type === "heading" &&

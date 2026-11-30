@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { getSchema } from "@tiptap/core";
+import { Editor, getSchema } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
+import { listHelpers } from "@tiptap/extension-list";
 import { MarkdownManager } from "@tiptap/markdown";
 
 import { markdownExtensions } from "~/lib/markdown";
+import { normalizeMarkdown } from "~/lib/markdown-changes";
 
 const manager = new MarkdownManager({ extensions: markdownExtensions() });
 
@@ -492,6 +494,60 @@ describe("editor blocks", () => {
       expect(roundTrip(expected)).toBe(expected);
     }
   );
+
+  test("keeps one list after Backspace deletes an emptied item", () => {
+    const editor = new Editor({
+      content: "1. one\n2. two\n3. three\n4. four\n5. five",
+      contentType: "markdown",
+      extensions: markdownExtensions(),
+    });
+
+    editor.view.updateState(
+      editor.state.reconfigure({ plugins: editor.extensionManager.plugins })
+    );
+
+    let four = 0;
+
+    editor.state.doc.descendants((node, pos) => {
+      if (node.text === "four") {
+        four = pos;
+      }
+    });
+
+    editor
+      .chain()
+      .deleteRange({ from: four, to: four + 4 })
+      .setTextSelection(four)
+      .run();
+    listHelpers.handleBackspace(editor, "listItem", ["orderedList"]);
+    listHelpers.handleBackspace(editor, "listItem", ["orderedList"]);
+
+    expect(editor.state.doc.child(0).childCount).toBe(4);
+    expect(editor.getMarkdown().trimEnd()).toBe(
+      "1. one\n2. two\n3. three\n4. five"
+    );
+  });
+
+  test("keeps lists apart that an edit did not bring together", () => {
+    const editor = new Editor({
+      content: "- one\n\n* two\n\nend",
+      contentType: "markdown",
+      extensions: markdownExtensions(),
+    });
+
+    editor.view.updateState(
+      editor.state.reconfigure({ plugins: editor.extensionManager.plugins })
+    );
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, {
+      text: "!",
+      type: "text",
+    });
+
+    expect(editor.state.doc.child(1).type.name).toBe("bulletList");
+    expect(
+      normalizeMarkdown(editor.state, manager, "- one\n\n* two\n\nend?")
+    ).toBe("- one\n\n- two\n\nend?");
+  });
 
   test("drops empty paragraphs before a block that starts a list item", () => {
     const empty = { type: "paragraph" };
