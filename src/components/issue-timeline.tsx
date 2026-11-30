@@ -312,7 +312,7 @@ const EventRow = ({
       </span>
       <span className="text-muted-foreground min-w-0 leading-4">
         {item.viaJev ? (
-          <span className="font-medium">Jev</span>
+          <span className="font-medium">Autofill</span>
         ) : (
           <Author user={item.actor} viaApi={item.viaApi} />
         )}{" "}

@@ -142,7 +142,7 @@ const suggest = async (
     );
   } catch (error) {
     log.warn({ err: error }, "Jev request failed");
-    throw new ApiError(502, "jev_failed", "Jev did not answer; try again");
+    throw new ApiError(502, "jev_failed", "Autofill did not answer; try again");
   }
 
   const answer = answers["priority"];
@@ -171,7 +171,7 @@ const suggest = async (
 
 const requireJev = () => {
   if (!jevEnabled()) {
-    throw new ApiError(503, "jev_disabled", "Jev is not configured");
+    throw new ApiError(503, "jev_disabled", "Autofill is not configured");
   }
 };
 
