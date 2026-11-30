@@ -55,7 +55,7 @@ const handleKey = (pswp: PhotoSwipe, key: string) => {
 };
 
 const downloadIcon =
-  '<svg aria-hidden="true" class="pswp__icn" viewBox="0 0 32 32" width="32" height="32"><path d="M16 7v12m-5-5 5 5 5-5M8 21v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" style="fill:none;stroke:var(--pswp-icon-color);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"/></svg>';
+  '<svg aria-hidden="true" class="pswp__icn" viewBox="0 0 32 32" width="32" height="32"><path class="pswp__icn-shadow" d="M16 7v12m-5-5 5 5 5-5M8 21v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" style="stroke-width:calc(2px + var(--pswp-icon-stroke-width));stroke-linecap:round;stroke-linejoin:round"/><path d="M16 7v12m-5-5 5 5 5-5M8 21v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" style="fill:none;stroke:var(--pswp-icon-color);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"/></svg>';
 
 const sizes = new Map<string, { height: number; width: number }>();
 

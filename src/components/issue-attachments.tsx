@@ -2,8 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { DownloadIcon, FileIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import type { MouseEvent } from "react";
 
 import { AttachButton } from "~/components/attach-button";
+import { MediaViewer } from "~/components/media-viewer";
+import type { ViewerItem } from "~/components/media-viewer";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +22,7 @@ import { api } from "~/lib/api";
 import type { Attachment, Issue } from "~/lib/api-types";
 import { newId } from "~/lib/ids";
 import { formatRelative } from "~/lib/issue-view";
-import { isInlineImage } from "~/lib/media-html";
+import { isInlineImage, mediaKind } from "~/lib/media-html";
 import { notifyError } from "~/lib/notify";
 import { formatBytes, uploadFile } from "~/lib/uploads";
 
@@ -47,6 +50,9 @@ const Preview = ({ attachment }: { attachment: Attachment }) => {
     </span>
   );
 };
+
+const modified = (event: MouseEvent) =>
+  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 
 const actionClass =
   "text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-7 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 md:opacity-0 md:group-hover/attachment:opacity-100 md:focus-visible:opacity-100 [&_svg]:size-3.5";
@@ -132,7 +138,25 @@ export const AttachmentList = ({
     useAttachments(id, path);
 
   const [deleting, setDeleting] = useState<Attachment | null>(null);
-  const empty = attachments.length === 0 && uploads.length === 0;
+
+  const [viewing, setViewing] = useState<{
+    index: number;
+    items: ViewerItem[];
+  } | null>(null);
+
+  const view = (index: number) => {
+    setViewing({
+      index,
+      items: attachments.map((attachment) => ({
+        kind: mediaKind(attachment) ?? "file",
+        name: attachment.filename,
+        size: attachment.size,
+        src: attachment.url,
+      })),
+    });
+  };
+
+  const empty = attachments.length + uploads.length === 0 && viewing === null;
 
   if ((compact || !editable) && !failed && empty) {
     return null;
@@ -160,16 +184,36 @@ export const AttachmentList = ({
         </p>
       ) : null}
       <ul className="flex flex-col">
-        {attachments.map((attachment) => (
+        {attachments.map((attachment, index) => (
           <li
             className="group/attachment hover:bg-accent/60 -mx-2 flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1"
             key={attachment.id}
           >
-            <Preview attachment={attachment} />
+            {mediaKind(attachment) === null ? (
+              <Preview attachment={attachment} />
+            ) : (
+              <button
+                aria-hidden
+                className="shrink-0"
+                onClick={() => {
+                  view(index);
+                }}
+                tabIndex={-1}
+                type="button"
+              >
+                <Preview attachment={attachment} />
+              </button>
+            )}
             <span className="flex min-w-0 flex-1 flex-col">
               <a
                 className="truncate hover:underline"
                 href={attachment.url}
+                onClick={(event) => {
+                  if (mediaKind(attachment) !== null && !modified(event)) {
+                    event.preventDefault();
+                    view(index);
+                  }
+                }}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -220,6 +264,15 @@ export const AttachmentList = ({
           </li>
         ))}
       </ul>
+      <MediaViewer
+        index={viewing?.index ?? null}
+        items={viewing?.items ?? []}
+        onIndex={(index) => {
+          setViewing((current) =>
+            index === null || current === null ? null : { ...current, index }
+          );
+        }}
+      />
       <AlertDialog
         onOpenChange={(open) => {
           if (!open) {
