@@ -9,6 +9,7 @@ import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 import {
   createIssue,
+  deleteIssue,
   listIssueEvents,
   updateIssue,
 } from "~/server/issues.server";
@@ -282,6 +283,32 @@ test.skipIf(live)(
     `;
 
     expect(row?.version).toBe(1);
+  }
+);
+
+test.skipIf(live)(
+  "a deleted issue answers 409 without asking Jev",
+  async () => {
+    const { auth, root } = await setup();
+    const bodies = stubJev(confident);
+
+    const issue = await createIssue(root, "ENG", {
+      assigneeId: null,
+      description: "",
+      labelIds: [],
+      priority: 0,
+      title: "Gone",
+    });
+
+    await deleteIssue(root, issue.key);
+
+    const response = await triage(auth, { issueKey: issue.key });
+
+    expect(response).toMatchObject({
+      body: { error: { code: "deleted" } },
+      status: 409,
+    });
+    expect(bodies).toHaveLength(0);
   }
 );
 

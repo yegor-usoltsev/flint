@@ -194,6 +194,10 @@ export const triage = async (
     throw new ApiError(404, "not_found", `Issue ${issue.key} not found`);
   }
 
+  if (issue.deletedAt !== null) {
+    throw new ApiError(409, "deleted", `${issue.key} is deleted`, issue);
+  }
+
   requireJev();
 
   const suggestion = await suggest(project, workspaceId, issue);
