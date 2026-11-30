@@ -507,8 +507,11 @@ const CreateForm = ({
           onSuggest={(patch) => {
             setProperties((current) => {
               const next = withLabelChanges(current, patch);
+              const capped = { ...next, labelIds: next.labelIds.slice(0, 100) };
 
-              return { ...next, labelIds: next.labelIds.slice(0, 100) };
+              savedProperties.set(project.key, capped);
+
+              return capped;
             });
           }}
           project={project}

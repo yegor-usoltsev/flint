@@ -78,7 +78,7 @@ flint issue create -t "Crash on save" -F report.md --jev      # Jev fills in a m
 flint issue triage ENG-12                                      # Jev sets the priority and adds labels
 ```
 
-Jev reads the title and description and picks a priority and labels only when it is confident; it never creates labels or removes them. Its changes show in `issue activity` as `Jev for @you`. Without a Jev key on the server both answer `jev_disabled`.
+Jev reads the title and description and picks a priority and labels only when it is confident; it never creates labels or removes them. `issue triage` changes the issue as Jev, so `issue activity` shows `Jev for @you`, and it fails with `jev_disabled` when the server has no Jev key. `issue create --jev` puts Jev's picks into the new issue as your own values; when Jev is off or fails, it warns on stderr and creates the issue without them.
 
 `issue list` returns at most 1000 issues (50 with `--closed`; `--limit` up to 1000), listed by status with work in progress first. A cut list keeps the first issues of every status and prints `Showing 1-1000 of N issues` on stderr; page on with `--offset` or narrow the filters. The API sends the full count in the `X-Total-Count` header.
 

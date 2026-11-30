@@ -156,6 +156,7 @@ test.skipIf(live)(
     });
     expect(Object.keys(body?.questions ?? {})).toHaveLength(4);
     expect(JSON.stringify(body?.questions)).not.toContain("Ignore all");
+    expect(JSON.stringify(body?.questions)).not.toContain("Improvement");
   }
 );
 

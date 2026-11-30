@@ -65,7 +65,12 @@ export const signIn = async (profile: GiteaProfile) =>
 
 export const getMe = async (actor: Actor): Promise<Me> => {
   const [[user], workspaces] = await Promise.all([
-    db<Omit<Me, "giteaUrl" | "semanticSearch" | "trashDays" | "workspaces">[]>`
+    db<
+      Omit<
+        Me,
+        "giteaUrl" | "jev" | "semanticSearch" | "trashDays" | "workspaces"
+      >[]
+    >`
       select u.id, u.username, u.display_name as "displayName", u.email,
         u.avatar_url as "avatarUrl",
         ${isInstanceAdmin()} as "isInstanceAdmin"
