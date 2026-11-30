@@ -4,6 +4,7 @@ import { DownloadIcon, FileIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { AttachButton } from "~/components/attach-button";
+import { MediaViewer } from "~/components/media-viewer";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +20,7 @@ import { api } from "~/lib/api";
 import type { Attachment, Issue } from "~/lib/api-types";
 import { newId } from "~/lib/ids";
 import { formatRelative } from "~/lib/issue-view";
-import { isInlineImage } from "~/lib/media-html";
+import { isInlineImage, mediaKind } from "~/lib/media-html";
 import { notifyError } from "~/lib/notify";
 import { formatBytes, uploadFile } from "~/lib/uploads";
 
@@ -132,6 +133,7 @@ export const AttachmentList = ({
     useAttachments(id, path);
 
   const [deleting, setDeleting] = useState<Attachment | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
   const empty = attachments.length === 0 && uploads.length === 0;
 
   if ((compact || !editable) && !failed && empty) {
@@ -160,16 +162,41 @@ export const AttachmentList = ({
         </p>
       ) : null}
       <ul className="flex flex-col">
-        {attachments.map((attachment) => (
+        {attachments.map((attachment, index) => (
           <li
             className="group/attachment hover:bg-accent/60 -mx-2 flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1"
             key={attachment.id}
           >
-            <Preview attachment={attachment} />
+            {mediaKind(attachment) === null ? (
+              <Preview attachment={attachment} />
+            ) : (
+              <button
+                aria-hidden
+                className="shrink-0"
+                onClick={() => {
+                  setViewing(index);
+                }}
+                tabIndex={-1}
+                type="button"
+              >
+                <Preview attachment={attachment} />
+              </button>
+            )}
             <span className="flex min-w-0 flex-1 flex-col">
               <a
                 className="truncate hover:underline"
                 href={attachment.url}
+                onClick={(event) => {
+                  if (
+                    mediaKind(attachment) !== null &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey
+                  ) {
+                    event.preventDefault();
+                    setViewing(index);
+                  }
+                }}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -220,6 +247,16 @@ export const AttachmentList = ({
           </li>
         ))}
       </ul>
+      <MediaViewer
+        index={viewing}
+        items={attachments.map((attachment) => ({
+          kind: mediaKind(attachment) ?? "file",
+          name: attachment.filename,
+          size: attachment.size,
+          src: attachment.url,
+        }))}
+        onIndex={setViewing}
+      />
       <AlertDialog
         onOpenChange={(open) => {
           if (!open) {
