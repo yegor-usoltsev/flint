@@ -22,6 +22,7 @@ export interface Me {
   giteaUrl: string;
   id: string;
   isInstanceAdmin: boolean;
+  jev: boolean;
   semanticSearch: boolean;
   trashDays: number;
   username: string;
@@ -175,6 +176,12 @@ export interface Issue extends IssueSummary {
   links: GitLink[];
 }
 
+export interface JevTriage {
+  issue: Issue | null;
+  labelIds: string[];
+  priority: Priority | null;
+}
+
 export interface Comment {
   author: UserRef;
   body: string;
@@ -211,6 +218,7 @@ export interface IssueEvent {
   kind: IssueEventKind;
   toValue: IssueEventValue;
   viaApi: boolean;
+  viaJev: boolean;
 }
 
 export type WikiNodeKind = "folder" | "page";

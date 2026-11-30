@@ -540,6 +540,7 @@ const listIssues = async (options: ListOptions): Promise<Output> => {
 };
 
 interface CreateOptions extends PropertyOptions, Scope {
+  jev?: boolean;
   title: string;
 }
 
@@ -563,16 +564,37 @@ const createIssue = async (options: CreateOptions): Promise<Output> => {
     );
   }
 
+  const body = {
+    ...(await properties(lookup, project, options, description)),
+    labelIds: await resolveLabels(lookup, project.workspaceSlug, options.label),
+    title: options.title,
+  };
+
+  if (
+    options.jev === true &&
+    (body.priority === undefined || body.labelIds.length === 0)
+  ) {
+    try {
+      const suggestion = await call(
+        lookup.config,
+        "POST /projects/:key/triage",
+        { body: { description, title: options.title }, params: { key } }
+      );
+
+      body.priority ??= suggestion.priority ?? undefined;
+
+      if (body.labelIds.length === 0) {
+        body.labelIds = suggestion.labelIds;
+      }
+    } catch (error) {
+      process.stderr.write(
+        `Jev skipped: ${error instanceof Error ? error.message : String(error)}\n`
+      );
+    }
+  }
+
   const issue = await call(lookup.config, "POST /projects/:key/issues", {
-    body: {
-      ...(await properties(lookup, project, options, description)),
-      labelIds: await resolveLabels(
-        lookup,
-        project.workspaceSlug,
-        options.label
-      ),
-      title: options.title,
-    },
+    body,
     params: { key },
   });
 
@@ -652,6 +674,16 @@ const eventChange = async (
     : "";
 };
 
+const eventActor = (event: IssueEvent) => {
+  const actor = `@${event.actor?.username ?? "system"}`;
+
+  if (event.viaJev) {
+    return `Jev for ${actor}`;
+  }
+
+  return event.viaApi ? `${actor} via API` : actor;
+};
+
 const issueActivity = async (key: string): Promise<Output> => {
   const lookup = lookups(await readConfig());
 
@@ -667,7 +699,7 @@ const issueActivity = async (key: string): Promise<Output> => {
       const rows = await Promise.all(
         events.map(async (event) => [
           localTime(event.createdAt),
-          `@${event.actor?.username ?? "system"}${event.viaApi ? " via API" : ""}`,
+          eventActor(event),
           event.kind.replace("_", " "),
           await eventChange(lookup, project, event),
         ])
@@ -867,6 +899,7 @@ export const registerIssues = (program: Command) => {
       )
   )
     .option(labelFlag, "label name (repeatable)", collect)
+    .option("--jev", "let Jev fill in a missing priority and labels")
     .action(
       action(async (options: CreateOptions) => {
         if (options.title === undefined) {
@@ -919,6 +952,27 @@ export const registerIssues = (program: Command) => {
     .argument("<item...>", "item number (1-based) or text it contains")
     .option("--uncheck", "clear the box instead")
     .action(action(checkItem));
+
+  issue
+    .command("triage")
+    .description("Let Jev set the priority and add labels")
+    .argument(...keyArgument)
+    .action(
+      action(async (key: string) => {
+        const lookup = lookups(await readConfig());
+
+        const { issue: triaged } = await call(
+          lookup.config,
+          "POST /projects/:key/triage",
+          { body: { issueKey: key }, params: { key: projectKeyOf(key) } }
+        );
+
+        return issueOutput(
+          lookup,
+          triaged ?? (await getIssue(lookup.config, key))
+        );
+      })
+    );
 
   issue
     .command("activity")

@@ -16,6 +16,7 @@ import { findSessionUser, hashToken } from "~/server/sessions.server";
 export interface Actor {
   tokenId?: string;
   userId: string;
+  viaJev?: boolean;
   workspaceIds?: string[];
 }
 

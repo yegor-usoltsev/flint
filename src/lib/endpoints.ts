@@ -9,6 +9,7 @@ import type {
   Issue,
   IssueEvent,
   IssueSummary,
+  JevTriage,
   Label,
   LabelSummary,
   Me,
@@ -33,6 +34,7 @@ import type {
   CreateIssueSchema,
   UpdateIssueSchema,
 } from "~/server/issues.server";
+import type { TriageSchema } from "~/server/jev.server";
 import type {
   CreateLabelSchema,
   UpdateLabelSchema,
@@ -194,6 +196,10 @@ export interface Endpoints {
   "POST /projects/:key/issues": {
     body: In<typeof CreateIssueSchema>;
     response: Issue;
+  };
+  "POST /projects/:key/triage": {
+    body: In<typeof TriageSchema>;
+    response: JevTriage;
   };
   "POST /wiki/:pageId/attachments": { body: FormData; response: Attachment };
   "POST /wiki/:pageId/move": {

@@ -15,6 +15,7 @@ import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/
 import { Route as projectRoute } from "~/routes/api/v1/projects/$key/index";
 import { Route as issueCountsRoute } from "~/routes/api/v1/projects/$key/issue-counts";
 import { Route as projectIssuesRoute } from "~/routes/api/v1/projects/$key/issues";
+import { Route as projectTriageRoute } from "~/routes/api/v1/projects/$key/triage";
 import { Route as trashIssueRoute } from "~/routes/api/v1/trash/issues/$issueKey";
 import { Route as trashPageRoute } from "~/routes/api/v1/trash/wiki/$pageId";
 import { Route as pageAttachmentsRoute } from "~/routes/api/v1/wiki/$pageId/attachments";
@@ -328,6 +329,11 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       body: issueBody,
       params: key,
       route: projectIssuesRoute,
+    },
+    "POST /projects/:key/triage": {
+      body: { title: "Sort me" },
+      params: key,
+      route: projectTriageRoute,
     },
     "POST /wiki/:pageId/attachments": {
       file: true,

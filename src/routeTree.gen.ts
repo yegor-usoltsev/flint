@@ -54,6 +54,7 @@ import { Route as ApiV1ProjectsKeyIndexRouteImport } from './routes/api/v1/proje
 import { Route as ApiV1ProjectsKeyAttachmentsRouteImport } from './routes/api/v1/projects/$key/attachments'
 import { Route as ApiV1ProjectsKeyIssueCountsRouteImport } from './routes/api/v1/projects/$key/issue-counts'
 import { Route as ApiV1ProjectsKeyIssuesRouteImport } from './routes/api/v1/projects/$key/issues'
+import { Route as ApiV1ProjectsKeyTriageRouteImport } from './routes/api/v1/projects/$key/triage'
 import { Route as ApiV1TrashIssuesIssueKeyRouteImport } from './routes/api/v1/trash/issues/$issueKey'
 import { Route as ApiV1TrashWikiPageIdRouteImport } from './routes/api/v1/trash/wiki/$pageId'
 import { Route as ApiV1WikiPageIdIndexRouteImport } from './routes/api/v1/wiki/$pageId/index'
@@ -314,6 +315,11 @@ const ApiV1ProjectsKeyIssuesRoute = ApiV1ProjectsKeyIssuesRouteImport.update({
   path: '/api/v1/projects/$key/issues',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1ProjectsKeyTriageRoute = ApiV1ProjectsKeyTriageRouteImport.update({
+  id: '/api/v1/projects/$key/triage',
+  path: '/api/v1/projects/$key/triage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1TrashIssuesIssueKeyRoute =
   ApiV1TrashIssuesIssueKeyRouteImport.update({
     id: '/api/v1/trash/issues/$issueKey',
@@ -483,6 +489,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
   '/api/v1/projects/$key/issue-counts': typeof ApiV1ProjectsKeyIssueCountsRoute
   '/api/v1/projects/$key/issues': typeof ApiV1ProjectsKeyIssuesRoute
+  '/api/v1/projects/$key/triage': typeof ApiV1ProjectsKeyTriageRoute
   '/api/v1/trash/issues/$issueKey': typeof ApiV1TrashIssuesIssueKeyRoute
   '/api/v1/trash/wiki/$pageId': typeof ApiV1TrashWikiPageIdRoute
   '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
@@ -549,6 +556,7 @@ export interface FileRoutesByTo {
   '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
   '/api/v1/projects/$key/issue-counts': typeof ApiV1ProjectsKeyIssueCountsRoute
   '/api/v1/projects/$key/issues': typeof ApiV1ProjectsKeyIssuesRoute
+  '/api/v1/projects/$key/triage': typeof ApiV1ProjectsKeyTriageRoute
   '/api/v1/trash/issues/$issueKey': typeof ApiV1TrashIssuesIssueKeyRoute
   '/api/v1/trash/wiki/$pageId': typeof ApiV1TrashWikiPageIdRoute
   '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
@@ -619,6 +627,7 @@ export interface FileRoutesById {
   '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
   '/api/v1/projects/$key/issue-counts': typeof ApiV1ProjectsKeyIssueCountsRoute
   '/api/v1/projects/$key/issues': typeof ApiV1ProjectsKeyIssuesRoute
+  '/api/v1/projects/$key/triage': typeof ApiV1ProjectsKeyTriageRoute
   '/api/v1/trash/issues/$issueKey': typeof ApiV1TrashIssuesIssueKeyRoute
   '/api/v1/trash/wiki/$pageId': typeof ApiV1TrashWikiPageIdRoute
   '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
@@ -689,6 +698,7 @@ export interface FileRouteTypes {
     | '/api/v1/projects/$key/attachments'
     | '/api/v1/projects/$key/issue-counts'
     | '/api/v1/projects/$key/issues'
+    | '/api/v1/projects/$key/triage'
     | '/api/v1/trash/issues/$issueKey'
     | '/api/v1/trash/wiki/$pageId'
     | '/api/v1/wiki/$pageId/attachments'
@@ -755,6 +765,7 @@ export interface FileRouteTypes {
     | '/api/v1/projects/$key/attachments'
     | '/api/v1/projects/$key/issue-counts'
     | '/api/v1/projects/$key/issues'
+    | '/api/v1/projects/$key/triage'
     | '/api/v1/trash/issues/$issueKey'
     | '/api/v1/trash/wiki/$pageId'
     | '/api/v1/wiki/$pageId/attachments'
@@ -824,6 +835,7 @@ export interface FileRouteTypes {
     | '/api/v1/projects/$key/attachments'
     | '/api/v1/projects/$key/issue-counts'
     | '/api/v1/projects/$key/issues'
+    | '/api/v1/projects/$key/triage'
     | '/api/v1/trash/issues/$issueKey'
     | '/api/v1/trash/wiki/$pageId'
     | '/api/v1/wiki/$pageId/attachments'
@@ -877,6 +889,7 @@ export interface RootRouteChildren {
   ApiV1ProjectsKeyAttachmentsRoute: typeof ApiV1ProjectsKeyAttachmentsRoute
   ApiV1ProjectsKeyIssueCountsRoute: typeof ApiV1ProjectsKeyIssueCountsRoute
   ApiV1ProjectsKeyIssuesRoute: typeof ApiV1ProjectsKeyIssuesRoute
+  ApiV1ProjectsKeyTriageRoute: typeof ApiV1ProjectsKeyTriageRoute
   ApiV1TrashIssuesIssueKeyRoute: typeof ApiV1TrashIssuesIssueKeyRoute
   ApiV1TrashWikiPageIdRoute: typeof ApiV1TrashWikiPageIdRoute
   ApiV1WikiPageIdAttachmentsRoute: typeof ApiV1WikiPageIdAttachmentsRoute
@@ -1221,6 +1234,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1ProjectsKeyIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/projects/$key/triage': {
+      id: '/api/v1/projects/$key/triage'
+      path: '/api/v1/projects/$key/triage'
+      fullPath: '/api/v1/projects/$key/triage'
+      preLoaderRoute: typeof ApiV1ProjectsKeyTriageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/trash/issues/$issueKey': {
       id: '/api/v1/trash/issues/$issueKey'
       path: '/api/v1/trash/issues/$issueKey'
@@ -1465,6 +1485,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1ProjectsKeyAttachmentsRoute: ApiV1ProjectsKeyAttachmentsRoute,
   ApiV1ProjectsKeyIssueCountsRoute: ApiV1ProjectsKeyIssueCountsRoute,
   ApiV1ProjectsKeyIssuesRoute: ApiV1ProjectsKeyIssuesRoute,
+  ApiV1ProjectsKeyTriageRoute: ApiV1ProjectsKeyTriageRoute,
   ApiV1TrashIssuesIssueKeyRoute: ApiV1TrashIssuesIssueKeyRoute,
   ApiV1TrashWikiPageIdRoute: ApiV1TrashWikiPageIdRoute,
   ApiV1WikiPageIdAttachmentsRoute: ApiV1WikiPageIdAttachmentsRoute,

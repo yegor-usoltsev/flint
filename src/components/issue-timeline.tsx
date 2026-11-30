@@ -7,6 +7,7 @@ import {
   PencilIcon,
   TagIcon,
   Trash2Icon,
+  WandSparklesIcon,
 } from "lucide-react";
 import {
   Fragment,
@@ -265,6 +266,15 @@ const EventIcon = ({
 }) => {
   const [change] = item.changes;
 
+  if (item.viaJev) {
+    return (
+      <WandSparklesIcon
+        aria-hidden
+        className="text-muted-foreground size-3.5"
+      />
+    );
+  }
+
   if (change?.kind === "status") {
     const status = project.statuses.find((entry) => entry.id === change.to);
 
@@ -301,7 +311,11 @@ const EventRow = ({
         <EventIcon item={item} project={project} />
       </span>
       <span className="text-muted-foreground min-w-0 leading-4">
-        <Author user={item.actor} viaApi={item.viaApi} />{" "}
+        {item.viaJev ? (
+          <span className="font-medium">Jev</span>
+        ) : (
+          <Author user={item.actor} viaApi={item.viaApi} />
+        )}{" "}
         {joinClauses(clauses(item, names))}
         <span aria-hidden> · </span>
         <Time at={item.createdAt} />

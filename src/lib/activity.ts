@@ -29,6 +29,7 @@ export type ActivityItem =
       id: string;
       type: "event";
       viaApi: boolean;
+      viaJev: boolean;
     };
 
 interface Move {
@@ -138,6 +139,7 @@ const eventItems = (events: IssueEvent[]): ActivityItem[] => {
     createdAt: first.createdAt,
     type: "event" as const,
     viaApi: first.viaApi,
+    viaJev: first.viaJev,
   };
 
   if (first.kind === "created") {
@@ -174,10 +176,13 @@ const continues = (run: IssueEvent[], event: IssueEvent) => {
   const gap = Date.parse(event.createdAt) - Date.parse(last.createdAt);
   const sameActor = (last.actor?.id ?? null) === (event.actor?.id ?? null);
 
+  const sameSource =
+    last.viaApi === event.viaApi && last.viaJev === event.viaJev;
+
   return (
     event.kind !== "created" &&
     sameActor &&
-    last.viaApi === event.viaApi &&
+    sameSource &&
     gap <= activityWindowMs
   );
 };
