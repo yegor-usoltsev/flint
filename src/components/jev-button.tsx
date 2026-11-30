@@ -8,9 +8,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "~/components/ui/tooltip";
-import { request, useMe } from "~/lib/api";
+import { ApiError, request, useMe } from "~/lib/api";
 import type { Issue, JevTriage, ProjectDetail } from "~/lib/api-types";
-import { notifyError } from "~/lib/notify";
 import { queueIssueRequest } from "~/lib/use-update-issue";
 import type { IssuePatch } from "~/lib/use-update-issue";
 
@@ -33,6 +32,17 @@ const nothingFound = ({ labelIds, priority }: JevTriage) => {
   if (priority === null && labelIds.length === 0) {
     toast.add({ title: "No confident suggestion" });
   }
+};
+
+const notifyFailure = (error: Error) => {
+  toast.add({
+    description:
+      error instanceof ApiError && error.code.startsWith("jev_")
+        ? "Try again later"
+        : error.message,
+    title: "Could not autofill",
+    type: "error",
+  });
 };
 
 export const JevButton = ({
@@ -102,7 +112,7 @@ export const JevButton = ({
 
   const run = async () => {
     setPending(true);
-    await ask().catch(notifyError("Could not autofill"));
+    await ask().catch(notifyFailure);
     setPending(false);
   };
 
