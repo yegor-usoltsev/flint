@@ -282,7 +282,7 @@ const joinAdjacentLists = new Plugin({
       if (
         index > 0 &&
         node.type.isInGroup("list") &&
-        parent?.child(index - 1).type === node.type
+        parent?.child(index - 1).sameMarkup(node) === true
       ) {
         joins.push(pos);
       }
