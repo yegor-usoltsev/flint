@@ -808,7 +808,9 @@ const IssueBody = ({
               {properties("pills")}
               {ready ? <AttachmentsChip issue={data} /> : null}
             </div>
-            {ready ? <IssueDevelopment collapsible issue={data} /> : null}
+            {ready ? (
+              <IssueDevelopment collapsible issue={data} key={data.id} />
+            ) : null}
           </div>
         )}
         {ready ? (
@@ -838,7 +840,7 @@ const IssueBody = ({
           {properties("rail")}
           {ready ? (
             <>
-              <IssueDevelopment issue={data} />
+              <IssueDevelopment issue={data} key={data.id} />
               <IssueAttachments compact editable={editable} issue={data} />
             </>
           ) : null}
