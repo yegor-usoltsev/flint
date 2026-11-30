@@ -49,7 +49,12 @@ interface AnswerStub {
 }
 
 const stubJev = (
-  answer: (body: JevRequest) => Response | Record<string, AnswerStub>
+  answer: (
+    body: JevRequest
+  ) =>
+    | Promise<Record<string, AnswerStub>>
+    | Response
+    | Record<string, AnswerStub>
 ) => {
   const spy = stubGiteaUsers();
   const gitea = spy.getMockImplementation();
@@ -68,7 +73,7 @@ const stubJev = (
 
     bodies.push(body);
 
-    const result = answer(body);
+    const result = await answer(body);
 
     return result instanceof Response
       ? result
@@ -217,6 +222,35 @@ test.skipIf(live)(
     const last = after.at(-1);
 
     expect(last).toMatchObject({ kind: "priority", viaJev: false });
+  }
+);
+
+test.skipIf(live)(
+  "an edit while Jev thinks answers 409 instead of applying",
+  async () => {
+    const { auth, root } = await setup();
+
+    const issue = await createIssue(root, "ENG", {
+      assigneeId: null,
+      description: "",
+      labelIds: [],
+      priority: 0,
+      title: "Saving crashes the editor",
+    });
+
+    stubJev(async (body) => {
+      await updateIssue(root, issue.key, { title: "Typo in the footer" });
+
+      return confident(body);
+    });
+
+    const response = await triage(auth, { issueKey: issue.key });
+
+    expect(response.status).toBe(409);
+
+    const events = await listIssueEvents(root, issue.key);
+
+    expect(events.some(({ viaJev }) => viaJev)).toBe(false);
   }
 );
 

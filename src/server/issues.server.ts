@@ -675,7 +675,7 @@ const changedColumns = (
   return columns;
 };
 
-export const summaryOf = ({
+const summaryOf = ({
   deletedAt: _deletedAt,
   description: _description,
   links: _links,

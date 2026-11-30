@@ -574,15 +574,22 @@ const createIssue = async (options: CreateOptions): Promise<Output> => {
     options.jev === true &&
     (body.priority === undefined || body.labelIds.length === 0)
   ) {
-    const suggestion = await call(lookup.config, "POST /projects/:key/triage", {
-      body: { description, title: options.title },
-      params: { key },
-    });
+    try {
+      const suggestion = await call(
+        lookup.config,
+        "POST /projects/:key/triage",
+        { body: { description, title: options.title }, params: { key } }
+      );
 
-    body.priority ??= suggestion.priority ?? undefined;
+      body.priority ??= suggestion.priority ?? undefined;
 
-    if (body.labelIds.length === 0) {
-      body.labelIds = suggestion.labelIds;
+      if (body.labelIds.length === 0) {
+        body.labelIds = suggestion.labelIds;
+      }
+    } catch (error) {
+      process.stderr.write(
+        `Jev skipped: ${error instanceof Error ? error.message : String(error)}\n`
+      );
     }
   }
 

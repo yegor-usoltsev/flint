@@ -502,8 +502,15 @@ const CreateForm = ({
           project={project}
         />
         <JevButton
+          key={round}
           onSuggest={(patch) => {
-            changeProperties(withLabelChanges(properties, patch));
+            setProperties((current) => {
+              const next = withLabelChanges(current, patch);
+
+              savedProperties.set(project.key, next);
+
+              return next;
+            });
           }}
           project={project}
           text={{ description, title }}

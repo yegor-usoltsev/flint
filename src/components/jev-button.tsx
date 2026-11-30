@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { WandSparklesIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { toast } from "~/components/ui/toast";
@@ -37,6 +37,15 @@ export const JevButton = ({
   const queryClient = useQueryClient();
   const enabled = useMe().data?.jev === true;
   const [pending, setPending] = useState(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   if (!enabled) {
     return null;
@@ -75,7 +84,9 @@ export const JevButton = ({
       patch.priority = result.priority;
     }
 
-    target.onSuggest(patch);
+    if (mounted.current) {
+      target.onSuggest(patch);
+    }
   };
 
   const run = async () => {
