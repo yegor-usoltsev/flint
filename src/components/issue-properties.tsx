@@ -310,11 +310,13 @@ const LabelSummary = ({
 };
 
 export const IssueProperties = ({
+  children,
   issue,
   layout,
   onChange,
   project,
 }: {
+  children?: ReactNode;
   issue: IssueSummary;
   layout: Layout;
   onChange: (
@@ -465,6 +467,7 @@ export const IssueProperties = ({
         {priorityPicker}
         {assigneePicker}
         {labelsPicker}
+        {children}
         <Checklist issue={issue} layout={layout} />
       </>
     );
@@ -478,7 +481,10 @@ export const IssueProperties = ({
         {assigneePicker}
         <Checklist issue={issue} layout={layout} />
       </Section>
-      <Section title="Labels">{labelsPicker}</Section>
+      <Section title="Labels">
+        {labelsPicker}
+        {children}
+      </Section>
     </>
   );
 };

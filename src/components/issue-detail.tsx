@@ -772,7 +772,16 @@ const IssueBody = ({
           }
         }}
         project={project}
-      />
+      >
+        {editable ? (
+          <JevButton
+            empty={data.priority === 0 || data.labelIds.length === 0}
+            issue={data}
+            layout={layout}
+            project={project}
+          />
+        ) : null}
+      </IssueProperties>
     );
 
   return (
@@ -808,7 +817,6 @@ const IssueBody = ({
             <div className="flex flex-wrap gap-1.5">
               {properties("pills")}
               {ready ? <AttachmentsChip issue={data} /> : null}
-              {editable ? <JevButton issue={data} project={project} /> : null}
             </div>
             {ready ? (
               <IssueDevelopment collapsible issue={data} key={data.id} />
@@ -840,7 +848,6 @@ const IssueBody = ({
           className="sticky top-4 col-start-3 flex flex-col gap-8 self-start px-1 pt-5.75"
         >
           {properties("rail")}
-          {editable ? <JevButton issue={data} project={project} /> : null}
           {ready ? (
             <>
               <IssueDevelopment issue={data} key={data.id} />

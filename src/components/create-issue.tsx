@@ -501,22 +501,29 @@ const CreateForm = ({
             changeProperties(withLabelChanges(properties, patch));
           }}
           project={project}
-        />
-        <JevButton
-          key={round}
-          onSuggest={(patch) => {
-            setProperties((current) => {
-              const next = withLabelChanges(current, patch);
-              const capped = { ...next, labelIds: next.labelIds.slice(0, 100) };
+        >
+          <JevButton
+            empty={draft.priority === 0 || draft.labelIds.length === 0}
+            layout="pills"
+            key={round}
+            onSuggest={(patch) => {
+              setProperties((current) => {
+                const next = withLabelChanges(current, patch);
 
-              savedProperties.set(project.key, capped);
+                const capped = {
+                  ...next,
+                  labelIds: next.labelIds.slice(0, 100),
+                };
 
-              return capped;
-            });
-          }}
-          project={project}
-          text={{ description, title }}
-        />
+                savedProperties.set(project.key, capped);
+
+                return capped;
+              });
+            }}
+            project={project}
+            text={{ description, title }}
+          />
+        </IssueProperties>
       </div>
       <div className="bg-surface-1 flex items-center gap-3 border-t px-4 py-2.5 sm:rounded-b-xl">
         {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- The Switch renders the control inside the label. */}

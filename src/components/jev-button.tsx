@@ -2,20 +2,24 @@ import { useQueryClient } from "@tanstack/react-query";
 import { WandSparklesIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Button } from "~/components/ui/button";
 import { toast } from "~/components/ui/toast";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "~/components/ui/tooltip";
-import { request, useMe } from "~/lib/api";
+import { ApiError, request, useMe } from "~/lib/api";
 import type { Issue, JevTriage, ProjectDetail } from "~/lib/api-types";
-import { notifyError } from "~/lib/notify";
 import { queueIssueRequest } from "~/lib/use-update-issue";
 import type { IssuePatch } from "~/lib/use-update-issue";
 
-const label = "Suggest priority and labels with Jev";
+const label = "Autofill";
+
+const hintClass = {
+  pills:
+    "hit-area relative flex h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+  rail: "-ml-1.5 flex min-h-7 items-center gap-2 rounded-full py-0.5 pr-2.5 pl-1.5 font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+};
 
 type Target =
   | { issue: Issue }
@@ -26,14 +30,31 @@ type Target =
 
 const nothingFound = ({ labelIds, priority }: JevTriage) => {
   if (priority === null && labelIds.length === 0) {
-    toast.add({ title: "Jev has no confident suggestion" });
+    toast.add({ title: "No confident suggestion" });
   }
 };
 
+const notifyFailure = (error: Error) => {
+  toast.add({
+    description:
+      error instanceof ApiError && error.code.startsWith("jev_")
+        ? "Try again later"
+        : error.message,
+    title: "Could not autofill",
+    type: "error",
+  });
+};
+
 export const JevButton = ({
+  empty,
+  layout,
   project,
   ...target
-}: Target & { project: ProjectDetail }) => {
+}: Target & {
+  empty: boolean;
+  layout: keyof typeof hintClass;
+  project: ProjectDetail;
+}) => {
   const queryClient = useQueryClient();
   const enabled = useMe().data?.jev === true;
   const [pending, setPending] = useState(false);
@@ -47,7 +68,7 @@ export const JevButton = ({
     };
   }, []);
 
-  if (!enabled) {
+  if (!enabled || !empty) {
     return null;
   }
 
@@ -62,7 +83,7 @@ export const JevButton = ({
         });
 
         if (result.issue?.version === base.version) {
-          toast.add({ title: "Jev suggests no changes" });
+          toast.add({ title: "No changes to suggest" });
         }
 
         return result.issue ?? target.issue;
@@ -91,7 +112,7 @@ export const JevButton = ({
 
   const run = async () => {
     setPending(true);
-    await ask().catch(notifyError("Jev could not help"));
+    await ask().catch(notifyFailure);
     setPending(false);
   };
 
@@ -102,20 +123,23 @@ export const JevButton = ({
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
+          <button
             aria-label={label}
+            className={hintClass[layout]}
             disabled={disabled}
             onClick={() => {
               void run();
             }}
-            size="icon-sm"
-            variant="ghost"
+            type="button"
           />
         }
       >
-        <WandSparklesIcon className={pending ? "animate-pulse" : undefined} />
+        <WandSparklesIcon
+          className={pending ? "size-4 animate-pulse" : "size-4"}
+        />
+        {label}
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>Suggest priority and labels</TooltipContent>
     </Tooltip>
   );
 };
