@@ -46,13 +46,15 @@ export const JevButton = ({
     const params = { key: project.key };
 
     if ("issue" in target) {
-      await queueIssueRequest(queryClient, target.issue, async () => {
+      await queueIssueRequest(queryClient, target.issue, async (base) => {
         const result = await request("POST /projects/:key/triage", {
           body: { issueKey: target.issue.key },
           params,
         });
 
-        nothingFound(result);
+        if (result.issue?.version === base.version) {
+          toast.add({ title: "Jev suggests no changes" });
+        }
 
         return result.issue ?? target.issue;
       });
