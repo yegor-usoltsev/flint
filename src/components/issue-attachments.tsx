@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { DownloadIcon, FileIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import type { MouseEvent } from "react";
 
 import { AttachButton } from "~/components/attach-button";
 import { MediaViewer } from "~/components/media-viewer";
@@ -49,6 +50,9 @@ const Preview = ({ attachment }: { attachment: Attachment }) => {
     </span>
   );
 };
+
+const modified = (event: MouseEvent) =>
+  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 
 const actionClass =
   "text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-7 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 md:opacity-0 md:group-hover/attachment:opacity-100 md:focus-visible:opacity-100 [&_svg]:size-3.5";
@@ -152,7 +156,7 @@ export const AttachmentList = ({
     });
   };
 
-  const empty = attachments.length === 0 && uploads.length === 0;
+  const empty = attachments.length + uploads.length === 0 && viewing === null;
 
   if ((compact || !editable) && !failed && empty) {
     return null;
@@ -205,12 +209,7 @@ export const AttachmentList = ({
                 className="truncate hover:underline"
                 href={attachment.url}
                 onClick={(event) => {
-                  if (
-                    mediaKind(attachment) !== null &&
-                    !event.metaKey &&
-                    !event.ctrlKey &&
-                    !event.shiftKey
-                  ) {
+                  if (mediaKind(attachment) !== null && !modified(event)) {
                     event.preventDefault();
                     view(index);
                   }
