@@ -368,6 +368,7 @@ const CreateForm = ({
     }
 
     setCreateError(project.key, null);
+    savedProperties.set(project.key, properties);
 
     const first = queryClient
       .getQueryData<IssueSummary[]>(issuesQuery(project).queryKey)
@@ -504,7 +505,11 @@ const CreateForm = ({
         <JevButton
           key={round}
           onSuggest={(patch) => {
-            setProperties((current) => withLabelChanges(current, patch));
+            setProperties((current) => {
+              const next = withLabelChanges(current, patch);
+
+              return { ...next, labelIds: next.labelIds.slice(0, 100) };
+            });
           }}
           project={project}
           text={{ description, title }}
