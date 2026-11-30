@@ -263,7 +263,7 @@ test("create returns the canonical issue with defaults and a client id", async (
     labelIds: [bug.id],
     number: 1,
     priority: 2,
-    statusId: status("Todo"),
+    statusId: status("Backlog"),
     title: "First",
     version: 1,
   });
@@ -272,6 +272,16 @@ test("create returns the canonical issue with defaults and a client id", async (
 
   expect(duplicate.status).toBe(409);
   expect(fetched.body).toEqual(body);
+});
+
+test("create without a status falls back from Backlog to Todo", async () => {
+  const { alice, status } = await setup();
+
+  await db`delete from statuses where id = ${status("Backlog")}`;
+  await db`update statuses set position = -1 where id = ${status("In Progress")}`;
+  const fallback = await createIssue(alice, { title: "No backlog" });
+
+  expect(fallback.body).toMatchObject({ statusId: status("Todo") });
 });
 
 test("a missing issue or project answers 404 naming the key", async () => {
@@ -380,7 +390,7 @@ test("every change records an event with its actor and token", async () => {
     },
     { fromValue: 0, kind: "priority", viaApi: true, toValue: 3 },
     {
-      fromValue: status("Todo"),
+      fromValue: status("Backlog"),
       kind: "status",
       viaApi: true,
       toValue: status("Done"),
@@ -608,7 +618,7 @@ test("lists hold the working set, closed pages and filters", async () => {
     ["?label=regression", [open.issue.key]],
     [`?label=${bug.id}`, [open.issue.key]],
     ["?status=done", [recent.issue.key]],
-    [`?status=${status("Todo")}`, [open.issue.key, other.issue.key]],
+    [`?status=${status("Backlog")}`, [open.issue.key, other.issue.key]],
     ["?q=crash", [open.issue.key]],
     [`?q=${open.issue.key.toLowerCase()}`, [open.issue.key]],
     [`?q=${other.issue.key.slice(1)}`, [other.issue.key]],
@@ -649,7 +659,7 @@ test("lists hold the working set, closed pages and filters", async () => {
   expect(await counts()).toEqual({
     [status("Canceled")]: 1,
     [status("Done")]: 1,
-    [status("Todo")]: 2,
+    [status("Backlog")]: 2,
   });
   expect(await counts("?q=migrations")).toEqual({ [status("Canceled")]: 1 });
 
@@ -676,7 +686,7 @@ test("lists hold the working set, closed pages and filters", async () => {
   ).toEqual({
     [status("Canceled")]: 0,
     [status("Done")]: 1,
-    [status("Todo")]: 2,
+    [status("Backlog")]: 2,
   });
   expect(
     keysOf(

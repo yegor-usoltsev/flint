@@ -290,7 +290,8 @@ const findStatus = async (
     select id, category from statuses
     where project_id = ${projectId}
       and (${statusId ?? null}::uuid is null or id = ${statusId ?? null})
-    order by category <> 'unstarted', position
+    order by case category when 'backlog' then 0 when 'unstarted' then 1 else 2 end,
+      position
     limit 1
   `;
 
