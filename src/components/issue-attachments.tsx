@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { AttachButton } from "~/components/attach-button";
 import { MediaViewer } from "~/components/media-viewer";
+import type { ViewerItem } from "~/components/media-viewer";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -133,7 +134,24 @@ export const AttachmentList = ({
     useAttachments(id, path);
 
   const [deleting, setDeleting] = useState<Attachment | null>(null);
-  const [viewing, setViewing] = useState<number | null>(null);
+
+  const [viewing, setViewing] = useState<{
+    index: number;
+    items: ViewerItem[];
+  } | null>(null);
+
+  const view = (index: number) => {
+    setViewing({
+      index,
+      items: attachments.map((attachment) => ({
+        kind: mediaKind(attachment) ?? "file",
+        name: attachment.filename,
+        size: attachment.size,
+        src: attachment.url,
+      })),
+    });
+  };
+
   const empty = attachments.length === 0 && uploads.length === 0;
 
   if ((compact || !editable) && !failed && empty) {
@@ -174,7 +192,7 @@ export const AttachmentList = ({
                 aria-hidden
                 className="shrink-0"
                 onClick={() => {
-                  setViewing(index);
+                  view(index);
                 }}
                 tabIndex={-1}
                 type="button"
@@ -194,7 +212,7 @@ export const AttachmentList = ({
                     !event.shiftKey
                   ) {
                     event.preventDefault();
-                    setViewing(index);
+                    view(index);
                   }
                 }}
                 rel="noopener noreferrer"
@@ -248,14 +266,13 @@ export const AttachmentList = ({
         ))}
       </ul>
       <MediaViewer
-        index={viewing}
-        items={attachments.map((attachment) => ({
-          kind: mediaKind(attachment) ?? "file",
-          name: attachment.filename,
-          size: attachment.size,
-          src: attachment.url,
-        }))}
-        onIndex={setViewing}
+        index={viewing?.index ?? null}
+        items={viewing?.items ?? []}
+        onIndex={(index) => {
+          setViewing((current) =>
+            index === null || current === null ? null : { ...current, index }
+          );
+        }}
       />
       <AlertDialog
         onOpenChange={(open) => {
