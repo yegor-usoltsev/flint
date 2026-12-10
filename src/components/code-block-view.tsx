@@ -143,7 +143,11 @@ export const CodeFrame = ({
 
   return (
     <>
-      <pre className="flex" data-wrap={wrap ? "" : undefined}>
+      <pre
+        className="flex"
+        data-wrap={wrap ? "" : undefined}
+        tabIndex={wrap ? undefined : 0}
+      >
         {numbers ? (
           <span
             aria-hidden
