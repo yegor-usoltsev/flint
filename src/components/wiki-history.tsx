@@ -380,7 +380,7 @@ const History = ({
   return (
     <>
       <DialogTitle>
-        <span className="flex min-w-0 items-center gap-1.5 pr-8">
+        <span className="flex min-w-0 items-center gap-1.5">
           <span className="text-muted-foreground shrink-0 font-normal">
             History for
           </span>

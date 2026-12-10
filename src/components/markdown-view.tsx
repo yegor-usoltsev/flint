@@ -286,7 +286,7 @@ const CodeBlock = ({
   return (
     <div className="group/code relative whitespace-normal">
       <CodeFrame code={code}>
-        <code className="min-w-0 flex-1 whitespace-pre-wrap">
+        <code className="min-w-0 flex-1 whitespace-pre in-data-wrap:break-words in-data-wrap:whitespace-pre-wrap">
           <Suspense fallback={code}>
             <Highlighted code={code} language={language} />
           </Suspense>

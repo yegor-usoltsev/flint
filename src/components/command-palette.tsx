@@ -349,7 +349,7 @@ const ScopeChip = ({ issues }: { issues: IssueSummary[] }) => {
   }
 
   return (
-    <div className="text-muted-foreground flex min-w-0 items-center gap-2 px-3 pt-2 text-xs">
+    <div className="text-muted-foreground flex min-w-0 items-center gap-2 px-3 pt-2 text-xs max-md:pr-11">
       {issues.length === 1 ? (
         <>
           <span className="bg-muted text-foreground shrink-0 rounded px-1.5 py-0.5 tabular-nums">

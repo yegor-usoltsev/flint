@@ -111,7 +111,7 @@ const CodeBlock = ({
       >
         <NodeViewContent<"code">
           as="code"
-          className="min-w-0 flex-1 whitespace-pre in-data-wrap:break-words in-data-wrap:whitespace-pre-wrap"
+          className="min-w-0 flex-1 whitespace-pre! in-data-wrap:break-words in-data-wrap:whitespace-pre-wrap!"
         />
       </CodeFrame>
     </NodeViewWrapper>
