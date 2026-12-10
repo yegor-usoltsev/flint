@@ -56,7 +56,6 @@ import {
 import { useStoredText, useUploading } from "~/lib/use-draft";
 import { useCommands } from "~/lib/use-hotkey";
 import { issueListKeys, withLabelChanges } from "~/lib/use-update-issue";
-import { useVisualViewport } from "~/lib/use-visual-viewport";
 import { useWorkspace } from "~/lib/use-workspace";
 
 interface CreateTarget {
@@ -583,10 +582,6 @@ const CreateDialog = ({
     enabled: open && key !== "",
   });
 
-  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
-
-  useVisualViewport(popup);
-
   return (
     <Dialog
       onOpenChange={(next) => {
@@ -601,7 +596,6 @@ const CreateDialog = ({
         finalFocus={() =>
           opener.current?.isConnected === true ? opener.current : true
         }
-        ref={setPopup}
       >
         {project.data === undefined ? (
           <div className="p-4">
