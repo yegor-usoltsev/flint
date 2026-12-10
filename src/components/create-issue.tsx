@@ -592,7 +592,7 @@ const CreateDialog = ({
     >
       <DialogContent
         // oxlint-disable-next-line shadcn/no-restyle -- The form lays out its own padded sections and footer.
-        className="top-[12vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 p-0 max-sm:top-[var(--visual-viewport-top,0px)] max-sm:h-[var(--visual-viewport-height,100dvh)] max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none max-sm:ring-0 sm:max-w-2xl md:[&>[data-slot=dialog-close]]:hidden"
+        className="top-[12vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 overflow-visible p-0 max-sm:top-[var(--visual-viewport-top,0px)] max-sm:h-[var(--visual-viewport-height,100dvh)] max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none max-sm:ring-0 sm:max-w-2xl md:[&>[data-slot=dialog-close]]:hidden"
         finalFocus={() =>
           opener.current?.isConnected === true ? opener.current : true
         }
