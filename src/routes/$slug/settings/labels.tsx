@@ -327,8 +327,8 @@ const LabelRow = ({
         }}
         value={label.color}
       />
-      <div className="flex min-w-0 flex-1">
-        <div className="group/name relative min-w-0">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <div className="group/name relative max-w-full min-w-0">
           <input
             aria-describedby={
               problem === null ? undefined : `label-${label.id}-problem`
@@ -360,16 +360,16 @@ const LabelRow = ({
             className="text-muted-foreground pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 group-focus-within/name:hidden pointer-fine:opacity-0 pointer-fine:group-focus-within/sortable:opacity-100 pointer-fine:group-hover/sortable:opacity-100"
           />
         </div>
+        {problem === null ? null : (
+          <p
+            className="text-destructive pl-2.5 text-xs"
+            id={`label-${label.id}-problem`}
+            role="alert"
+          >
+            {problem}
+          </p>
+        )}
       </div>
-      {problem === null ? null : (
-        <p
-          className="text-destructive max-w-40 text-xs"
-          id={`label-${label.id}-problem`}
-          role="alert"
-        >
-          {problem}
-        </p>
-      )}
       <span className={cn(tableNumber, "max-sm:w-8")}>
         {label.issueCount}
         <span className="sr-only"> issues</span>
