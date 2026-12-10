@@ -137,7 +137,7 @@ export const CodeFrame = ({
   code: string;
   picker?: ReactNode;
 }) => {
-  const [wrap, setWrap] = useState(false);
+  const [wrap, setWrap] = useState(true);
   const [numbers, setNumbers] = useState(true);
   const lines = code.split("\n").length;
 
