@@ -1,24 +1,22 @@
-import { S3Client } from "bun";
+import { Effect } from "effect";
 
-import { env } from "~/server/env.server";
-import { log } from "~/server/log.server";
+import { log } from "~/server/log";
+import { appRuntime } from "~/server/runtime";
+import { Storage, StorageClient } from "~/server/storage/storage";
 
-export const s3 = new S3Client({
-  accessKeyId: env.S3_ACCESS_KEY_ID,
-  bucket: env.S3_BUCKET,
-  endpoint: env.S3_ENDPOINT,
-  region: env.S3_REGION,
-  secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-});
+export const s3 = appRuntime().runSync(StorageClient);
 
 export const deleteObjects = async (keys: string[]) => {
-  await Promise.all(
-    keys.map(async (key) => {
-      try {
-        await s3.delete(key);
-      } catch (error) {
-        log.error({ err: error, key }, "S3 delete failed");
-      }
-    })
+  const results = await appRuntime().runPromise(
+    Effect.flatMap(Storage, (storage) => storage.delete(keys))
   );
+
+  for (const result of results) {
+    if (!result.ok) {
+      log.error(
+        { err: result.error.cause, key: result.key },
+        "S3 delete failed"
+      );
+    }
+  }
 };

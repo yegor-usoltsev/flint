@@ -51,7 +51,7 @@ export const writeEnv = async (
 
 const EnvSchema = v.object({
   ...GiteaEnvSchema.entries,
-  APP_URL: v.pipe(Required, v.url()),
+  FLINT_APP_URL: v.pipe(Required, v.url()),
   GITEA_CLIENT_ID: v.optional(v.string()),
   GITEA_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty())),
   GITEA_WEBHOOK_SECRET: Required,
@@ -75,12 +75,13 @@ const webhookEvents = ["push", "create", "delete", "pull_request", "status"];
 
 const bootstrap = async () => {
   const env = v.parse(EnvSchema, process.env);
-  const redirectUri = new URL("/api/auth/callback", env.APP_URL).href;
+  const redirectUri = new URL("/api/auth/callback", env.FLINT_APP_URL).href;
 
   const api = giteaClient(env);
 
   const webhookUrl =
-    env.GITEA_WEBHOOK_URL ?? new URL("/api/webhooks/gitea", env.APP_URL).href;
+    env.GITEA_WEBHOOK_URL ??
+    new URL("/api/webhooks/gitea", env.FLINT_APP_URL).href;
 
   const hooks = await api(v.array(HookSchema), "/admin/hooks?type=system");
   const hook = hooks.find((candidate) => candidate.config.url === webhookUrl);

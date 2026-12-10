@@ -63,21 +63,21 @@ if (stale !== undefined) {
 await test.close();
 
 Object.assign(process.env, {
-  APP_URL: "http://flint.test",
+  FLINT_APP_URL: "http://flint.test",
   DATABASE_URL: url.href,
   GITEA_CLIENT_ID: "test-client",
   GITEA_CLIENT_SECRET: "test-secret",
   GITEA_PUBLIC_URL: "http://gitea-public.test",
   GITEA_URL: "http://gitea.test",
   GITEA_WEBHOOK_SECRET: "test-webhook-secret",
-  INSTANCE_ADMINS: "",
-  MAX_UPLOAD_BYTES: "1048576",
+  FLINT_INSTANCE_ADMINS: "",
+  FLINT_MAX_UPLOAD_BYTES: "1048576",
   S3_ACCESS_KEY_ID: process.env["S3_ACCESS_KEY_ID"] ?? "flint",
   S3_BUCKET: process.env["S3_BUCKET"] ?? "flint",
   S3_ENDPOINT: process.env["S3_ENDPOINT"] ?? "http://localhost:4703",
   S3_SECRET_ACCESS_KEY:
     process.env["S3_SECRET_ACCESS_KEY"] ?? "flint-silo-secret",
-  TRASH_RETENTION_DAYS: "30",
+  FLINT_TRASH_RETENTION_DAYS: "30",
 });
 
 const migration = Bun.spawnSync(["bun", "scripts/migrate.ts"], {
@@ -92,11 +92,11 @@ if (!migration.success) {
 
 if (process.env["LIVE_EMBEDDINGS"] !== "1") {
   Object.assign(process.env, {
-    EMBEDDING_API_KEY: "",
-    EMBEDDING_API_URL: "https://embeddings.test/api/v1",
+    OPENROUTER_API_KEY: "",
+    OPENROUTER_API_URL: "https://embeddings.test/api/v1",
   });
 }
 
 if (process.env["LIVE_JEV"] !== "1") {
-  process.env["JEV_API_KEY"] = "";
+  process.env["TYPESAFE_API_KEY"] = "";
 }

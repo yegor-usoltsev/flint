@@ -182,7 +182,7 @@ test.skipIf(live)(
 );
 
 test.skipIf(live)(
-  "past SEARCH_EMBEDDINGS_PER_MINUTE a user's searches stay full-text without asking for embeddings",
+  "past FLINT_SEARCH_EMBEDDINGS_PER_MINUTE a user's searches stay full-text without asking for embeddings",
   async () => {
     const calls = stubEmbeddings();
     const { auth, root } = await setup();

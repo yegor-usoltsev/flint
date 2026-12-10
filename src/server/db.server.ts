@@ -1,10 +1,4 @@
-import { SQL } from "bun";
+import { DbPool } from "~/server/db/db";
+import { appRuntime } from "~/server/runtime";
 
-import { env } from "~/server/env.server";
-
-export const db = new SQL(env.DATABASE_URL, {
-  connection: {
-    idle_in_transaction_session_timeout: "10s",
-    lock_timeout: "5s",
-  },
-});
+export const db = appRuntime().runSync(DbPool);

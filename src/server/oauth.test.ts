@@ -192,7 +192,7 @@ test("only the first user becomes instance admin, even concurrently", async () =
   expect(admins).toHaveLength(1);
 });
 
-test("INSTANCE_ADMINS names the instance admins and turns off the first-user bootstrap", async () => {
+test("FLINT_INSTANCE_ADMINS names the instance admins and turns off the first-user bootstrap", async () => {
   const saved = env.INSTANCE_ADMINS;
 
   env.INSTANCE_ADMINS = ["carol"];

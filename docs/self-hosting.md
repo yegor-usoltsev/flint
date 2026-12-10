@@ -8,17 +8,17 @@ docker run -d --name flint -p 3000:3000 --env-file flint.env yusoltsev/flint:lat
 
 The image is also on `ghcr.io/yegor-usoltsev/flint`. Each start applies pending migrations (the first creates the `vector` extension), and `/api/health` answers 200 when PostgreSQL and the bucket are reachable, 503 otherwise. It checks them at most once every two seconds, so frequent probes do not run up bucket requests.
 
-Every `STORAGE_SWEEP_CRON`, Flint deletes bucket objects older than a day that no attachment references, looking only under the ids of the workspaces in its own database, so deployments with separate databases can share a bucket. A copy of the database has the same workspace ids and would delete the original's newer files, so point a restored or cloned copy at its own bucket.
+Every `FLINT_STORAGE_SWEEP_CRON`, Flint deletes bucket objects older than a day that no attachment references, looking only under the ids of the workspaces in its own database, so deployments with separate databases can share a bucket. A copy of the database has the same workspace ids and would delete the original's newer files, so point a restored or cloned copy at its own bucket.
 
 Put a reverse proxy in front that terminates TLS and serves HTTP/2, because browsers without SharedWorker open an event stream per tab, kept for 30 seconds after the tab is hidden, and can exhaust the six HTTP/1.1 connections per host. Do not buffer `/api/v1/workspaces/*/stream`, and keep idle connections open longer than its 5-second pings. Have the proxy send `Strict-Transport-Security: max-age=31536000`, so browsers stop trying plain HTTP after the first visit; add `includeSubDomains` only when every subdomain serves HTTPS.
 
 Flint serves its scripts and styles precompressed with Brotli or gzip and gzips JSON API responses over 1 KB, so the proxy needs no compression of its own. If it compresses anyway, such as Caddy's `encode` or nginx's `gzip on`, it passes these through and compresses only the HTML pages; Caddy's `encode` flushes each event of the stream, and nginx's default `gzip_types` leaves the stream alone.
 
-With an `https` `APP_URL`, the session and sign-in cookies carry the `__Host-` prefix, so a page on a sibling subdomain, such as Gitea's, cannot plant its own session in Flint. A sign-in from before this change keeps working from its old cookie until it expires.
+With an `https` `FLINT_APP_URL`, the session and sign-in cookies carry the `__Host-` prefix, so a page on a sibling subdomain, such as Gitea's, cannot plant its own session in Flint. A sign-in from before this change keeps working from its old cookie until it expires.
 
-Each account gets about `SEARCH_EMBEDDINGS_PER_MINUTE` query embeddings a minute, after which search falls back to full text until the allowance refills. It can run `UPLOADS_PER_USER` uploads at once and hold `STREAMS_PER_USER` event streams open, after which new ones answer 429 and retry until one closes. Each container reads four upload bodies at a time, so further uploads wait their turn, and resizes images in turns between accounts. JSON request bodies stop at 4 MB. Flint counts all of this in memory per container, so limit anonymous traffic at the reverse proxy.
+Each account gets about `FLINT_SEARCH_EMBEDDINGS_PER_MINUTE` query embeddings a minute, after which search falls back to full text until the allowance refills. It can run `FLINT_UPLOADS_PER_USER` uploads at once and hold `FLINT_STREAMS_PER_USER` event streams open, after which new ones answer 429 and retry until one closes. Each container reads four upload bodies at a time, so further uploads wait their turn, and resizes images in turns between accounts. JSON request bodies stop at 4 MB. Flint counts all of this in memory per container, so limit anonymous traffic at the reverse proxy.
 
-Instance admins administer every workspace, including ones created later. Set `INSTANCE_ADMINS` to their Gitea usernames; nobody else becomes one. Flint compares each name with the username an account had at its latest sign-in, so update the list when an admin renames their Gitea account. Without `INSTANCE_ADMINS`, the first account to sign in becomes the only instance admin, so sign in right after deployment, before anyone else on your Gitea can.
+Instance admins administer every workspace, including ones created later. Set `FLINT_INSTANCE_ADMINS` to their Gitea usernames; nobody else becomes one. Flint compares each name with the username an account had at its latest sign-in, so update the list when an admin renames their Gitea account. Without `FLINT_INSTANCE_ADMINS`, the first account to sign in becomes the only instance admin, so sign in right after deployment, before anyone else on your Gitea can.
 
 ## Gitea
 
@@ -26,7 +26,7 @@ Flint needs a Gitea OAuth2 application and a system webhook. From a clone of thi
 
 ```sh
 GITEA_URL=https://gitea.example.com GITEA_ADMIN_TOKEN=<token> \
-APP_URL=https://flint.example.com GITEA_WEBHOOK_SECRET=<random secret> \
+FLINT_APP_URL=https://flint.example.com GITEA_WEBHOOK_SECRET=<random secret> \
 bun run gitea:bootstrap
 ```
 
@@ -50,14 +50,14 @@ For links back from Gitea, the same admin token sets an external issue tracker o
 
 ```sh
 GITEA_URL=https://gitea.example.com GITEA_ADMIN_TOKEN=<token> \
-APP_URL=https://flint.example.com bun run gitea:external-tracker acme alice/website
+FLINT_APP_URL=https://flint.example.com bun run gitea:external-tracker acme alice/website
 ```
 
 ## Configuration
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `APP_URL` | required | Public origin, such as `https://flint.example.com` |
+| `FLINT_APP_URL` | required | Public origin, such as `https://flint.example.com` |
 | `DATABASE_URL` | required | PostgreSQL URL |
 | `GITEA_URL` | required | Gitea as Flint's server reaches it |
 | `GITEA_PUBLIC_URL` | required | Gitea as browsers reach it |
@@ -65,22 +65,24 @@ APP_URL=https://flint.example.com bun run gitea:external-tracker acme alice/webs
 | `GITEA_WEBHOOK_SECRET` | required | Webhook secret |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | required | Attachment storage |
 | `S3_REGION` | `auto` | Bucket region |
-| `INSTANCE_ADMINS` | empty | Gitea usernames of the instance admins, separated by commas; when empty, the first account to sign in becomes one |
-| `MAX_UPLOAD_BYTES` | `26214400` (25 MB) | Largest attachment, at least 1 MB; Bun caps request bodies at 128 MB |
-| `TRASH_RETENTION_DAYS` | `30` | Days before deleted issues and pages are purged |
-| `DRAFT_UPLOAD_RETENTION_DAYS` | `30` | Days to keep uploads of a new issue that was never created; browsers keep its draft 30 days regardless |
-| `SESSION_LIFETIME_DAYS` | `30` | Days a sign-in lasts |
-| `TRASH_PURGE_CRON` | `0 0 * * *` | When the trash is purged |
-| `STORAGE_SWEEP_CRON` | `1 0 * * 0` | When orphaned uploads are deleted |
-| `EMBEDDING_API_KEY` | empty | Turns on semantic search; issue and page text and search queries go to the provider |
-| `EMBEDDING_API_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible `/embeddings` API |
-| `EMBEDDING_MODEL` | `perplexity/pplx-embed-v1-0.6b` | Must return 1024 dimensions |
-| `EMBEDDING_TIMEOUT_MS` | `30000` | Embeddings request timeout while indexing |
-| `SEARCH_EMBEDDING_TIMEOUT_MS` | `1500` | How long search waits for semantic results before returning full-text ones |
-| `SEARCH_EMBEDDINGS_PER_MINUTE` | `300` | Query embeddings per account and minute; the search box asks for one per typed character |
-| `JEV_API_KEY` | empty | Turns on Jev, which suggests an issue's priority and labels on request; the issue's title and description, the project and the workspace's label names go to TypeSafe |
-| `UPLOADS_PER_USER` | `4` | Uploads an account can run at once; more answer 429 |
-| `STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
+| `FLINT_INSTANCE_ADMINS` | empty | Gitea usernames of the instance admins, separated by commas; when empty, the first account to sign in becomes one |
+| `FLINT_MAX_UPLOAD_BYTES` | `26214400` (25 MB) | Largest attachment, at least 1 MB; Bun caps request bodies at 128 MB |
+| `FLINT_TRASH_RETENTION_DAYS` | `30` | Days before deleted issues and pages are purged |
+| `FLINT_DRAFT_UPLOAD_RETENTION_DAYS` | `30` | Days to keep uploads of a new issue that was never created; browsers keep its draft 30 days regardless |
+| `FLINT_SESSION_LIFETIME_DAYS` | `30` | Days a sign-in lasts |
+| `FLINT_TRASH_PURGE_CRON` | `0 0 * * *` | When the trash is purged |
+| `FLINT_STORAGE_SWEEP_CRON` | `1 0 * * 0` | When orphaned uploads are deleted |
+| `OPENROUTER_API_KEY` | empty | Turns on semantic search; issue and page text and search queries go to the provider |
+| `OPENROUTER_API_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible `/embeddings` API |
+| `FLINT_EMBEDDING_MODEL` | `perplexity/pplx-embed-v1-0.6b` | Must return 1024 dimensions |
+| `FLINT_EMBEDDING_TIMEOUT_MS` | `30000` | Embeddings request timeout while indexing |
+| `FLINT_SEARCH_EMBEDDING_TIMEOUT_MS` | `1500` | How long search waits for semantic results before returning full-text ones |
+| `FLINT_SEARCH_EMBEDDINGS_PER_MINUTE` | `300` | Query embeddings per account and minute; the search box asks for one per typed character |
+| `TYPESAFE_API_KEY` | empty | Turns on Jev, which suggests an issue's priority and labels on request; the issue's title and description, the project and the workspace's label names go to TypeSafe |
+| `FLINT_UPLOADS_PER_USER` | `4` | Uploads an account can run at once; more answer 429 |
+| `FLINT_STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
 | `PORT` | `3000` | Listening port |
 
-Cron schedules use the container's time zone, UTC unless `TZ` is set. After setting `EMBEDDING_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.
+Versions up to 0.1.3 used other names: `FLINT_APP_URL` was `APP_URL`, `OPENROUTER_API_KEY` and `OPENROUTER_API_URL` were `EMBEDDING_API_KEY` and `EMBEDDING_API_URL`, `TYPESAFE_API_KEY` was `JEV_API_KEY`, and the other `FLINT_` settings had no prefix. A server that still has an old name set stops at startup and names the replacement.
+
+Cron schedules use the container's time zone, UTC unless `TZ` is set. After setting `OPENROUTER_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.

@@ -22,7 +22,35 @@ export default defineConfig({
   ignorePatterns: core.ignorePatterns,
   jsPlugins: [...jsPlugins.jsPlugins, ...(shadcn.jsPlugins ?? [])],
   options: { reportUnusedDisableDirectives: "error", typeAware: true },
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      {
+        paths: [
+          {
+            allowTypeImports: true,
+            importNames: ["SQL", "S3Client"],
+            message:
+              "Use the Db or Storage service; only src/server/db and src/server/storage own clients.",
+            name: "bun",
+          },
+        ],
+      },
+    ],
+  },
   overrides: [
+    {
+      // The services own the clients; scripts and tests open scratch
+      // databases and buckets of their own.
+      files: [
+        "src/server/db/**",
+        "src/server/storage/**",
+        "scripts/**/*",
+        "test/**",
+        "**/*.test.ts",
+      ],
+      rules: { "no-restricted-imports": "off" },
+    },
     {
       // shadcn components are upstream registry code updated through the
       // shadcn CLI, so they keep the registry's idioms. These are the rules
@@ -87,11 +115,15 @@ export default defineConfig({
       // (which names the span), keeps a service and its tagged errors in one
       // module, and builds error classes with calls such as
       // Schema.TaggedError<Self>()(...), which throw-new-error mistakes for
-      // an Error call without new.
-      files: ["cli/**", "scripts/**", "src/lib/**", "src/server/**"],
+      // an Error call without new. Effect.forEach, Effect.map and
+      // Effect.flatMap take the collection or effect first, which the array
+      // rules read as a thisArg or as Array#forEach.
+      files: ["cli/**", "scripts/**", "src/lib/**", "src/server/**", "test/**"],
       rules: {
         "func-names": ["error", "always", { generators: "never" }],
+        "github/array-foreach": "off",
         "max-classes-per-file": "off",
+        "unicorn/no-array-method-this-argument": "off",
         "unicorn/throw-new-error": "off",
       },
     },

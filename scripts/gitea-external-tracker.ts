@@ -5,7 +5,7 @@ import { GiteaEnvSchema, giteaClient, Required } from "./gitea-client";
 
 const EnvSchema = v.object({
   ...GiteaEnvSchema.entries,
-  APP_URL: v.pipe(Required, v.url()),
+  FLINT_APP_URL: v.pipe(Required, v.url()),
 });
 
 const TrackerSchema = v.object({
@@ -88,7 +88,7 @@ const configure = async (targets: string[]) => {
 
   await Promise.all(
     [...new Set(lists.flat())].map(async (name) => {
-      await setExternalTracker(api, env.APP_URL, name);
+      await setExternalTracker(api, env.FLINT_APP_URL, name);
     })
   );
 };

@@ -13,7 +13,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "vite build && bun build scripts/migrate.ts scripts/embeddings-backfill.ts scripts/storage-sweep.ts --target bun --outdir dist",
+    "build": "vite build && bun scripts/check-client-bundle.ts && bun build scripts/migrate.ts scripts/embeddings-backfill.ts scripts/storage-sweep.ts --target bun --outdir dist",
     "dev": "bun run migrate && vite dev | pino-pretty",
     "embeddings:backfill": "bun scripts/embeddings-backfill.ts",
     "gitea:bootstrap": "bun scripts/gitea-bootstrap.ts",
@@ -66,7 +66,6 @@
     "lucide-react": "1.72.0",
     "mermaid": "12.3.0",
     "photoswipe": "5.4.4",
-    "pino": "10.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "valibot": "1.5.0"

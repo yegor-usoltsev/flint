@@ -941,7 +941,7 @@ const userId = async (username: string) => {
   return user?.id ?? "";
 };
 
-test("UPLOADS_PER_USER caps one user's uploads in flight without slowing another user", async () => {
+test("FLINT_UPLOADS_PER_USER caps one user's uploads in flight without slowing another user", async () => {
   const { alice } = await setup();
   const rootAuth = await sessionCookieFor(await userId("root"));
   const file = new File([text], "a.txt", { type: "text/plain" });

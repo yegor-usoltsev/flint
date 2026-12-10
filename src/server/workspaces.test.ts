@@ -834,7 +834,7 @@ test("a member and an invite with one name change or remove neither", async () =
   });
 });
 
-test("past STREAMS_PER_USER a new event stream answers 429 and the open ones stay connected", async () => {
+test("past FLINT_STREAMS_PER_USER a new event stream answers 429 and the open ones stay connected", async () => {
   const { bob } = await setup();
   const saved = env.STREAMS_PER_USER;
   const controllers: AbortController[] = [];
