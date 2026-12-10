@@ -1,5 +1,8 @@
 import { spyOn } from "bun:test";
 
+// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
+import * as v from "valibot";
+
 import { db } from "~/server/db.server";
 import { createSession } from "~/server/sessions.server";
 import { signIn } from "~/server/users.server";
@@ -95,6 +98,116 @@ export const callRoute = async (
 
 export const appRequest = (path: string, init: RequestInit = {}) =>
   new Request(new URL(path, "http://flint.test"), init);
+
+const RouteModuleSchema = v.looseObject({
+  Route: v.looseObject({
+    options: v.looseObject({
+      server: v.optional(
+        v.looseObject({ handlers: v.optional(v.record(v.string(), v.any())) })
+      ),
+    }),
+  }),
+});
+
+const segmentRank = (segment: string | undefined) => {
+  if (segment === undefined) {
+    return -1;
+  }
+
+  if (segment === "$") {
+    return 2;
+  }
+
+  return segment.startsWith("$") ? 1 : 0;
+};
+
+const bySpecificity = (a: string[], b: string[]) => {
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = segmentRank(a[index]) - segmentRank(b[index]);
+
+    if (difference !== 0) {
+      return difference;
+    }
+  }
+
+  return 0;
+};
+
+const loadApiRoutes = async () => {
+  const directory = `${import.meta.dir}/../src/routes/api`;
+
+  const files = [...new Bun.Glob("**/*.ts").scanSync(directory)].filter(
+    (file) => !file.endsWith(".test.ts")
+  );
+
+  const routes = await Promise.all(
+    files.map(async (file) => {
+      const module: unknown = await import(`${directory}/${file}`);
+
+      if (!v.is(RouteModuleSchema, module)) {
+        throw new Error(`${file} exports no route`);
+      }
+
+      const segments = ["api", ...file.slice(0, -".ts".length).split("/")];
+
+      if (segments.at(-1) === "index") {
+        segments.pop();
+      }
+
+      return { route: module.Route, segments };
+    })
+  );
+
+  return routes.toSorted((a, b) => bySpecificity(a.segments, b.segments));
+};
+
+let apiRoutes: ReturnType<typeof loadApiRoutes> | undefined;
+
+const matchPath = (segments: string[], parts: string[]) => {
+  const params: Record<string, string> = {};
+
+  for (const [index, segment] of segments.entries()) {
+    const part = parts[index];
+
+    if (segment === "$") {
+      params["_splat"] = parts.slice(index).map(decodeURIComponent).join("/");
+
+      return params;
+    }
+
+    if (part === undefined) {
+      return null;
+    }
+
+    if (segment.startsWith("$")) {
+      params[segment.slice(1)] = decodeURIComponent(part);
+    } else if (segment !== part) {
+      return null;
+    }
+  }
+
+  return segments.length === parts.length ? params : null;
+};
+
+export const fetchApi = async (request: Request) => {
+  apiRoutes ??= loadApiRoutes();
+
+  const parts = new URL(request.url).pathname.split("/").slice(1);
+
+  const routes = await apiRoutes;
+
+  const [match] = routes.flatMap(({ route, segments }) => {
+    const params = matchPath(segments, parts);
+
+    return params === null ? [] : [{ params, route }];
+  });
+
+  if (match === undefined) {
+    throw new Error(`No route for ${request.url}`);
+  }
+
+  return await callRoute(match.route, request, match.params);
+};
 
 export const callApi = async (
   route: ServerRoute,

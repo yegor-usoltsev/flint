@@ -83,6 +83,19 @@ export default defineConfig({
       },
     },
     {
+      // Effect code passes anonymous generators to Effect.gen and Effect.fn
+      // (which names the span), keeps a service and its tagged errors in one
+      // module, and builds error classes with calls such as
+      // Schema.TaggedError<Self>()(...), which throw-new-error mistakes for
+      // an Error call without new.
+      files: ["cli/**", "scripts/**", "src/lib/**", "src/server/**"],
+      rules: {
+        "func-names": ["error", "always", { generators: "never" }],
+        "max-classes-per-file": "off",
+        "unicorn/throw-new-error": "off",
+      },
+    },
+    {
       // react-doctor checks scripts/ and cli/ only when the checkout path
       // contains a src/ segment, as CI checkouts often do. Migrations,
       // the demo and CLI uploads await in order on purpose.
