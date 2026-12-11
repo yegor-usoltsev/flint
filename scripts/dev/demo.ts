@@ -10,9 +10,10 @@ import { branchName } from "~/lib/branch";
 import type { Color } from "~/lib/colors";
 import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
+import { shutdown } from "~/server/runtime";
 
+import { config } from "../../test/config";
+import { db } from "../../test/db";
 import { settleEmbeddings } from "../../test/embeddings";
 import {
   addMember,
@@ -36,7 +37,7 @@ import { setExternalTracker } from "../gitea-external-tracker";
 
 const gitea = giteaClient(parse(GiteaEnvSchema, process.env));
 
-const healthUrl = process.env["DEMO_HEALTH_URL"] ?? env.APP_URL;
+const healthUrl = process.env["DEMO_HEALTH_URL"] ?? config.appUrl;
 
 const health = await fetch(new URL("/api/health", healthUrl)).catch(() => null);
 
@@ -87,7 +88,10 @@ const signInAs = async (username: keyof typeof people): Promise<Actor> => {
 
   return {
     userId: await signIn({
-      avatarUrl: user.avatar_url.replace(env.GITEA_URL, env.GITEA_PUBLIC_URL),
+      avatarUrl: user.avatar_url.replace(
+        config.gitea.url,
+        config.gitea.publicUrl
+      ),
       email: user.email,
       giteaId: String(user.id),
       name: user.full_name,
@@ -1012,7 +1016,7 @@ const deliver = async (event: string, body: string) => {
       "Content-Type": "application/json",
       "X-Gitea-Delivery": Bun.randomUUIDv7(),
       "X-Gitea-Event": event,
-      "X-Gitea-Signature": createHmac("sha256", env.GITEA_WEBHOOK_SECRET)
+      "X-Gitea-Signature": createHmac("sha256", config.gitea.webhookSecret)
         .update(body)
         .digest("hex"),
     },
@@ -1164,12 +1168,12 @@ await seedRepository();
 
 await linkPullRequest();
 
-await setExternalTracker(gitea, env.APP_URL, repo);
+await setExternalTracker(gitea, config.appUrl, repo);
 
 await settleEmbeddings();
 
-await db.close();
+await shutdown();
 
 console.info(
-  `Demo ready: sign in at ${env.APP_URL} as alice, bob or carol with the password "password"`
+  `Demo ready: sign in at ${config.appUrl} as alice, bob or carol with the password "password"`
 );

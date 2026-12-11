@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { isApiFailure, statusOf as statusByTag } from "~/contract/errors";
-import { db } from "~/server/db.server";
 
+import { db } from "../../test/db";
 import {
   createUser,
   resetDatabase,

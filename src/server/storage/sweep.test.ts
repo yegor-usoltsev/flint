@@ -1,7 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 
-import { db } from "~/server/db.server";
-
+import { db } from "../../../test/db";
 import { createUser, resetDatabase } from "../../../test/helpers";
 import { createWorkspace, putPage } from "../../../test/promises";
 import { deleteObjects, s3, sweepStorage } from "../../../test/s3";

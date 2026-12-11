@@ -5,14 +5,15 @@ import path from "node:path";
 
 import { Option, Schema } from "effect";
 
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
+import { shutdown } from "~/server/runtime";
 
+import { config } from "../../test/config";
+import { db } from "../../test/db";
 import { createToken, revokeToken } from "../../test/promises";
 import { looseStruct } from "../../test/schema";
 import { parse } from "../gitea-client";
 
-const url = process.env["FLINT_URL"] ?? env.APP_URL;
+const url = process.env["FLINT_URL"] ?? config.appUrl;
 const binary = process.env["FLINT_BIN"] ?? "";
 
 const command =
@@ -904,5 +905,5 @@ try {
 } finally {
   await revokeToken(actor, token.id);
   await rm(home, { force: true, recursive: true });
-  await db.close();
+  await shutdown();
 }

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { Schema } from "effect";
 
 import { newId } from "~/lib/ids";
-import { db } from "~/server/db.server";
 
+import { db } from "../../test/db";
 import {
   appRequest,
   createUser,

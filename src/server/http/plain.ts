@@ -4,14 +4,17 @@ import { HttpServerRequest } from "effect/http";
 import type { Actor } from "~/contract/auth";
 import { isApiFailure, statusOf } from "~/contract/errors";
 import type { ApiFailure } from "~/contract/errors";
-import { env } from "~/server/env.server";
+import { Config } from "~/server/config";
 import { authenticate } from "~/server/http/auth";
 import { appRuntime } from "~/server/runtime";
 import type { CoreServices } from "~/server/runtime";
 
 const noStore = { "Cache-Control": "no-store" };
 
-const appOrigin = new URL(env.APP_URL).origin;
+let appOrigin: string | undefined;
+
+const ownOrigin = () =>
+  (appOrigin ??= new URL(appRuntime().runSync(Config).appUrl).origin);
 
 export const errorResponse = (
   status: number,
@@ -35,7 +38,7 @@ export const isSameOrigin = (request: Request) => {
     return site === "same-origin";
   }
 
-  return request.headers.get("origin") === appOrigin;
+  return request.headers.get("origin") === ownOrigin();
 };
 
 export const readLimited = async (request: Request, maxBytes: number) => {

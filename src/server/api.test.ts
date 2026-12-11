@@ -3,9 +3,9 @@ import { beforeEach, expect, test } from "bun:test";
 import { Schema, Effect } from "effect";
 
 import { Route as unknownRoute } from "~/routes/api/v1/$";
-import { db } from "~/server/db.server";
 import { plainRoute } from "~/server/http/plain";
 
+import { db } from "../../test/db";
 import {
   appRequest,
   callRoute,

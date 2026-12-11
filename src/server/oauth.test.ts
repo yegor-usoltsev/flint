@@ -5,9 +5,9 @@ import { Route as callbackRoute } from "~/routes/api/auth/callback";
 import { Route as loginRoute } from "~/routes/api/auth/login";
 import { Route as logoutRoute } from "~/routes/api/auth/logout";
 import { workspaceRole } from "~/server/access";
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
 
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   appRequest,
   callRoute,
@@ -64,6 +64,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  restoreConfig();
   mock.restore();
 });
 
@@ -149,7 +150,7 @@ test("callback exchanges the code with the verifier and opens a session", async 
   expect(await me.json()).toMatchObject({
     avatarUrl: "http://gitea-public.test/avatars/a",
     giteaUrl: "http://gitea-public.test",
-    semanticSearch: env.EMBEDDING_API_KEY !== "",
+    semanticSearch: config.openRouter.apiKey !== "",
     trashDays: 30,
     isInstanceAdmin: true,
     username: "alice",
@@ -194,9 +195,9 @@ test("only the first user becomes instance admin, even concurrently", async () =
 });
 
 test("FLINT_INSTANCE_ADMINS names the instance admins and turns off the first-user bootstrap", async () => {
-  const saved = env.INSTANCE_ADMINS;
+  const saved = config.instanceAdmins;
 
-  env.INSTANCE_ADMINS = ["carol"];
+  config.instanceAdmins = ["carol"];
 
   try {
     const alice = await createUser("alice");
@@ -232,7 +233,7 @@ test("FLINT_INSTANCE_ADMINS names the instance admins and turns off the first-us
       "admin"
     );
   } finally {
-    env.INSTANCE_ADMINS = saved;
+    config.instanceAdmins = saved;
   }
 });
 
@@ -321,9 +322,9 @@ test("logout ends the session and rejects cross-site requests", async () => {
 });
 
 test("over https the session lives in a __Host- cookie, and an unprefixed one counts only for a session from before", async () => {
-  const appUrl = env.APP_URL;
+  const { appUrl } = config;
 
-  env.APP_URL = "https://flint.test";
+  config.appUrl = "https://flint.test";
 
   try {
     const { response } = await login();
@@ -373,6 +374,6 @@ test("over https the session lives in a __Host- cookie, and an unprefixed one co
 
     expect(await both.json()).toMatchObject({ username: "alice" });
   } finally {
-    env.APP_URL = appUrl;
+    config.appUrl = appUrl;
   }
 });

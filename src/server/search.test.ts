@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { Schema } from "effect";
 
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
-
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   backfillEmbeddings,
   embed,
@@ -27,8 +26,8 @@ import {
 import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_EMBEDDINGS"] === "1";
-const savedKey = env.EMBEDDING_API_KEY;
-const savedUrl = env.EMBEDDING_API_URL;
+const savedKey = config.openRouter.apiKey;
+const savedUrl = config.openRouter.apiUrl;
 
 const concepts = [
   ["login", "sign in", "вход", "войти"],
@@ -92,13 +91,14 @@ const stubEmbeddings = (failures = 0) => {
 
 beforeEach(async () => {
   await resetDatabase();
-  env.EMBEDDING_API_KEY = live ? savedKey : "test-key";
+  config.openRouter.apiKey = live ? savedKey : "test-key";
 });
 
 afterEach(async () => {
+  restoreConfig();
   await settleEmbeddings();
   mock.restore();
-  env.EMBEDDING_API_KEY = savedKey;
+  config.openRouter.apiKey = savedKey;
 });
 
 const issue = (title: string, description = "") => ({
@@ -188,12 +188,12 @@ test.skipIf(live)(
   async () => {
     const calls = stubEmbeddings();
     const { auth, root } = await setup();
-    const saved = env.SEARCH_EMBEDDINGS_PER_MINUTE;
+    const saved = config.searchEmbeddingsPerMinute;
 
     await createIssue(root, "ENG", issue("Fix login redirect"));
     await settleEmbeddings();
     calls.length = 0;
-    env.SEARCH_EMBEDDINGS_PER_MINUTE = 2;
+    config.searchEmbeddingsPerMinute = 2;
 
     try {
       const results = [];
@@ -211,7 +211,7 @@ test.skipIf(live)(
       expect(results[2]?.issues).toEqual(["ENG-1"]);
       expect(calls).toEqual([["login"], ["redirect"]]);
     } finally {
-      env.SEARCH_EMBEDDINGS_PER_MINUTE = saved;
+      config.searchEmbeddingsPerMinute = saved;
     }
   }
 );
@@ -222,7 +222,7 @@ test.skipIf(live)(
     stubEmbeddings();
     const { auth, root } = await setup();
 
-    env.EMBEDDING_API_KEY = "";
+    config.openRouter.apiKey = "";
 
     const seed = await createIssue(root, "ENG", issue("Seed"));
 
@@ -249,7 +249,7 @@ test.skipIf(live)(
         (array[1.0, case when p.key = 'ENG' and g <= 64 then 0.1 + g / 1000.0 else 0 end]
           || array_fill(0.0, array[1021]) || array[0.1])::vector,
         case when p.key = 'ENG' and g > 74 then 'old-model'
-          else ${env.EMBEDDING_MODEL} end,
+          else ${config.embeddingModel} end,
         case when p.key = 'ENG' and g between 65 and 74 then now() end
       from projects p cross join generate_series(1, 10000) g
       cross join issues i
@@ -266,7 +266,7 @@ test.skipIf(live)(
         (array[1.0, case when w.slug = 'acme' and g <= 64 then 0.1 + g / 1000.0 else 0 end]
           || array_fill(0.0, array[1021]) || array[0.1])::vector,
         case when w.slug = 'acme' and g between 75 and 84 then 'old-model'
-          else ${env.EMBEDDING_MODEL} end,
+          else ${config.embeddingModel} end,
         case when w.slug = 'acme' and g between 65 and 74 then now() end
       from workspaces w cross join generate_series(1, 94) g
     `;
@@ -275,7 +275,7 @@ test.skipIf(live)(
     await db`analyze issues`;
     await db`analyze projects`;
     await db`analyze wiki_pages`;
-    env.EMBEDDING_API_KEY = "test-key";
+    config.openRouter.apiKey = "test-key";
 
     expect(await search(auth, "q=вход&limit=50")).toEqual({
       issues: Array.from({ length: 50 }, (_, index) => `ENG-${index + 2}`),
@@ -391,7 +391,7 @@ test.skipIf(live)(
       select embedding_model as model from issues where embedding is not null
     `;
 
-    expect(row?.model).toBe(env.EMBEDDING_MODEL);
+    expect(row?.model).toBe(config.embeddingModel);
   }
 );
 
@@ -420,12 +420,12 @@ test.skipIf(live)(
         "https://embeddings.test/v1",
         "https://embeddings.test/v1//",
       ]) {
-        env.EMBEDDING_API_URL = base;
+        config.openRouter.apiUrl = base;
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each base URL needs its own request.
         await embed(["login"]);
       }
     } finally {
-      env.EMBEDDING_API_URL = savedUrl;
+      config.openRouter.apiUrl = savedUrl;
     }
 
     expect(urls).toEqual([
@@ -446,7 +446,7 @@ test.skipIf(live)(
 
     expect(result).toMatchObject({
       reason: {
-        message: `Embedding model ${env.EMBEDDING_MODEL} returned 2 dimensions; Flint needs 1024`,
+        message: `Embedding model ${config.embeddingModel} returned 2 dimensions; Flint needs 1024`,
       },
       status: "rejected",
     });
@@ -459,7 +459,7 @@ test.skipIf(live)(
     const calls = stubEmbeddings(5);
     const { auth, root } = await setup();
 
-    env.EMBEDDING_API_KEY = "";
+    config.openRouter.apiKey = "";
     await createIssue(root, "ENG", issue("Fix login"));
     await settleEmbeddings();
     expect(await search(auth, "q=login")).toEqual({
@@ -468,7 +468,7 @@ test.skipIf(live)(
       semantic: false,
     });
 
-    env.EMBEDDING_API_KEY = "test-key";
+    config.openRouter.apiKey = "test-key";
     expect(await search(auth, "q=login")).toEqual({
       issues: ["ENG-1"],
       pages: [],
@@ -483,9 +483,9 @@ test.skipIf(live)(
   async () => {
     const { auth, root } = await setup();
 
-    env.EMBEDDING_API_KEY = "";
+    config.openRouter.apiKey = "";
     await createIssue(root, "ENG", issue("Fix login"));
-    env.EMBEDDING_API_KEY = "test-key";
+    config.openRouter.apiKey = "test-key";
 
     const stalled = Bun.serve({
       fetch: async (request) => {
@@ -507,7 +507,7 @@ test.skipIf(live)(
 
     try {
       for (const stage of ["headers", "body"]) {
-        env.EMBEDDING_API_URL = `${stalled.url.origin}/${stage}`;
+        config.openRouter.apiUrl = `${stalled.url.origin}/${stage}`;
 
         const started = performance.now();
 
@@ -520,7 +520,7 @@ test.skipIf(live)(
         expect(performance.now() - started).toBeLessThan(3000);
       }
     } finally {
-      env.EMBEDDING_API_URL = savedUrl;
+      config.openRouter.apiUrl = savedUrl;
       await stalled.stop(true);
     }
   }

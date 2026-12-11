@@ -5,8 +5,9 @@ import type { Actor } from "~/contract/auth";
 import { branchName } from "~/lib/branch";
 import { suggestKey } from "~/lib/workspace";
 import { uploadFile } from "~/server/attachments";
+import { Config } from "~/server/config";
+import type { AppConfig } from "~/server/config";
 import { Db } from "~/server/db/db";
-import { env } from "~/server/env.server";
 import { createIssue } from "~/server/issues/write";
 import { insertProject } from "~/server/projects";
 import { putPage } from "~/server/wiki/write";
@@ -45,6 +46,7 @@ export const insertDemoProject = Effect.fn("insertDemoProject")(function* (
 });
 
 const guide = (
+  env: AppConfig,
   key: string,
   branch: string,
   image: (name: Screenshot) => string
@@ -92,7 +94,7 @@ ${image("wiki")}
 
 ## Trash
 
-Deleted issues and pages wait in **Settings › Trash** (\`G\` then \`T\`) for ${env.TRASH_RETENTION_DAYS} days, so you can restore them, and then Flint removes them for good. After a delete, **Undo** in the toast brings the issue back at once.
+Deleted issues and pages wait in **Settings › Trash** (\`G\` then \`T\`) for ${env.trashRetentionDays} days, so you can restore them, and then Flint removes them for good. After a delete, **Undo** in the toast brings the issue back at once.
 
 ## CLI and coding agents
 
@@ -100,7 +102,7 @@ The \`flint\` CLI does everything the web app does and prints JSON when piped. C
 
 \`\`\`sh
 npm install -g @yusoltsev/flint-cli
-flint login --url ${env.APP_URL}
+flint login --url ${env.appUrl}
 flint issue list -a @me
 \`\`\`
 
@@ -108,7 +110,12 @@ Coding agents use the same CLI. \`npx skills add yegor-usoltsev/flint\` installs
 
 const prTitle = "Link a pull request to an issue";
 
-const steps = (key: string, branch: string, guideLink: string) => [
+const steps = (
+  env: AppConfig,
+  key: string,
+  branch: string,
+  guideLink: string
+) => [
   {
     description: `**Getting started** is a sample project. Create one for your team's real work, then delete this one under **Settings › Projects** when you finish these steps.
 
@@ -151,7 +158,7 @@ More in ${guideLink}.`,
     description: `The \`flint\` CLI does everything the web app does, for scripts and coding agents.
 
 - [ ] Create an API key under **Settings › API keys**
-- [ ] \`npm install -g @yusoltsev/flint-cli\`, then \`flint login --url ${env.APP_URL}\` and paste the key
+- [ ] \`npm install -g @yusoltsev/flint-cli\`, then \`flint login --url ${env.appUrl}\` and paste the key
 - [ ] \`npx skills add yegor-usoltsev/flint\` to teach your coding agent, which then runs \`flint skill\`
 
 More in ${guideLink}.`,
@@ -164,6 +171,7 @@ export const addDemoData = Effect.fn("addDemoData")(function* (
   slug: string,
   key: string
 ) {
+  const config = yield* Config;
   const db = yield* Db;
 
   const [user] = yield* db<{ username: string }>`
@@ -190,10 +198,10 @@ export const addDemoData = Effect.fn("addDemoData")(function* (
   }
 
   yield* putPage(actor, target, {
-    body: guide(key, branch, (name) => images.get(name) ?? ""),
+    body: guide(config, key, branch, (name) => images.get(name) ?? ""),
   });
 
-  const issues = steps(key, branch, `[${title}](/doc/${page.id})`);
+  const issues = steps(config, key, branch, `[${title}](/doc/${page.id})`);
   const sortKeys = generateNKeysBetween(null, null, issues.length);
 
   for (const [index, issue] of issues.entries()) {

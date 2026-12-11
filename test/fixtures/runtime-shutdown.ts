@@ -1,10 +1,10 @@
 import { Effect } from "effect";
 
-import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
 import { shutdown } from "~/server/runtime";
 import { startServerRuntime } from "~/server/server-runtime";
 
+import { db } from "../db";
 import { outcome } from "../runtime";
 
 const query = Effect.gen(function* () {

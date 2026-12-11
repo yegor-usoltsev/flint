@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { Schema } from "effect";
 
 import type { TriageSchema } from "~/contract/triage";
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
 
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   createUser,
   resetDatabase,
@@ -24,7 +24,7 @@ import {
 import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_JEV"] === "1";
-const savedKey = env.JEV_API_KEY;
+const savedKey = config.typesafeApiKey;
 
 const RequestSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -102,12 +102,13 @@ const confident = (body: JevRequest) => ({
 
 beforeEach(async () => {
   await resetDatabase();
-  env.JEV_API_KEY = live ? savedKey : "test-key";
+  config.typesafeApiKey = live ? savedKey : "test-key";
 });
 
 afterEach(() => {
+  restoreConfig();
   mock.restore();
-  env.JEV_API_KEY = savedKey;
+  config.typesafeApiKey = savedKey;
 });
 
 const setup = async () => {
@@ -332,7 +333,7 @@ test.skipIf(live)("an issue of another project answers 404", async () => {
 test.skipIf(live)("without a key Jev answers 503", async () => {
   const { auth } = await setup();
 
-  env.JEV_API_KEY = "";
+  config.typesafeApiKey = "";
 
   expect(await triage(auth, { title: "Anything" })).toMatchObject({
     body: { error: { code: "jev_disabled" } },

@@ -6,8 +6,8 @@ import { Schema } from "effect";
 
 import { branchName } from "~/lib/branch";
 import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
-import { db } from "~/server/db.server";
 
+import { db } from "../../test/db";
 import {
   appRequest,
   callRoute,

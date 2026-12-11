@@ -6,8 +6,8 @@ import { HttpApi } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
 import { Route as fileRoute } from "~/routes/files/$fileId";
-import { db } from "~/server/db.server";
 
+import { db } from "../../test/db";
 import {
   appRequest,
   callRoute,

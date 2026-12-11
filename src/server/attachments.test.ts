@@ -3,11 +3,11 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Schema, Effect } from "effect";
 
 import { Route as fileRoute } from "~/routes/files/$fileId";
-import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
-import { env } from "~/server/env.server";
 import { replaceLogo } from "~/server/workspaces";
 
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   appRequest,
   callRoute,
@@ -44,16 +44,17 @@ beforeEach(async () => {
   await deleteObjects(await storedKeys());
   await resetDatabase();
   stubGiteaUsers();
-  env.MAX_UPLOAD_BYTES = 1000;
+  config.maxUploadBytes = 1000;
 });
 
-const savedMaxUpload = env.MAX_UPLOAD_BYTES;
-const savedUploadsPerUser = env.UPLOADS_PER_USER;
+const savedMaxUpload = config.maxUploadBytes;
+const savedUploadsPerUser = config.uploadsPerUser;
 
 afterEach(() => {
+  restoreConfig();
   mock.restore();
-  env.MAX_UPLOAD_BYTES = savedMaxUpload;
-  env.UPLOADS_PER_USER = savedUploadsPerUser;
+  config.maxUploadBytes = savedMaxUpload;
+  config.uploadsPerUser = savedUploadsPerUser;
 });
 
 const setup = async () => {
@@ -307,7 +308,7 @@ const hasExif = (bytes: Uint8Array) => Buffer.from(bytes).includes("Exif\0\0");
 test("uploaded photos are oriented, stripped and re-encoded with their real type", async () => {
   const { alice } = await setup();
 
-  env.MAX_UPLOAD_BYTES = 1_000_000;
+  config.maxUploadBytes = 1_000_000;
 
   const photo = await fixture("oriented.jpg");
 
@@ -351,7 +352,7 @@ test("uploaded photos are oriented, stripped and re-encoded with their real type
 test("an image that re-encoding would not shrink keeps its bytes", async () => {
   const { alice } = await setup();
 
-  env.MAX_UPLOAD_BYTES = 1_000_000;
+  config.maxUploadBytes = 1_000_000;
 
   const kept = await uploaded(
     alice,
@@ -364,7 +365,7 @@ test("an image that re-encoding would not shrink keeps its bytes", async () => {
 test("large images are scaled down to fit 2560 pixels", async () => {
   const { alice } = await setup();
 
-  env.MAX_UPLOAD_BYTES = 1_000_000;
+  config.maxUploadBytes = 1_000_000;
 
   const wide = await uploaded(
     alice,
@@ -381,7 +382,7 @@ test("large images are scaled down to fit 2560 pixels", async () => {
 test("?thumb serves a 128-pixel WebP of an image, made once and kept, and other files as they are", async () => {
   const { alice } = await setup();
 
-  env.MAX_UPLOAD_BYTES = 1_000_000;
+  config.maxUploadBytes = 1_000_000;
 
   const photo = await uploaded(
     alice,
@@ -503,7 +504,7 @@ test("GIFs, SVGs, AVIFs and animations are stored untouched", async () => {
     new File(["<svg/>"], "a.svg", { type: "image/svg+xml" }),
   ];
 
-  env.UPLOADS_PER_USER = files.length;
+  config.uploadsPerUser = files.length;
 
   const stored = await Promise.all(
     files.map(async (file) => {
@@ -717,7 +718,7 @@ const putLogo = async (auth: string, file: File) => {
 test("admins set, replace and remove a workspace logo image", async () => {
   const { alice, root } = await setup();
 
-  env.MAX_UPLOAD_BYTES = 1_000_000;
+  config.maxUploadBytes = 1_000_000;
 
   const image = new File([await resized(png, 1000, 500)], "logo.png", {
     type: "image/png",
@@ -777,7 +778,7 @@ test("admins set, replace and remove a workspace logo image", async () => {
 test("a rolled-back logo replacement keeps the old logo row, pointer and file", async () => {
   const { alice, root } = await setup();
 
-  env.MAX_UPLOAD_BYTES = 1_000_000;
+  config.maxUploadBytes = 1_000_000;
 
   const image = new File([await resized(png, 1000, 500)], "logo.png", {
     type: "image/png",
@@ -947,7 +948,7 @@ test("FLINT_UPLOADS_PER_USER caps one user's uploads in flight without slowing a
   const rootAuth = await sessionCookieFor(await userId("root"));
   const file = new File([text], "a.txt", { type: "text/plain" });
 
-  env.UPLOADS_PER_USER = 1;
+  config.uploadsPerUser = 1;
 
   const first = await heldUpload(alice);
 
@@ -969,7 +970,7 @@ test("past four upload bodies at once, further uploads wait instead of failing",
   const { alice } = await setup();
   const rootAuth = await sessionCookieFor(await userId("root"));
 
-  env.UPLOADS_PER_USER = 8;
+  config.uploadsPerUser = 8;
 
   const held = await Promise.all(
     Array.from({ length: 4 }, async () => await heldUpload(alice))
@@ -1073,7 +1074,7 @@ test("a client that abandons an upload mid-body frees its upload slot", async ()
   const controller = new AbortController();
   let pulls = 0;
 
-  env.UPLOADS_PER_USER = 1;
+  config.uploadsPerUser = 1;
 
   const stalled = new ReadableStream<Uint8Array>({
     pull: async (stream) => {

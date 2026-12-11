@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { Schema } from "effect";
 
-import { env } from "~/server/env.server";
-
+import { config, restoreConfig } from "../../test/config";
 import { db } from "../../test/db";
 import {
   appRequest,
@@ -15,11 +14,6 @@ import {
 } from "../../test/helpers";
 import { drainDeletions, s3, sweepStorage } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
-
-const savedLimits = {
-  STREAMS_PER_USER: env.STREAMS_PER_USER,
-  UPLOADS_PER_USER: env.UPLOADS_PER_USER,
-};
 
 const openStreams: AbortController[] = [];
 
@@ -34,7 +28,7 @@ afterEach(() => {
   }
 
   mock.restore();
-  Object.assign(env, savedLimits);
+  restoreConfig();
 });
 
 const authHeaders = (auth: string | null): Record<string, string> => {
@@ -514,7 +508,7 @@ test("failed writes publish no realtime event", async () => {
 test("past STREAMS_PER_USER a stream answers 429 at once, and aborting one frees its slot", async () => {
   const { bob } = await setup();
 
-  env.STREAMS_PER_USER = 2;
+  config.streamsPerUser = 2;
 
   const first = await openStream(bob);
   const second = await openStream(bob);
@@ -607,7 +601,7 @@ test("past UPLOADS_PER_USER an upload answers 429 at once", async () => {
   const { alice } = await setup();
 
   await createIssue(alice, "Files");
-  env.UPLOADS_PER_USER = 1;
+  config.uploadsPerUser = 1;
 
   const { body, headers } = await multipart(
     new File(["notes\n"], "a.txt", { type: "text/plain" })

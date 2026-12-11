@@ -17,7 +17,7 @@ import {
 } from "~/server/access";
 import { uploadAttachment } from "~/server/attachments";
 import { Db, onUniqueViolation, sql } from "~/server/db/db";
-import { addDemoData, insertDemoProject } from "~/server/demo-data.server";
+import { addDemoData, insertDemoProject } from "~/server/demo-data";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { Realtime } from "~/server/realtime/hub";

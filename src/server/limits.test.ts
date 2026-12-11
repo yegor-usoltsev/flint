@@ -2,7 +2,7 @@ import { expect, mock, spyOn, test } from "bun:test";
 
 import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
 
-import { checkHealth } from "~/server/health.server";
+import { checkHealth } from "~/server/http/health";
 import { fairQueue, keyedSlots, perMinute } from "~/server/limits";
 
 import {

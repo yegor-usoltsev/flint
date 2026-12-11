@@ -4,8 +4,8 @@ import { Schema } from "effect";
 
 import { createSession } from "~/server/auth/sessions";
 import { signIn } from "~/server/auth/users";
-import { db } from "~/server/db.server";
 
+import { db } from "./db";
 import { runTest } from "./runtime";
 import { is, looseStruct } from "./schema";
 

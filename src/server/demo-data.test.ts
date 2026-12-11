@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
-import { insertDemoProject } from "~/server/demo-data.server";
+import { insertDemoProject } from "~/server/demo-data";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on createIssue needs the module namespace.
 import * as issuesWrite from "~/server/issues/write";
 
+import { db } from "../../test/db";
 import {
   appRequest,
   createUser,

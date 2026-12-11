@@ -3,8 +3,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { db } from "~/server/db.server";
-
+import { db } from "../../test/db";
 import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 import {
   addMember,

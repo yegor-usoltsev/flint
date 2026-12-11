@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { Schema } from "effect";
 
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
-
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   addGiteaUser,
   appRequest,
@@ -24,6 +23,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  restoreConfig();
   mock.restore();
 });
 
@@ -800,10 +800,10 @@ test("a member and an invite with one name change or remove neither", async () =
 
 test("past FLINT_STREAMS_PER_USER a new event stream answers 429 and the open ones stay connected", async () => {
   const { bob } = await setup();
-  const saved = env.STREAMS_PER_USER;
+  const saved = config.streamsPerUser;
   const controllers: AbortController[] = [];
 
-  env.STREAMS_PER_USER = 2;
+  config.streamsPerUser = 2;
 
   const open = async () => {
     const controller = new AbortController();
@@ -854,16 +854,16 @@ test("past FLINT_STREAMS_PER_USER a new event stream answers 429 and the open on
       controller.abort();
     }
 
-    env.STREAMS_PER_USER = saved;
+    config.streamsPerUser = saved;
   }
 });
 
 test("an event stream aborted before it opens frees its slot", async () => {
   const { bob } = await setup();
-  const saved = env.STREAMS_PER_USER;
+  const saved = config.streamsPerUser;
   const controllers: AbortController[] = [];
 
-  env.STREAMS_PER_USER = 1;
+  config.streamsPerUser = 1;
 
   const open = async (aborted: boolean) => {
     const controller = new AbortController();
@@ -897,6 +897,6 @@ test("an event stream aborted before it opens frees its slot", async () => {
       controller.abort();
     }
 
-    env.STREAMS_PER_USER = saved;
+    config.streamsPerUser = saved;
   }
 });

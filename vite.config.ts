@@ -71,7 +71,7 @@ export default defineConfig(({ mode }) => ({
     tailwindcss(),
     tanstackStart({
       importProtection: {
-        client: { files: ["**/*.server.*", "**/src/server/**"] },
+        client: { files: ["**/src/server/**"] },
       },
     }),
     nitro({
