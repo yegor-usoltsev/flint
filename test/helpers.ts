@@ -8,12 +8,14 @@ import { handleApi } from "~/server/http/handler";
 
 import { db } from "./db";
 import { runTest } from "./runtime";
+import { drainDeletions } from "./s3";
 import { is, looseStruct } from "./schema";
 
 const giteaIds = new Map<string, number>();
 
 export const resetDatabase = async () => {
   giteaIds.clear();
+  await drainDeletions();
 
   const tables = await db<{ tablename: string }[]>`
     select tablename from pg_tables

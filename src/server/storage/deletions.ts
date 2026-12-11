@@ -15,7 +15,6 @@ export interface DrainResult {
 interface Claimed {
   readonly createdAt: string;
   readonly key: string;
-  readonly referenced: boolean;
 }
 
 interface Cursor {
@@ -48,20 +47,48 @@ export class ObjectDeletions extends Context.Service<
   );
 }
 
+const leaseSeconds = 300;
+
+const keyLocks = (keys: readonly string[]) => sql.array([...keys], "text");
+
 const claim = (tx: Database, retry: boolean, after: Cursor | null) =>
   tx<Claimed>`
-    select o.storage_key as key, o.created_at::text as "createdAt",
-      exists (
-        select 1 from attachments a where a.storage_key = o.storage_key
-      ) as referenced
-    from object_deletions o
-    where (${retry} or o.attempts = 0)
-      and (${after === null}
-        or (o.created_at, o.storage_key)
-          > (${after?.createdAt ?? null}::timestamptz, ${after?.key ?? null}::text))
-    order by o.created_at, o.storage_key
-    limit ${batchSize}
-    for update of o skip locked
+    with batch as (
+      select o.storage_key from object_deletions o
+      where (${retry} or o.attempts = 0)
+        and (o.claimed_until is null or o.claimed_until < now())
+        and (${after === null}
+          or (o.created_at, o.storage_key)
+            > (${after?.createdAt ?? null}::timestamptz, ${after?.key ?? null}::text))
+      order by o.created_at, o.storage_key
+      limit ${batchSize}
+      for update of o skip locked
+    ),
+    leased as (
+      update object_deletions o
+      set claimed_until = now() + make_interval(secs => ${leaseSeconds})
+      from batch b
+      where o.storage_key = b.storage_key
+      returning o.storage_key, o.created_at
+    )
+    select storage_key as key, created_at::text as "createdAt"
+    from leased
+    order by created_at, storage_key
+  `;
+
+const lockKeys = (tx: Database, keys: readonly string[]) =>
+  tx`
+    select pg_advisory_xact_lock(h) from (
+      select distinct hashtextextended(k, 0) as h
+      from unnest(${keyLocks(keys)}::text[]) as k
+      order by h
+    ) as ordered
+  `;
+
+const referencedKeys = (tx: Database, keys: readonly string[]) =>
+  tx<{ key: string }>`
+    select storage_key as key from attachments
+    where storage_key = any(${keyLocks(keys)})
   `;
 
 const dequeue = (tx: Database, keys: readonly string[]) =>
@@ -80,7 +107,8 @@ const recordFailures = (
     ? Effect.void
     : tx`
         update object_deletions o
-        set attempts = o.attempts + 1, last_error = f.error
+        set attempts = o.attempts + 1, last_error = f.error,
+          claimed_until = null
         from unnest(
           ${sql.array(
             failed.map(([key]) => key),
@@ -106,64 +134,94 @@ export const ObjectDeletionsLayer = Layer.effect(
       strategy: "dropping",
     });
 
-    const drainBatch = (
-      retry: boolean,
-      after: Cursor | null
-    ): Effect.Effect<Batch | null, SqlError> =>
+    const lease = (retry: boolean, after: Cursor | null) =>
       Effect.provideService(
         db.transaction(
           Effect.gen(function* () {
             const tx = yield* Db;
             const rows = yield* claim(tx, retry, after);
-            const last = rows.at(-1);
 
-            if (last === undefined) {
-              return null;
+            if (rows.length === 0) {
+              return { keep: [], remove: [], rows };
             }
 
-            const keys = rows.flatMap((row) =>
-              row.referenced ? [] : [row.key]
+            const keys = rows.map((row) => row.key);
+
+            yield* lockKeys(tx, keys);
+
+            const referenced = new Set(
+              (yield* referencedKeys(tx, keys)).map(({ key }) => key)
             );
 
-            const kept = rows.length - keys.length;
-
-            yield* dequeue(
-              tx,
-              rows.flatMap((row) => (row.referenced ? [row.key] : []))
-            );
-
-            const results =
-              keys.length === 0 ? [] : yield* storage.delete(keys);
-
-            const deleted = results.flatMap((r) => (r.ok ? [r.key] : []));
-
-            const failed = results.flatMap((r) =>
-              r.ok ? [] : [[r.key, r.error.message] as const]
-            );
-
-            yield* dequeue(tx, deleted);
-            yield* recordFailures(tx, failed);
-
-            for (const result of results) {
-              if (!result.ok) {
-                yield* Effect.logWarning("S3 delete failed", {
-                  err: result.error.cause,
-                  key: result.key,
-                });
-              }
-            }
+            yield* dequeue(tx, [...referenced]);
 
             return {
-              cursor: { createdAt: last.createdAt, key: last.key },
-              deleted: deleted.length,
-              failed: failed.length,
-              kept,
+              keep: [...referenced],
+              remove: keys.filter((key) => !referenced.has(key)),
+              rows,
             };
           })
         ),
         Db,
         db
       );
+
+    const acknowledge = (
+      deleted: readonly string[],
+      failed: readonly (readonly [string, string])[]
+    ) =>
+      Effect.provideService(
+        db.transaction(
+          Effect.gen(function* () {
+            const tx = yield* Db;
+
+            yield* dequeue(tx, deleted);
+            yield* recordFailures(tx, failed);
+          })
+        ),
+        Db,
+        db
+      );
+
+    const drainBatch = (
+      retry: boolean,
+      after: Cursor | null
+    ): Effect.Effect<Batch | null, SqlError> =>
+      Effect.gen(function* () {
+        const { keep, remove, rows } = yield* lease(retry, after);
+        const last = rows.at(-1);
+
+        if (last === undefined) {
+          return null;
+        }
+
+        const results =
+          remove.length === 0 ? [] : yield* storage.delete(remove);
+
+        const deleted = results.flatMap((r) => (r.ok ? [r.key] : []));
+
+        const failed = results.flatMap((r) =>
+          r.ok ? [] : [[r.key, r.error.message] as const]
+        );
+
+        yield* acknowledge(deleted, failed);
+
+        for (const result of results) {
+          if (!result.ok) {
+            yield* Effect.logWarning("S3 delete failed", {
+              err: result.error.cause,
+              key: result.key,
+            });
+          }
+        }
+
+        return {
+          cursor: { createdAt: last.createdAt, key: last.key },
+          deleted: deleted.length,
+          failed: failed.length,
+          kept: keep.length,
+        };
+      });
 
     const drainOnce = (retry: boolean) =>
       Effect.gen(function* () {
@@ -210,8 +268,16 @@ export const ObjectDeletionsLayer = Layer.effect(
         keys.length === 0
           ? Effect.void
           : Effect.asVoid(db`
+              with wanted as (
+                select distinct k from unnest(${keyLocks(keys)}::text[]) as k
+              ),
+              locked as (
+                select k, pg_advisory_xact_lock(hashtextextended(k, 0)) as lock
+                from (select k from wanted order by hashtextextended(k, 0)) as ordered
+                offset 0
+              )
               insert into object_deletions (storage_key)
-              select unnest(${sql.array([...keys], "text")}::text[])
+              select k from locked
               on conflict (storage_key) do nothing
             `),
       wake: Effect.sync(() => {
