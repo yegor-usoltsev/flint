@@ -740,6 +740,36 @@ test("FLN-66: a stream stops at once after its session logs out or its token is 
   expect(await sessionStream.nextData()).toBeNull();
 });
 
+test("a username Gitea would reject, with a trailing or doubled separator, fails validation before any lookup", async () => {
+  const { alice } = await setup();
+
+  const answers = await Promise.all(
+    ["bob-", "bo..b", "-bob"].map(async (username) => {
+      const response = await call(
+        alice,
+        "POST",
+        "/api/v1/workspaces/acme/members",
+        { role: "member", username }
+      );
+
+      const body: unknown = await response.json();
+
+      return { body, status: response.status };
+    })
+  );
+
+  expect(new Set(answers.map((answer) => JSON.stringify(answer)))).toEqual(
+    new Set([
+      JSON.stringify({
+        body: {
+          error: { code: "invalid_request", message: "Enter a Gitea username" },
+        },
+        status: 400,
+      }),
+    ])
+  );
+});
+
 test("FLN-76: a validation error message is plain text without the × marker or the field path", async () => {
   const { alice } = await setup();
 

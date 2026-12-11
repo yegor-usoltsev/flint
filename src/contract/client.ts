@@ -105,6 +105,16 @@ export const makeFlintClient = (baseUrl: string) =>
         HttpClientRequest.setHeaders(request, headers)
       )
     ),
+    transformResponse: Effect.catchIf(Schema.isSchemaError, (mismatch) =>
+      Effect.die(
+        new Error(
+          `The server answered outside the API contract: ${mismatch.message}`,
+          {
+            cause: mismatch,
+          }
+        )
+      )
+    ),
   }).pipe(Effect.provide(FetchHttpClient.layer));
 
 export const runFlint = async <A, E>(

@@ -152,9 +152,20 @@ export const EmbeddingsLayer = Layer.effect(
           });
         }
 
-        return data
-          .toSorted((a, b) => a.index - b.index)
-          .map(({ embedding }) => [...embedding]);
+        const sorted = data.toSorted((a, b) => a.index - b.index);
+
+        if (
+          sorted.length !== texts.length ||
+          sorted.some(({ index }, position) => index !== position)
+        ) {
+          return yield* new UpstreamError({
+            message:
+              "OpenRouter returned embeddings that do not match the input",
+            status: response.status,
+          });
+        }
+
+        return sorted.map(({ embedding }) => [...embedding]);
       });
 
     const embed = (texts: readonly string[], options?: EmbedOptions) => {

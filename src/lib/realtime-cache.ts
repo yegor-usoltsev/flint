@@ -459,6 +459,10 @@ const changedPage = (
 
   markStale(cache, plan, ["doc", id]);
 
+  if (page === undefined) {
+    markStale(cache, plan, ["doc"]);
+  }
+
   if (page === undefined || trees.length === 0 || !trees.every(listed)) {
     markStale(cache, plan, ["wiki", slug]);
     markStale(cache, plan, ["workspaces", slug, "trash"]);

@@ -24,10 +24,13 @@ const MemberRoleSchema = RoleSchema.annotate({
   message: "Role must be admin or member",
 });
 
+export const giteaUsernamePattern =
+  /^[\dA-Za-z](?:[\dA-Za-z]|[-._](?=[\dA-Za-z])){0,39}$/u;
+
 const UsernameSchema = normalizedText(
   "Enter a Gitea username",
   (name) => name.trim().replace(/^@/u, ""),
-  Schema.isPattern(/^[\da-zA-Z][\w.-]{0,39}$/u, {
+  Schema.isPattern(giteaUsernamePattern, {
     message: "Enter a Gitea username",
   })
 );

@@ -133,9 +133,11 @@ export const revokeToken = Effect.fn("revokeToken")(function* (
           `
         : [];
 
-      yield* rows.length === 0
+      const [revoked] = rows;
+
+      yield* revoked === undefined
         ? notFound("Token")
-        : Db.afterCommit(Realtime.closeToken(id));
+        : Db.afterCommit(Realtime.closeToken(revoked.id));
     })
   );
 });

@@ -14,9 +14,14 @@ export interface BranchState {
   readonly head: string | null;
 }
 
+export interface BranchCounts {
+  readonly creations: number;
+  readonly deletions: number;
+}
+
 export const branchState = (
   moves: readonly BranchMove[],
-  deletions: number,
+  { creations, deletions }: BranchCounts,
   newer: (left: string, right: string) => boolean
 ): BranchState => {
   const starts = new Set(
@@ -31,7 +36,7 @@ export const branchState = (
     ...new Set(moves.flatMap(({ after }) => (moved.has(after) ? [] : [after]))),
   ];
 
-  const lives = Math.max(starts.size, moves.length > 0 ? 1 : 0);
+  const lives = Math.max(creations, starts.size, moves.length > 0 ? 1 : 0);
   let head: string | null = null;
 
   for (const tip of tips) {
@@ -62,19 +67,21 @@ export const recordMove = Effect.fn("recordMove")(function* (
   `;
 });
 
-export const recordDeletion = Effect.fn("recordDeletion")(function* (
-  repo: Repository,
-  branch: string
-) {
-  const db = yield* Db;
+const count = (column: "creations" | "deletions") =>
+  Effect.fn("countBranchEvent")(function* (repo: Repository, branch: string) {
+    const db = yield* Db;
 
-  yield* db`
-    insert into git_branch_deletions (repo_full_name, branch, deletions)
-    values (${repo.full_name}, ${branch}, 1)
-    on conflict (repo_full_name, branch) do update
-    set deletions = git_branch_deletions.deletions + 1
-  `;
-});
+    yield* db`
+      insert into git_branch_counts (repo_full_name, branch, ${sql(column)})
+      values (${repo.full_name}, ${branch}, 1)
+      on conflict (repo_full_name, branch) do update
+      set ${sql(column)} = git_branch_counts.${sql(column)} + 1
+    `;
+  });
+
+export const recordCreation = count("creations");
+
+export const recordDeletion = count("deletions");
 
 export const settleBranch = Effect.fn("settleBranch")(function* (
   repo: Repository,
@@ -88,8 +95,8 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
     order by before, after
   `;
 
-  const [counted] = yield* db<{ deletions: number }>`
-    select deletions from git_branch_deletions
+  const [counts] = yield* db<BranchCounts>`
+    select creations, deletions from git_branch_counts
     where repo_full_name = ${repo.full_name} and branch = ${branch}
   `;
 
@@ -111,7 +118,11 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
     return leftAt === rightAt ? left > right : leftAt > rightAt;
   };
 
-  const { deleted, head } = branchState(moves, counted?.deletions ?? 0, newer);
+  const { deleted, head } = branchState(
+    moves,
+    counts ?? { creations: 0, deletions: 0 },
+    newer
+  );
 
   return yield* db<IssueRef>`
     update git_links g set

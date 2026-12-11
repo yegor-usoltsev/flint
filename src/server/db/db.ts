@@ -340,9 +340,9 @@ export const DbFromPool = Layer.effect(Db, Effect.map(DbPool, poolDb));
 
 export const DbLayer = DbFromPool.pipe(Layer.provideMerge(DbPoolLayer));
 
-type JsonDates<Row> = {
-  [Key in keyof Row]: Row[Key] extends Date ? string : Row[Key];
-};
+type JsonDate<Value> = Value extends Date ? string : Value;
+
+export type JsonDates<Row> = { [Key in keyof Row]: JsonDate<Row[Key]> };
 
 export const jsonDates = <Row extends object>(row: Row) => {
   const copy = Object.fromEntries(

@@ -27,6 +27,10 @@ create trigger attachments_queue_deletion
 create function claim_storage_key() returns trigger
 language plpgsql as $$
 begin
+  if not exists (select 1 from attachments where id = new.id) then
+    return null;
+  end if;
+
   delete from object_deletions
   where storage_key = new.storage_key and not doomed;
 

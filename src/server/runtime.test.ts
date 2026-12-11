@@ -55,6 +55,24 @@ test("shutdown of the process runtime is idempotent and closes the pool the old 
   });
 });
 
+test("a runtime created while shutdown disposes the old ones stays in use and is not dropped", () => {
+  const child = Bun.spawnSync(
+    [
+      "bun",
+      path.join(
+        import.meta.dir,
+        "../../test/fixtures/runtime-shutdown-race.ts"
+      ),
+    ],
+    { env: process.env, stderr: "pipe", stdout: "pipe" }
+  );
+
+  expect(child.stderr.toString()).toBe("");
+  expect(
+    JSON.parse(child.stdout.toString().trim().split("\n").at(-1) ?? "")
+  ).toEqual({ kept: true, query: [{ one: 1 }] });
+});
+
 test("shutdown returns at its deadline even when a fiber refuses to stop", () => {
   const child = Bun.spawnSync(
     [

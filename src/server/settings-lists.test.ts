@@ -137,11 +137,19 @@ test("admins reorder projects and members reorder labels for the whole workspace
   ).toMatchObject({ status: 404 });
   expect(await keys()).toEqual(["CCC", "BBB", "AAA"]);
 
+  await updateProject(root, "BBB", { after: "BBB" });
+  expect(await keys()).toEqual(["CCC", "BBB", "AAA"]);
+
   const [bug, feature, improvement] = await listLabels(alice, "acme", true);
   const [foreign] = await listLabels(root, "globex", true);
 
   await updateLabel(alice, bug?.id.toUpperCase() ?? "", {
     after: improvement?.id.toUpperCase() ?? "",
+  });
+  expect(await names()).toEqual(["Feature", "Improvement", "Bug"]);
+
+  await updateLabel(alice, bug?.id ?? "", {
+    after: bug?.id.toUpperCase() ?? "",
   });
   expect(await names()).toEqual(["Feature", "Improvement", "Bug"]);
   expect(

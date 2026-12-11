@@ -563,6 +563,26 @@ test("an insert under a queued key that no drain has doomed takes the key back o
   }
 });
 
+test("an attachment inserted and deleted in one transaction leaves its key queued", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+
+  try {
+    await s3.write(key, "short-lived");
+    await intend(key);
+    await db.begin(async (tx) => {
+      await insertRow(tx, issue.id, workspace.id, key);
+      await tx`delete from attachments where storage_key = ${key}`;
+    });
+
+    expect(await queued()).toContain(key);
+    expect(await drainDeletions()).toMatchObject({ deleted: 1 });
+    expect(await s3.exists(key)).toBe(false);
+  } finally {
+    await deleteObjects([...keys, key]);
+  }
+});
+
 test("a storage key is unique among attachments", async () => {
   const { keys, onIssue } = await setup();
 

@@ -15,7 +15,7 @@ const patterns: readonly [RegExp, string][] = [
   [/\b(?<kind>bearer|basic|token)\s+[\w+./~=-]{8,}/giu, `$<kind> ${hidden}`],
   [/\bflint_[\w-]{16,}/gu, `flint_${hidden}`],
   [/\b(?:AKIA|ASIA)[\dA-Z]{16}\b/gu, hidden],
-  [/(?<name>__Host-flint_\w+=)[^\s;"']+/gu, `$<name>${hidden}`],
+  [/(?<name>(?:__Host-)?flint_\w+=)[^\s;"']+/gu, `$<name>${hidden}`],
 ];
 
 export const redactText = (text: string) => {

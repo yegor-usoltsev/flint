@@ -18,9 +18,11 @@ test.each([
   expect(response.status).toBe(405);
   expect(response.headers.get("content-type")).toStartWith("application/json");
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(method === "HEAD" ? null : await response.json()).toEqual(
+  expect(
+    method === "HEAD" ? await response.text() : await response.json()
+  ).toEqual(
     method === "HEAD"
-      ? null
+      ? ""
       : { error: { code: "method_not_allowed", message: "Method not allowed" } }
   );
 });

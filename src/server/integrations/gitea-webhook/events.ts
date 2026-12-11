@@ -2,6 +2,7 @@ import { Effect } from "effect";
 
 import { Db, sql } from "~/server/db/db";
 import {
+  recordCreation,
   recordDeletion,
   recordMove,
   settleBranch,
@@ -244,6 +245,8 @@ export const processEvent = Effect.fn("processEvent")(function* (
       status: "processed",
     } satisfies Outcome;
   }
+
+  yield* recordCreation(ref.repository, ref.ref);
 
   if (ref.sha !== undefined) {
     yield* recordMove(ref.repository, ref.ref, {

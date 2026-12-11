@@ -109,14 +109,17 @@ const startProcess = async (world: World, roll: Roll) => {
           Layer.succeed(Storage, {
             ...storage,
             delete: bucketDelete(world, roll),
-            list: ({ prefix = "", startAfter = "" }) =>
-              Effect.succeed({
-                objects: [...world.bucket]
-                  .filter((key) => key.startsWith(prefix) && key > startAfter)
-                  .toSorted()
-                  .map((key) => ({ key, lastModified: new Date(0), size: 1 })),
-                truncated: false,
-              }),
+            list: ({ prefix = "", startAfter = "" }) => {
+              const objects = [...world.bucket]
+                .filter((key) => key.startsWith(prefix) && key > startAfter)
+                .toSorted()
+                .map((key) => ({ key, lastModified: new Date(0), size: 1 }));
+
+              return Effect.succeed({
+                objects: objects.slice(0, 2),
+                truncated: objects.length > 2,
+              });
+            },
           })
         )
       )
@@ -636,6 +639,10 @@ test("the outbox keeps every referenced object and deletes every other one, over
       failed.push(
         `SIM_SEEDS=${seed} (${outcome.quiet ? "quiet" : "loud"}: ${outcome.log.join(" ")}): ${outcome.violations.join("; ")}`
       );
+    }
+
+    if (outcome.log.length === 0) {
+      break;
     }
   }
 

@@ -376,26 +376,38 @@ test("in any order and with duplicates, the recorded deliveries end in the state
   });
 }, 300_000);
 
-test("a late push or create does not move a head back or revive a deleted branch", async () => {
+const again = (prefix: string) => {
+  const delivery = named(prefix);
+
+  return {
+    ...delivery,
+    headers: { ...delivery.headers, "x-gitea-delivery": Bun.randomUUIDv7() },
+  };
+};
+
+test("a late push does not move a head back or revive a deleted branch", async () => {
   await setup();
   await replayAll(recorded);
 
   const late = await replayAll(
-    ["03-create", "04-push", "05-push", "12-push", "23-create", "24-push"].map(
-      (prefix) => {
-        const delivery = named(prefix);
-
-        return {
-          ...delivery,
-          headers: {
-            ...delivery.headers,
-            "x-gitea-delivery": Bun.randomUUIDv7(),
-          },
-        };
-      }
-    )
+    ["04-push", "05-push", "12-push", "24-push"].map(again)
   );
 
   expect(late.every(({ status }) => status === 200)).toBe(true);
+  expect(await storedState()).toEqual(inOrder);
+});
+
+test("a create after a deletion, as Gitea's Restore branch sends, brings the branch back at that commit until it is deleted again", async () => {
+  await setup();
+  await replayAll(recorded);
+  await replayAll([again("23-create")]);
+
+  const restored = await storedState();
+
+  expect(
+    restored.links.find(({ externalId }) => externalId === abandonedBranch)
+  ).toMatchObject({ headSha: "096c935", state: null });
+
+  await replayAll([again("27-delete")]);
   expect(await storedState()).toEqual(inOrder);
 });

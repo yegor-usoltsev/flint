@@ -66,6 +66,7 @@ test("every invalid or missing variable is reported by name in one error", () =>
     Effect.result(
       parseConfig({
         FLINT_APP_URL: "not a url",
+        GITEA_PUBLIC_URL: "mailto:admin@example.com",
         FLINT_MAX_UPLOAD_BYTES: "1000",
         FLINT_STORAGE_SWEEP_CRON: "every day",
         FLINT_UPLOADS_PER_USER: "0",
@@ -77,13 +78,13 @@ test("every invalid or missing variable is reported by name in one error", () =>
     [
       "Invalid configuration:",
       "- DATABASE_URL: is required",
-      '- FLINT_APP_URL: must be a URL, got "not a url"',
+      '- FLINT_APP_URL: must be an HTTP or HTTPS URL, got "not a url"',
       "- FLINT_MAX_UPLOAD_BYTES: must be at least 1048576 (1 MB)",
       "- FLINT_STORAGE_SWEEP_CRON: Invalid cron expression: every day",
       "- FLINT_UPLOADS_PER_USER: must be at least 1",
       "- GITEA_CLIENT_ID: is required",
       "- GITEA_CLIENT_SECRET: is required",
-      "- GITEA_PUBLIC_URL: is required",
+      '- GITEA_PUBLIC_URL: must be an HTTP or HTTPS URL, got "mailto:admin@example.com"',
       "- GITEA_URL: is required",
       "- GITEA_WEBHOOK_SECRET: is required",
       "- S3_ACCESS_KEY_ID: is required",

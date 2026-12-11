@@ -19,6 +19,11 @@ export const moveAfter = Effect.fn("moveAfter")(function* (
   `;
 
   const moving = id.toLowerCase();
+
+  if (after?.toLowerCase() === moving) {
+    return;
+  }
+
   const ids = rows.flatMap((row) => (row.id === moving ? [] : [row.id]));
   const index = after === null ? 0 : ids.indexOf(after.toLowerCase()) + 1;
 

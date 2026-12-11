@@ -31,7 +31,7 @@ const selectComment = Effect.fn("selectComment")(function* (id: string) {
     select ${commentColumns}
     from comments c
     join users u on u.id = c.author_id
-    where c.id = ${id}
+    where c.id = ${id} and c.deleted_at is null
   `;
 
   if (comment === undefined) {

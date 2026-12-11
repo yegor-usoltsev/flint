@@ -8,6 +8,8 @@ import {
   SchemaTransformation,
 } from "effect";
 
+import { giteaUsernamePattern } from "~/contract/members";
+
 export class ConfigError extends Data.TaggedError("ConfigError")<{
   readonly problems: readonly string[];
 }> {
@@ -47,7 +49,8 @@ const Url = Required.pipe(
   Schema.check(
     Schema.makeFilter(
       (value: string) =>
-        URL.canParse(value) || `must be a URL, got ${JSON.stringify(value)}`
+        (URL.canParse(value) && /^https?:$/u.test(new URL(value).protocol)) ||
+        `must be an HTTP or HTTPS URL, got ${JSON.stringify(value)}`
     )
   )
 );
@@ -94,8 +97,6 @@ const wholeNumber = (minimum: number, message: string) =>
 
 const Positive = wholeNumber(1, "must be at least 1");
 
-const giteaUsername = /^[\dA-Za-z](?:[\dA-Za-z]|[-._](?=[\dA-Za-z])){0,39}$/u;
-
 const parseUsernames = (value: string) => {
   const entries = value
     .split(",")
@@ -109,7 +110,7 @@ const parseUsernames = (value: string) => {
   const invalid = entries.find((entry) => {
     const name = entry.replace(/^@/u, "");
 
-    return name.length > 40 || !giteaUsername.test(name);
+    return name.length > 40 || !giteaUsernamePattern.test(name);
   });
 
   return invalid === undefined

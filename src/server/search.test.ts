@@ -456,6 +456,41 @@ test.skipIf(live)(
   }
 );
 
+test.skipIf(live)(
+  "embeddings that are missing, repeated or out of range are rejected instead of stored under other texts",
+  async () => {
+    const vector = Array.from({ length: 1024 }, () => 0.1);
+
+    const answers = [
+      [{ embedding: vector, index: 0 }],
+      [
+        { embedding: vector, index: 0 },
+        { embedding: vector, index: 0 },
+      ],
+      [
+        { embedding: vector, index: 1 },
+        { embedding: vector, index: 2 },
+      ],
+    ];
+
+    const outcomes: string[] = [];
+
+    for (const data of answers) {
+      stubGiteaUsers().mockResolvedValue(Response.json({ data }));
+
+      // oxlint-disable-next-line no-await-in-loop -- Each answer needs its own stub.
+      const [result] = await Promise.allSettled([
+        embed(["Fix login", "Fix logout"]),
+      ]);
+
+      mock.restore();
+      outcomes.push(result.status);
+    }
+
+    expect(outcomes).toEqual(["rejected", "rejected", "rejected"]);
+  }
+);
+
 test.skipIf(live)("a 200 whose body is not JSON is not retried", async () => {
   const spy = stubGiteaUsers();
   let calls = 0;

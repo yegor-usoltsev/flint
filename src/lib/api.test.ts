@@ -3,7 +3,7 @@ import { expect, spyOn, test } from "bun:test";
 import { HttpApiClient } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import { apiUrl, flint, isNotFound } from "~/lib/api";
+import { ApiError, apiUrl, flint, isNotFound } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
 
 import { flint as cliFlint } from "../../cli/client.ts";
@@ -56,6 +56,31 @@ test("dot segments never reach a request path", async () => {
   expect(
     apiUrl().members.remove({ params: { slug: "acme", username: "a..b" } })
   ).toBe("/api/v1/workspaces/acme/members/a..b");
+});
+
+const caught = (error: Error) => error;
+
+test("a success body outside the contract is a defect, while a request the contract rejects stays a 400", async () => {
+  const spy = spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ unexpected: true })
+  );
+
+  const broken = await flint((client) =>
+    client.workspaces.get({ params: { slug: "acme" } })
+  ).catch(caught);
+
+  const invalid = await flint((client) =>
+    client.workspaces.create({ payload: { name: "", slug: "acme" } })
+  ).catch(caught);
+
+  spy.mockRestore();
+
+  expect(broken).toBeInstanceOf(Error);
+  expect(broken).not.toBeInstanceOf(ApiError);
+  expect(broken instanceof Error ? broken.message : "").toContain(
+    "outside the API contract"
+  );
+  expect(invalid).toMatchObject({ name: "ApiError", status: 400 });
 });
 
 test("the web client sends no path that leaves its endpoint", async () => {

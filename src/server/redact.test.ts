@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { Effect, Layer, ManagedRuntime } from "effect";
 
 import { Db } from "~/server/db/db";
-import { log } from "~/server/log";
+import { log, LogLayer } from "~/server/log";
 import { redactText } from "~/server/redact";
 import {
   ObjectDeletions,
@@ -23,6 +23,7 @@ const secrets = [
   "gtea0123456789abcdefghij",
   "flint_AbCdEfGhIjKlMnOpQrStUvWx",
   "sessionsecretvalue123",
+  "plainsessionvalue456",
 ];
 
 const leaky = [
@@ -31,6 +32,7 @@ const leaky = [
   "sent Authorization: Bearer gtea0123456789abcdefghij",
   "token flint_AbCdEfGhIjKlMnOpQrStUvWx",
   "Cookie: __Host-flint_session=sessionsecretvalue123",
+  "Cookie: flint_session=plainsessionvalue456",
 ].join("; ");
 
 let written: string[] = [];
@@ -70,14 +72,18 @@ test("no credential-shaped text survives a log line, whichever field carries it"
       token: "flint_AbCdEfGhIjKlMnOpQrStUvWx",
     })
   );
+  const shared = { region: "eu" };
+
   log.error({ level: "debug", password: secrets[0], url: leaky }, leaky);
+  log.info({ first: shared, second: shared });
 
   const lines = written.join("");
 
   expect(found(lines)).toEqual([]);
   expect(lines).toContain('"big":"10"');
   expect(lines).toContain("[Circular]");
-  expect(written.at(-1)).toStartWith('{"level":"error"');
+  expect(lines).toContain('"first":{"region":"eu"},"second":{"region":"eu"}');
+  expect(written.at(-2)).toStartWith('{"level":"error"');
   expect(found(redactText(leaky))).toEqual([]);
 });
 
@@ -145,7 +151,8 @@ test("a failing S3 delete with credential-shaped text records and logs none of i
               ),
           })
         )
-      )
+      ),
+      Layer.provideMerge(LogLayer)
     )
   );
 
@@ -161,6 +168,7 @@ test("a failing S3 delete with credential-shaped text records and logs none of i
     `;
 
     expect(row?.lastError).toContain("[redacted]");
+    expect(written.join("")).toContain("S3 delete failed");
     expect(found(row?.lastError ?? "")).toEqual([]);
     expect(found(written.join(""))).toEqual([]);
   } finally {

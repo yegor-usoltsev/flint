@@ -1,4 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  expectTypeOf,
+  test,
+} from "bun:test";
 
 import {
   Cause,
@@ -16,6 +23,7 @@ import {
   Db,
   DbFromPool,
   DbPool,
+  jsonDates,
   makePool,
   onUniqueViolation,
   SqlError,
@@ -508,4 +516,21 @@ test("fragments from the builder embed into queries of the pool and of a transac
   );
 
   expect(rows).toEqual([{ label: "Mixed" }]);
+});
+
+const unset = (): Date | null => null;
+
+test("jsonDates turns every Date into its ISO string, nullable ones included, in value and type", () => {
+  const row = jsonDates({ at: new Date(0), maybe: unset(), name: "x" });
+
+  expectTypeOf(row).toEqualTypeOf<{
+    at: string;
+    maybe: string | null;
+    name: string;
+  }>();
+  expect(row).toEqual({
+    at: "1970-01-01T00:00:00.000Z",
+    maybe: null,
+    name: "x",
+  });
 });

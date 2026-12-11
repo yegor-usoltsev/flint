@@ -102,8 +102,12 @@ const answer = async (
     );
   }
 
-  return request.method === route.method
-    ? await run(route, request, param)
+  if (request.method === route.method) {
+    return await run(route, request, param);
+  }
+
+  return request.method === "HEAD"
+    ? await withoutBody(methodNotAllowed())
     : methodNotAllowed();
 };
 

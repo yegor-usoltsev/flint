@@ -23,11 +23,17 @@ export const getMe = Effect.fn("getMe")(function* (actor: Actor) {
   const config = yield* Config;
   const admin = yield* isInstanceAdmin;
 
-  const [user] = yield* db<Profile>`
-    select u.id, u.username, u.display_name as "displayName", u.email,
-      u.avatar_url as "avatarUrl", ${admin} as "isInstanceAdmin"
-    from users u where u.id = ${actor.userId}
-  `;
+  const [[user], workspaces] = yield* Effect.all(
+    [
+      db<Profile>`
+        select u.id, u.username, u.display_name as "displayName", u.email,
+          u.avatar_url as "avatarUrl", ${admin} as "isInstanceAdmin"
+        from users u where u.id = ${actor.userId}
+      `,
+      listWorkspaces(actor),
+    ],
+    { concurrency: 2 }
+  );
 
   if (user === undefined) {
     return yield* Effect.die(new Error(`User ${actor.userId} not found`));
@@ -39,7 +45,7 @@ export const getMe = Effect.fn("getMe")(function* (actor: Actor) {
     jev: yield* jevEnabled,
     semanticSearch: (yield* Embeddings).enabled(),
     trashDays: config.trashRetentionDays,
-    workspaces: yield* listWorkspaces(actor),
+    workspaces,
   } satisfies Me;
 });
 

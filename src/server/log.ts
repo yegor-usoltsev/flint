@@ -27,36 +27,51 @@ const serializeError = (error: Error) => {
 };
 
 const stringify = (record: LogFields) => {
-  const seen = new WeakSet<object>();
+  const path: LogFields[] = [];
 
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- JSON.stringify hands the replacer every value of the line.
-  return JSON.stringify(record, (key, value: unknown) => {
-    if (key !== "" && isSecretField(key)) {
-      return "[redacted]";
+  return JSON.stringify(
+    record,
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- JSON.stringify hands the replacer every value of the line, with its parent as `this`.
+    function clean(this: LogFields, key, value: unknown) {
+      if (key !== "" && isSecretField(key)) {
+        return "[redacted]";
+      }
+
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- JSON.stringify throws on a bigint, so the line keeps it as a string, as pino does.
+      if (typeof value === "bigint") {
+        return value.toString();
+      }
+
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Text from anywhere is cleaned before it is written.
+      if (typeof value === "string") {
+        return redactText(value);
+      }
+
+      if (!Predicate.isObject(value)) {
+        return value;
+      }
+
+      while (path.length > 0 && path.at(-1) !== this) {
+        path.pop();
+      }
+
+      if (path.includes(value)) {
+        return "[Circular]";
+      }
+
+      path.push(value);
+
+      if (!(value instanceof Error)) {
+        return value;
+      }
+
+      const serialized = serializeError(value);
+
+      path.push(serialized);
+
+      return serialized;
     }
-
-    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- JSON.stringify throws on a bigint, so the line keeps it as a string, as pino does.
-    if (typeof value === "bigint") {
-      return value.toString();
-    }
-
-    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Text from anywhere is cleaned before it is written.
-    if (typeof value === "string") {
-      return redactText(value);
-    }
-
-    if (!Predicate.isObject(value)) {
-      return value;
-    }
-
-    if (seen.has(value)) {
-      return "[Circular]";
-    }
-
-    seen.add(value);
-
-    return value instanceof Error ? serializeError(value) : value;
-  });
+  );
 };
 
 const reserved = new Set(["level", "msg", "time"]);

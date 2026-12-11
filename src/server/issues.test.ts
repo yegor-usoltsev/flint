@@ -1055,6 +1055,53 @@ test("concurrent comment deletes record one deletion", async () => {
   ]);
 });
 
+const lockWaiters = async () => {
+  const [row] = await db<{ count: number }[]>`
+    select count(*)::int as count from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'
+  `;
+
+  return row?.count ?? 0;
+};
+
+const untilLockWaiter = async (): Promise<void> => {
+  if ((await lockWaiters()) === 0) {
+    await Bun.sleep(5);
+    await untilLockWaiter();
+  }
+};
+
+test("an edit that loses to a delete of the same comment answers 404, never the deleted comment", async () => {
+  const { alice } = await setup();
+  const { issue } = await createIssue(alice, { title: "Edit after delete" });
+  const comment = await postComment(alice, issue.key);
+  const locked = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+
+  const holder = db.begin(async (tx) => {
+    await tx`select 1 from issues where id = ${issue.id} for update`;
+    locked.resolve(undefined);
+    await release.promise;
+  });
+
+  await locked.promise;
+
+  const edit = sendApi(alice, "PATCH", `/api/v1/comments/${comment.id}`, {
+    body: { body: "Late edit", version: 1 },
+  });
+
+  await untilLockWaiter();
+
+  await db`update comments set deleted_at = now() where id = ${comment.id}`;
+  release.resolve(undefined);
+  await holder;
+
+  expect(await edit).toMatchObject({
+    body: { error: { code: "not_found" } },
+    status: 404,
+  });
+});
+
 test("more stale comment edits than pool connections all get 409", async () => {
   const { alice } = await setup();
   const { issue } = await createIssue(alice, { title: "Stale edits" });

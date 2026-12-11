@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { Schema, Effect } from "effect";
 
@@ -12,7 +12,9 @@ import {
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
-import { runTest } from "../../test/runtime";
+import { createWorkspace } from "../../test/promises";
+import { hub, runTest } from "../../test/runtime";
+import { s3 } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(resetDatabase);
@@ -181,6 +183,28 @@ test("a revoked or unknown token is rejected", async () => {
   );
 });
 
+test("revoking a token by its id in capitals still closes its streams at once", async () => {
+  const userId = await createUser("alice");
+  const cookie = await sessionCookieFor(userId);
+  const { id } = await createToken(cookie, "ci");
+
+  const workspace = await createWorkspace(
+    { userId },
+    {
+      name: "Acme",
+      slug: "acme",
+    }
+  );
+
+  await runTest(hub.subscribe({ tokenId: id, userId }, workspace.id));
+
+  expect(hub.subscribers().some(({ tokenId }) => tokenId === id)).toBe(true);
+  const revoked = await revokeToken(cookie, id.toUpperCase());
+
+  expect(revoked.status).toBe(204);
+  expect(hub.subscribers().some(({ tokenId }) => tokenId === id)).toBe(false);
+});
+
 test("users cannot see or revoke each other's tokens", async () => {
   const alice = await sessionCookieFor(await createUser("alice"));
   const bob = await sessionCookieFor(await createUser("bob"));
@@ -238,6 +262,45 @@ test("invalid input maps to invalid_request", async () => {
   expect(blankName.status).toBe(400);
   expect(await blankName.json()).toMatchObject({
     error: { code: "invalid_request" },
+  });
+});
+
+test("an unexpected failure inside a server route answers the internal envelope", async () => {
+  const userId = await createUser("alice");
+  const cookie = await sessionCookieFor(userId);
+
+  const workspace = await createWorkspace(
+    { userId },
+    { name: "Acme", slug: "acme" }
+  );
+
+  const id = Bun.randomUUIDv7();
+
+  await db`
+    insert into attachments (
+      id, workspace_id, uploader_id, storage_key, filename, content_type,
+      size_bytes
+    ) values (
+      ${id}, ${workspace.id}, ${userId}, ${`${workspace.id}/${id}`}, 'x.txt',
+      'text/plain', 1
+    )
+  `;
+
+  spyOn(s3, "file").mockImplementation(() => {
+    throw new Error("boom");
+  });
+
+  const response = await fetchApi(
+    appRequest(`/files/${id}`, {
+      headers: { cookie, "sec-fetch-site": "same-origin" },
+    })
+  );
+
+  mock.restore();
+
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({
+    error: { code: "internal", message: "Internal server error" },
   });
 });
 

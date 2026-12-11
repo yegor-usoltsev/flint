@@ -625,9 +625,11 @@ test("wiki moves and deletes refetch the whole wiki", async () => {
 
   shown(["wiki", "acme", "pages"], [page("a")]);
   shown(["wiki", "acme", "page", "b"], body(page("b")));
+  shown(["doc", "b"], body(page("b")));
   await applyEvents(queryClient, "acme", [
     { entity: "wiki", id: "a", projectId: null },
   ]);
   expect(was(["wiki", "acme", "pages"])).toBe(true);
   expect(was(["wiki", "acme", "page", "b"])).toBe(true);
+  expect(was(["doc", "b"])).toBe(true);
 });

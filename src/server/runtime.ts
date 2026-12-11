@@ -93,8 +93,14 @@ export const shutdown = async (timeout: Duration.Input = "10 seconds") => {
       ),
       Effect.ensuring(
         Effect.sync(() => {
-          holder.core = null;
-          holder.server = null;
+          if (holder.core === core) {
+            holder.core = null;
+          }
+
+          if (holder.server === server) {
+            holder.server = null;
+          }
+
           holder.shutdown = null;
         })
       ),

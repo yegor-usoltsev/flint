@@ -1,11 +1,19 @@
+import { parseArgs } from "node:util";
+
 import { runApp } from "~/server/runtime";
 import { findOrphans } from "~/server/storage/orphans";
 
-const queue = process.argv.includes("--delete");
+const { values } = parseArgs({
+  allowPositionals: false,
+  options: {
+    delete: { default: false, type: "boolean" },
+    prefix: { type: "string" },
+  },
+  strict: true,
+});
 
-const prefix = process.argv
-  .find((argument) => argument.startsWith("--prefix="))
-  ?.slice("--prefix=".length);
+const queue = values.delete;
+const { prefix } = values;
 
 const { listed, orphans } = await runApp(
   findOrphans(prefix === undefined ? { queue } : { prefix, queue })
