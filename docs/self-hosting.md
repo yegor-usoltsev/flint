@@ -8,7 +8,7 @@ docker run -d --name flint -p 3000:3000 --env-file flint.env yusoltsev/flint:lat
 
 The image is also on `ghcr.io/yegor-usoltsev/flint`. Each start applies pending migrations (the first creates the `vector` extension), and `/api/health` answers 200 when PostgreSQL and the bucket are reachable, 503 otherwise. It checks them at most once every two seconds, so frequent probes do not run up bucket requests.
 
-Every `FLINT_STORAGE_SWEEP_CRON`, Flint deletes bucket objects older than a day that no attachment references, looking only under the ids of the workspaces in its own database, so deployments with separate databases can share a bucket. A copy of the database has the same workspace ids and would delete the original's newer files, so point a restored or cloned copy at its own bucket.
+Flint queues the object of every deleted attachment in the table `object_deletions` in the same transaction (a database trigger does it for every path: deleting an attachment, an issue, a page, a project or a workspace) and deletes it from the bucket right after the commit. It deletes an object only when no attachment row references its key, and a failed deletion stays queued with its error. Every `FLINT_STORAGE_SWEEP_CRON`, Flint retries the queue, deletes unlinked uploads of a new issue that was never created after `FLINT_DRAFT_UPLOAD_RETENTION_DAYS`, and queues bucket objects older than a day that no attachment references, looking only under the ids of the workspaces in its own database, so deployments with separate databases can share a bucket. When listing the bucket fails, the sweep queues nothing from that listing. A copy of the database has the same workspace ids and would delete the original's newer files, so point a restored or cloned copy at its own bucket.
 
 Put a reverse proxy in front that terminates TLS and serves HTTP/2, because browsers without SharedWorker open an event stream per tab, kept for 30 seconds after the tab is hidden, and can exhaust the six HTTP/1.1 connections per host. Do not buffer `/api/v1/workspaces/*/stream`, and keep idle connections open longer than its 5-second pings. Have the proxy send `Strict-Transport-Security: max-age=31536000`, so browsers stop trying plain HTTP after the first visit; add `includeSubDomains` only when every subdomain serves HTTPS.
 
@@ -16,7 +16,7 @@ Flint serves its scripts and styles precompressed with Brotli or gzip and gzips 
 
 With an `https` `FLINT_APP_URL`, the session and sign-in cookies carry the `__Host-` prefix, so a page on a sibling subdomain, such as Gitea's, cannot plant its own session in Flint. A sign-in from before this change keeps working from its old cookie until it expires.
 
-Each account gets about `FLINT_SEARCH_EMBEDDINGS_PER_MINUTE` query embeddings a minute, after which search falls back to full text until the allowance refills. It can run `FLINT_UPLOADS_PER_USER` uploads at once and hold `FLINT_STREAMS_PER_USER` event streams open, after which new ones answer 429 and retry until one closes. Each container reads four upload bodies at a time, so further uploads wait their turn, and resizes images in turns between accounts. JSON request bodies stop at 4 MB. Flint counts all of this in memory per container, so limit anonymous traffic at the reverse proxy.
+Each account gets about `FLINT_SEARCH_EMBEDDINGS_PER_MINUTE` query embeddings a minute, after which search falls back to full text until the allowance refills. It can run `FLINT_UPLOADS_PER_USER` uploads at once and hold `FLINT_STREAMS_PER_USER` event streams open, after which new ones answer 429 and retry until one closes. Each container reads four upload bodies at a time, so further uploads wait their turn, and resizes images in turns between accounts. JSON request bodies stop at 4 MB, and an API request with a body needs `Content-Type: application/json`. Flint counts all of this in memory per container, so limit anonymous traffic at the reverse proxy.
 
 Instance admins administer every workspace, including ones created later. Set `FLINT_INSTANCE_ADMINS` to their Gitea usernames; nobody else becomes one. Flint compares each name with the username an account had at its latest sign-in, so update the list when an admin renames their Gitea account. Without `FLINT_INSTANCE_ADMINS`, the first account to sign in becomes the only instance admin, so sign in right after deployment, before anyone else on your Gitea can.
 
@@ -83,6 +83,43 @@ FLINT_APP_URL=https://flint.example.com bun run gitea:external-tracker acme alic
 | `FLINT_STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
 | `PORT` | `3000` | Listening port |
 
-Versions up to 0.1.3 used other names: `FLINT_APP_URL` was `APP_URL`, `OPENROUTER_API_KEY` and `OPENROUTER_API_URL` were `EMBEDDING_API_KEY` and `EMBEDDING_API_URL`, `TYPESAFE_API_KEY` was `JEV_API_KEY`, and the other `FLINT_` settings had no prefix. A server that still has an old name set stops at startup and names the replacement.
+Versions up to 0.1.3 used other names for most of these; [Upgrading](#upgrading-to-the-next-major-version) lists them. A server that still has an old name set stops at startup and names the replacement.
 
 Cron schedules use the container's time zone, UTC unless `TZ` is set. After setting `OPENROUTER_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.
+
+## Upgrading to the next major version
+
+The next major version renames environment variables, adds migration `0010_object_deletions.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
+
+| Old name                       | New name                             |
+| ------------------------------ | ------------------------------------ |
+| `APP_URL`                      | `FLINT_APP_URL`                      |
+| `DRAFT_UPLOAD_RETENTION_DAYS`  | `FLINT_DRAFT_UPLOAD_RETENTION_DAYS`  |
+| `EMBEDDING_API_KEY`            | `OPENROUTER_API_KEY`                 |
+| `EMBEDDING_API_URL`            | `OPENROUTER_API_URL`                 |
+| `EMBEDDING_MODEL`              | `FLINT_EMBEDDING_MODEL`              |
+| `EMBEDDING_TIMEOUT_MS`         | `FLINT_EMBEDDING_TIMEOUT_MS`         |
+| `INSTANCE_ADMINS`              | `FLINT_INSTANCE_ADMINS`              |
+| `JEV_API_KEY`                  | `TYPESAFE_API_KEY`                   |
+| `MAX_UPLOAD_BYTES`             | `FLINT_MAX_UPLOAD_BYTES`             |
+| `SEARCH_EMBEDDINGS_PER_MINUTE` | `FLINT_SEARCH_EMBEDDINGS_PER_MINUTE` |
+| `SEARCH_EMBEDDING_TIMEOUT_MS`  | `FLINT_SEARCH_EMBEDDING_TIMEOUT_MS`  |
+| `SESSION_LIFETIME_DAYS`        | `FLINT_SESSION_LIFETIME_DAYS`        |
+| `STORAGE_SWEEP_CRON`           | `FLINT_STORAGE_SWEEP_CRON`           |
+| `STREAMS_PER_USER`             | `FLINT_STREAMS_PER_USER`             |
+| `TRASH_PURGE_CRON`             | `FLINT_TRASH_PURGE_CRON`             |
+| `TRASH_RETENTION_DAYS`         | `FLINT_TRASH_RETENTION_DAYS`         |
+| `UPLOADS_PER_USER`             | `FLINT_UPLOADS_PER_USER`             |
+
+`DATABASE_URL`, `GITEA_*`, `S3_*` and `PORT` keep their names. Values are validated at startup, and the container stops with one line per problem, such as `FLINT_MAX_UPLOAD_BYTES: must be at least 1048576 (1 MB)`.
+
+Migration `0010` only adds the `object_deletions` table and a trigger on `attachments`; it changes no existing row, so going back to the previous version still works, and the next start of the new version deletes what the trigger queued meanwhile, except objects an attachment still references.
+
+Changes for API clients and the CLI:
+
+- A request with a body must send `Content-Type: application/json` (uploads send `multipart/form-data`); anything else answers `415` with `error.code` `unsupported_media_type`.
+- An upload without a `Content-Length` header answers `411` `length_required`.
+- A rejected request answers `400` `invalid_request`, and `error.message` names the first problem in plain words, such as `Title is required` or `limit must be a whole number`.
+- Boolean query parameters, such as `counts` on the label list, accept only `true` or `false`, and number parameters, such as `limit`, only whole numbers in their range.
+- Every error keeps the shape `{"error": {"code": "…", "message": "…"}}` (a `409` also carries `current`), and `Cache-Control: no-store` is set on API responses.
+- The live-update stream, `GET /api/v1/workspaces/<slug>/stream`, ends when its session logs out, its token is revoked, or the member is removed, and a server shutdown closes every stream at once.

@@ -1,6 +1,6 @@
 # Flint
 
-Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in. [README.md](README.md) covers setup, [docs/](docs) self-hosting and development.
+Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in; the server, API contract and CLI run on Effect v4. [README.md](README.md) covers setup, [docs/](docs) self-hosting and development.
 
 ## Workflow
 
@@ -8,9 +8,8 @@ Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in. [R
 - Only the main checkout runs `bun run bootstrap` and `bun run dev` (port 4700); worktrees link its `.env` and `.env.local` and use another port ([how](docs/development.md#worktrees)). Gitea users `alice` (admin), `bob` and `carol` have the password `password`; `bun run demo` fills the Acme Corp workspace.
 - Browser URLs use `PUBLIC_HOST` from `.env` (default `localhost`); dependency ports bind to `PUBLIC_HOST_BIND` (loopback by default). Gitea rejects OrbStack's reserved host IP, so webhooks use `host-relay`; `DEV_SERVER_HOST` overrides its target, and devcontainers pass their own IP (Docker-in-Docker's `host-gateway` need not point there). Vite config reads `.env` with `loadEnv`, not `process.env`.
 - The pre-commit hook runs `bun run lint` (tsc and Ultracite; `bun run lint:fix` fixes) on the whole working tree, so parallel writers need separate worktrees.
-- `bun test` needs the compose Postgres and makes a database per checkout. Call `resetDatabase` in `beforeEach`, test routes with `callRoute(Route, request)` from `test/helpers.ts`, and stub Gitea by spying on `fetch`.
-- A new endpoint in `src/lib/endpoints.ts` needs an entry in the outsider matrix of `src/server/access.test.ts` (`tsc` enforces it), so every route answers 404 outside the caller's workspaces; add routes outside that map, such as the stream and file routes, to `allCalls` by hand.
-- `bun run cli:smoke` drives every CLI command group as alice in `acme/ENG`, against the running app after `bun run demo`.
+- `bun test` needs the compose Postgres and makes one database per checkout, so two test runs in the same checkout break each other; run one at a time.
+- `bun run cli:smoke` drives every CLI command group as alice in `acme/ENG`, against the running app after `bun run demo`; `FLINT_BIN="node cli/dist/flint.js"` runs the built CLI instead (build it with `bun run cli:build`).
 
 ## Pull requests
 
@@ -18,24 +17,50 @@ Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in. [R
 - Verify each finding against the code. Fix real defects in one commit per round; decline the rest (nits, style, rules the code already follows, speculation) with one line of evidence and resolve the thread. The bots answer replies, so do not argue twice.
 - Stop after two fix rounds, as open nits do not block a merge. Merge with `gh pr merge --squash` once CI is green and no comment shows a real defect.
 
+## API and server
+
+- `src/contract/` is the one description of `/api/v1` for the server, the browser and the CLI: Effect `Schema` types, `HttpApiGroup`s and the error classes in `errors.ts`. It imports nothing from `src/server` (lint enforces it). Every product feature is an endpoint there, so the CLI can do what the UI does.
+- To add an endpoint: declare it in its group in `src/contract/<domain>.ts` (a new group goes into `FlintApi` in `src/contract/api.ts` before `.middleware`); implement it as an `Effect.fn` service function taking the `Actor` and handle it with `withActor` in the domain module under `src/server/` (`GroupLayer<"name">` annotation on the group layer, registered in `src/server/http/handler.ts`); add its outsider scenario to `contractCalls` in `src/server/access.test.ts` (`tsc` enforces it); call it from the browser with `flint((client) => client.<group>.<endpoint>(...))` from `src/lib/api.ts` and from the CLI with `flint(config, ...)` from `cli/client.ts`; update `cli/guide.md`.
+- Anything outside the caller's workspaces answers 404, never 403, so its existence does not leak: look objects up with the helpers in `src/server/access.ts`. A user-facing check carries a human `message` (a failure answers 400 `invalid_request` with the first message); a missing key uses `annotateKey({ messageMissingKey })`.
+- Payload fields are `Schema.optionalKey`, never `Schema.optional`, which encodes `undefined` as `null` in JSON; call sites wrap objects that may hold `undefined` in `present()`. Normalizing text schemas (trim, case) run their checks on the decoded value, so use `normalizedText` or checks that tolerate what decoding normalizes. Responses decode strictly: stubs and CLI fixtures return every field of the schema.
+- `/api/v1/**` is a Nitro route (`src/server/routes/api-v1.ts`, set in `vite.config.ts`) that hands the request to `handleApi`; a TanStack splat route costs about 18% CPU. `/files/*`, `/api/auth/*`, `/api/webhooks/gitea` and `/api/health` stay TanStack route files and call `plainRoute` or the service directly.
+- Server code lives under `src/server/**`: the client build fails when client code imports it (value imports; types are fine), and `scripts/check-client-bundle.ts` fails the build when server markers reach `.output/public`. `bun`'s `SQL` and `S3Client` are imported only in `src/server/db` and `src/server/storage`; everything else uses the `Db` and `Storage` services.
+- Configuration is the `Config` service in `src/server/config.ts`, parsed once from `process.env`. Variables Flint owns start with `FLINT_`; third-party ones keep their vendor's prefix (`GITEA_`, `S3_`, `OPENROUTER_`, `TYPESAFE_`), plus `DATABASE_URL` and `PORT`. A new variable goes into `EnvSchema` and `toConfig`, `.env.example` and the table in `docs/self-hosting.md`; an old name that is still set fails startup through `renamedVariables`.
+- Migrations are new `migrations/NNNN_name.sql` files; never edit an applied one.
+
+## Database and side effects
+
+- Run every query on the current executor: `const db = yield* Db` inside the effect, helpers included. Inside `Db.transaction` that `Db` is bound to the transaction and dies when used after it ends, so never start background work from it. A nested `transaction` is a savepoint, and the queries of one transaction run one at a time.
+- Side effects of a write run through `Db.afterCommit` and never before the commit: publishing a realtime event (`Realtime.publish`), closing streams (logout, token revoke, member removal, workspace deletion), refreshing an embedding and `ObjectDeletions.wake`. Hooks run uninterruptibly, in order, and a failing hook is logged and skipped.
+- Unsafe methods (POST, PUT, PATCH, DELETE) run uninterruptibly once their handler starts, so a client that disconnects never leaves a half-applied write; upload bodies stay interruptible until the S3 put and the row insert begin. The authentication middleware wraps them.
+- Delete S3 objects only through the outbox: deleting an `attachments` row, by any path, fires a trigger that queues its key in `object_deletions`, and `ObjectDeletions.drain` deletes the object only when no attachment row still references the key. A storage key is `<workspaceId>/<fresh uuid>` per physical upload and is never reused. The storage sweep never deletes after a failed listing.
+- Bun SQL encodes `${value}::jsonb` itself, so pass the raw value; pass arrays as `sql.array(ids, "uuid")`; `db<Row>` takes the row type, not an array type; map `timestamptz` rows with `jsonDates` before they leave as JSON; detect unique violations with `onUniqueViolation`.
+- Jobs (trash purge, storage sweep) start only from the Nitro boot plugin `src/server/plugins/runtime.ts` through `startServerRuntime({ jobs: true })`; tests and scripts get a runtime without them.
+- Key issue-derived queries under `["issues", projectId]`. `src/lib/realtime-cache.ts` patches cached rows from the summary in issue update and wiki write events and refetches only queries whose members can change, so a new list kind needs a rule there.
+- Realtime transports deliver `open` through `useRealtime`; keep draft retry and catch-up there, so SharedWorker joins and the direct fallback behave alike. The first `open` refreshes only queries loaded well before the connect, later ones refresh everything, and focus refetches only while the stream is down. Shared tabs stay subscribed while hidden and apply queued events when shown.
+
+## Tests
+
+- Call `resetDatabase()` from `test/helpers.ts` in `beforeEach` and stub Gitea by spying on `fetch` (`stubGiteaUsers`). Reach the API through the real handler: `fetchApi(request)` and `sendApi(auth, method, path, { body })` from `test/helpers.ts`; `callRoute(Route, request)` only for the TanStack route files. `auth` is a session cookie from `sessionCookieFor` or `Bearer <token>`.
+- Call domain functions from tests with the Promise wrappers in `test/promises.ts` or `runTest(effect)` from `test/runtime.ts`; `hub` there is the `Realtime` service. Tune settings with the `config` object from `test/config.ts` and call `restoreConfig()` in `afterEach`. After a deletion, `drainDeletions()` from `test/s3.ts` runs the outbox before you check the bucket.
+- The client validates payloads before sending them, so fixtures use real UUIDs and complete objects.
+
+## Effect v4
+
+Effect is v4 (`effect@4.x`), and memory of v3 is wrong in many names. Read the `.d.ts` in `node_modules/effect/dist/` before using an API. Services are `Context.Service<Self, Shape>()("Key")`; errors are `Schema.TaggedError<Self>()(tag, fields)` or `Data.TaggedError`; `Semaphore` is its own module; use `Effect.forkScoped`, `forkDetach` and `forkChild`; `Fiber.await(fiber)` is a function; `Stream.scan` takes a lazy initial value; subpaths are `effect/http` and `effect/http-api` without `unstable/`. `Effect.gen` and `Effect.fn` take anonymous generators. Pass `Effect.die` directly as a `catch` handler instead of writing a callback. Use Effect where it replaces a mechanism (lifecycle, cancellation, typed errors, services, the contract), not around pure helpers.
+
 ## Code
 
-- Every product feature is a REST endpoint under `src/routes/api/v1/`, so the CLI can do what the UI does. Add it to `src/lib/endpoints.ts` first, declare the handler with `endpoint<"METHOD /path">` from `src/server/api.server.ts`, and set `ANY: methodNotAllowed`, or other methods fall through to the HTML app.
-- Server-only code lives in `*.server.ts`. Services take the `Actor` and validate and authorize through `src/server/access.server.ts`; anything outside the caller's workspaces answers 404, never 403, so its existence does not leak.
-- Migrations are new `migrations/NNNN_name.sql` files; never edit an applied one. Env variables go in `src/server/env.server.ts`, `.env.example` and the table in `docs/self-hosting.md`.
-- Call `publish` from `realtime.server.ts` after the transaction commits, and key issue-derived queries under `["issues", projectId]`. `src/lib/realtime-cache.ts` patches cached rows from the summary in issue update and wiki write events and refetches only queries whose members can change, so a new list kind needs a rule there.
-- `cli/` imports only `node:*`, types and pure helpers from `src/lib`. Keep `cli/guide.md`, which `flint skill` prints, in step with the commands.
-- Inside `db.begin`, run every query on `tx`, including helpers: a pool query there waits for a free connection while the transaction keeps its locks, so a burst the size of the pool (10) wedges the app. `db.server.ts` sets `lock_timeout` and `idle_in_transaction_session_timeout` so such a wedge ends in errors after seconds.
-- Bun SQL encodes `${value}::jsonb` itself, so pass the raw value; pass arrays as `any(${tx.array(ids, "uuid")})`; detect unique violations with `UniqueViolationSchema`.
+- `cli/` imports only `node:*`, `effect`, `src/contract` and pure helpers from `src/lib`, never `src/server`. Keep `cli/guide.md`, which `flint skill` prints, in step with the commands.
 - `src/lib/markdown.ts` wraps Tiptap's ordered-list tokenizer for letter and Roman markers, start values and mixed `.`/`)` delimiters (normalized to `.`). Keep it re-lexing block-first content and continuation blocks at the full marker-prefix width, keeping initial paragraph text, reusing tokenized nested lists (re-parsing them is exponential) and merging bare markers into the previous item.
 - Android's system Back closes the top open layer through `useCloseOnBack` (`src/lib/close-watcher.ts`, a `CloseWatcher`, Android only like Base UI's Drawer). The layer roots in `src/components/ui/` own an `actionsRef` and their popups call the hook; a popup built on Base UI primitives outside those wrappers, such as the lightbox, calls `useCloseOnBack(open, close)` itself.
 - `src/components/media-viewer.tsx` mounts PhotoSwipe inside a Base UI dialog, so it nests above other dialogs and their focus traps. Base UI popups stop arrow-key propagation, so the viewer forwards keys itself; unmount with `dispose`, as `pswp.destroy()` only closes an opening viewer.
-- `src/routeTree.gen.ts` is generated.
-- Realtime transports deliver `open` through `useRealtime`; keep draft retry and catch-up there, so SharedWorker joins and the direct fallback behave alike. The first `open` refreshes only queries loaded well before the connect, later ones refresh everything, and focus refetches only while the stream is down. Shared tabs stay subscribed while hidden and apply queued events when shown.
+- `src/routeTree.gen.ts` is generated: after adding or deleting a route file, `bun run build` regenerates it, and `tsc` fails until then.
 
 ## Style
 
 - No code comments except lint suppressions with reasons (`oxlint-disable-next-line <rule> -- <reason>`) and directives that change behavior. Fix a diagnostic before suppressing it; a config override is the last resort. Write components and helpers as arrow functions above their first use.
+- Lint rejects parameters typed `unknown` or `object` (parse at the boundary and accept a named type), a conditional spread of an empty object, a statement after another without a blank line before `return` or `yield*`, and a `const Foo` helper function in PascalCase; name schemas `FooSchema` and their type `Foo`.
 - UI is shadcn `base-nova` on Base UI: compose with `render`, add with `bunx --bun shadcn@latest add`, and keep edits to `src/components/ui/` small. Lint rejects arbitrary values, so use the tokens and sizes in `src/styles.css` or add a token or `Button` size.
 - Change issues only through `useUpdateIssue()` or `writeIssue` from `src/lib/use-update-issue.ts`, whose per-issue queue keeps optimistic edits and conflicts consistent.
 - In render, read module state or the query cache through a hook such as `useSyncExternalStore`, because the React Compiler memoizes plain reads.

@@ -2,7 +2,7 @@
 
 [README.md](../README.md#quick-start) starts the stack and [AGENTS.md](../AGENTS.md) lists checks and conventions. [mise](https://mise.jdx.dev) installs Bun and the pre-commit hook.
 
-Docker runs only dependencies; Flint always runs with `bun run dev`. `bun run bootstrap --storage-only` prepares PostgreSQL and S3 for tests. Dependency ports are PostgreSQL `4702`, S3 `4703` and its console `4704`, plus Gitea `4701`. `PUBLIC_HOST_BIND` controls their host binding. Webhooks use `host-relay`; its target defaults to `host.docker.internal` and can be overridden with `DEV_SERVER_HOST` in `.env`. Devcontainers pass their own IP instead and check reachability before seeding.
+Docker runs only dependencies; Flint always runs with `bun run dev`. `bun run bootstrap --storage-only` prepares PostgreSQL and S3 for tests, which make one database per checkout: run one `bun test` at a time in a checkout, because two runs truncate each other's tables. Dependency ports are PostgreSQL `4702`, S3 `4703` and its console `4704`, plus Gitea `4701`. `PUBLIC_HOST_BIND` controls their host binding. Webhooks use `host-relay`; its target defaults to `host.docker.internal` and can be overridden with `DEV_SERVER_HOST` in `.env`. Devcontainers pass their own IP instead and check reachability before seeding.
 
 ## Worktrees
 
