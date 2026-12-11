@@ -3,13 +3,13 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { Schema } from "effect";
 
 import { db } from "~/server/db.server";
+import { env } from "~/server/env.server";
+
 import {
   backfillEmbeddings,
   embed,
   settleEmbeddings,
-} from "~/server/embeddings.server";
-import { env } from "~/server/env.server";
-
+} from "../../test/embeddings";
 import {
   createUser,
   resetDatabase,
@@ -73,7 +73,10 @@ const stubEmbeddings = (failures = 0) => {
       return Response.json({ error: "busy" }, { status: 503 });
     }
 
-    const { input: texts } = parse(BodySchema, init?.body);
+    const { input: texts } = parse(
+      BodySchema,
+      await new Response(init?.body).text()
+    );
 
     calls.push(texts);
 
@@ -419,7 +422,7 @@ test.skipIf(live)(
       ]) {
         env.EMBEDDING_API_URL = base;
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each base URL needs its own request.
-        await embed(["login"], []);
+        await embed(["login"]);
       }
     } finally {
       env.EMBEDDING_API_URL = savedUrl;
@@ -439,7 +442,7 @@ test.skipIf(live)(
       Response.json({ data: [{ embedding: [0.1, 0.2], index: 0 }] })
     );
 
-    const [result] = await Promise.allSettled([embed(["Fix login"], [])]);
+    const [result] = await Promise.allSettled([embed(["Fix login"])]);
 
     expect(result).toMatchObject({
       reason: {

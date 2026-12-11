@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { Layer } from "effect";
-import type { HttpRouter } from "effect/http";
+import type { HttpClient, HttpRouter } from "effect/http";
 import type { HttpApiGroup } from "effect/http-api";
 
 import { CurrentActor } from "~/contract/auth";
@@ -8,6 +8,7 @@ import type { Actor, Authentication } from "~/contract/auth";
 import type { Config } from "~/server/config";
 import { SqlError } from "~/server/db/db";
 import type { Db } from "~/server/db/db";
+import type { Embeddings } from "~/server/integrations/openrouter";
 import type { Realtime } from "~/server/realtime/hub";
 import type { Presence } from "~/server/realtime/presence";
 import type { ObjectDeletions } from "~/server/storage/deletions";
@@ -26,6 +27,8 @@ export const withActor = <A, E, R>(
 type HandlerServices =
   | Config
   | Db
+  | Embeddings
+  | HttpClient.HttpClient
   | ObjectDeletions
   | Presence
   | Realtime

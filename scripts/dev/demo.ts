@@ -11,10 +11,9 @@ import type { Color } from "~/lib/colors";
 import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
 import { db } from "~/server/db.server";
-import { settleEmbeddings } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { signIn } from "~/server/users.server";
 
+import { settleEmbeddings } from "../../test/embeddings";
 import {
   addMember,
   createComment,
@@ -27,6 +26,7 @@ import {
   deleteWorkspace,
   listLabels,
   putPage,
+  signIn,
   updateIssue,
   uploadFile,
 } from "../../test/promises";

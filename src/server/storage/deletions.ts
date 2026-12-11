@@ -162,6 +162,12 @@ export const ObjectDeletionsLayer = Layer.effect(
       Effect.forkScoped
     );
 
+    yield* Effect.addFinalizer(() =>
+      draining
+        .withPermit(Effect.void)
+        .pipe(Effect.timeout("5 seconds"), Effect.ignore)
+    );
+
     return ObjectDeletions.of({
       drain,
       enqueue: (keys) =>

@@ -7,9 +7,9 @@ import type { Me } from "~/contract/me";
 import { isInstanceAdmin } from "~/server/access";
 import { Config } from "~/server/config";
 import { Db } from "~/server/db/db";
-import { embeddingsEnabled } from "~/server/embeddings.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { Embeddings } from "~/server/integrations/openrouter";
 import { jevEnabled } from "~/server/triage";
 import { listWorkspaces } from "~/server/workspaces";
 
@@ -37,7 +37,7 @@ export const getMe = Effect.fn("getMe")(function* (actor: Actor) {
     ...user,
     giteaUrl: config.gitea.publicUrl,
     jev: yield* jevEnabled,
-    semanticSearch: embeddingsEnabled(),
+    semanticSearch: (yield* Embeddings).enabled(),
     trashDays: config.trashRetentionDays,
     workspaces: yield* listWorkspaces(actor),
   } satisfies Me;

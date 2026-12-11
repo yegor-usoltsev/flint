@@ -14,8 +14,8 @@ import type {
 import type { StatusCategory } from "~/contract/schemas";
 import { countChecklist } from "~/lib/checklist";
 import { findProject, isInstanceAdmin } from "~/server/access";
-import { refreshEmbeddingLater } from "~/server/bridge";
 import { Db, sql } from "~/server/db/db";
+import { Embeddings } from "~/server/integrations/openrouter";
 import { findIssue, selectIssue } from "~/server/issues/read";
 import { Realtime } from "~/server/realtime/hub";
 
@@ -285,7 +285,7 @@ export const createIssue = Effect.fn("createIssue")(function* (
             id,
             projectId: project.id,
           }),
-          refreshEmbeddingLater("issue", id)
+          Embeddings.refreshLater("issue", id)
         )
       );
 
@@ -540,7 +540,7 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
             issue: summaryOf(updated),
             projectId: issue.projectId,
           }),
-          refreshEmbeddingLater("issue", issue.id)
+          Embeddings.refreshLater("issue", issue.id)
         )
       );
 

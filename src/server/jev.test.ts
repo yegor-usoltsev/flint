@@ -70,7 +70,7 @@ const stubJev = (
         : await gitea(input, init);
     }
 
-    const body = parse(RequestSchema, init?.body);
+    const body = parse(RequestSchema, await new Response(init?.body).text());
 
     bodies.push(body);
 

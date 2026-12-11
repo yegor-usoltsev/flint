@@ -1,9 +1,13 @@
 import { Duration, Effect, Layer, ManagedRuntime } from "effect";
+import { FetchHttpClient } from "effect/http";
+import type { HttpClient } from "effect/http";
 
 import { Config } from "~/server/config";
 import type { ConfigError } from "~/server/config";
 import { DbLayer } from "~/server/db/db";
 import type { Db, DbPool } from "~/server/db/db";
+import { EmbeddingsLayer } from "~/server/integrations/openrouter";
+import type { Embeddings } from "~/server/integrations/openrouter";
 import { log, LogLayer } from "~/server/log";
 import type { Realtime } from "~/server/realtime/hub";
 import type { Presence } from "~/server/realtime/presence";
@@ -16,16 +20,22 @@ export type CoreServices =
   | Config
   | Db
   | DbPool
+  | Embeddings
+  | HttpClient.HttpClient
   | ObjectDeletions
   | Storage
   | StorageClient;
 
-export const CoreLayer: Layer.Layer<CoreServices, ConfigError> =
-  ObjectDeletionsLayer.pipe(
-    Layer.provideMerge(Layer.mergeAll(DbLayer, StorageLayer)),
-    Layer.provideMerge(Config.layer),
-    Layer.provideMerge(LogLayer)
-  );
+export const CoreLayer: Layer.Layer<CoreServices, ConfigError> = Layer.mergeAll(
+  ObjectDeletionsLayer,
+  EmbeddingsLayer
+).pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(DbLayer, StorageLayer, FetchHttpClient.layer)
+  ),
+  Layer.provideMerge(Config.layer),
+  Layer.provideMerge(LogLayer)
+);
 
 export type ServerServices = CoreServices | Presence | Realtime;
 

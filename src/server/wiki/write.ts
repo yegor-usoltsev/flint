@@ -13,8 +13,8 @@ import type {
   WikiPageSummary,
 } from "~/contract/wiki";
 import { isUuid, requireWorkspace, workspaceRole } from "~/server/access";
-import { refreshEmbeddingLater } from "~/server/bridge";
 import { Db, sql } from "~/server/db/db";
+import { Embeddings } from "~/server/integrations/openrouter";
 import { Realtime } from "~/server/realtime/hub";
 import { findByPath, findPageById, selectPage } from "~/server/wiki/read";
 
@@ -332,7 +332,7 @@ const writePage = Effect.fn("writePage")(function* (
             page: summaryOf(saved),
             projectId: null,
           }),
-          refreshEmbeddingLater("wiki", id)
+          Embeddings.refreshLater("wiki", id)
         )
       );
 
@@ -692,7 +692,7 @@ export const restoreRevision = Effect.fn("restoreRevision")(function* (
         yield* Db.afterCommit(
           Effect.andThen(
             pageChanged(page.workspaceId, page.id),
-            refreshEmbeddingLater("wiki", page.id)
+            Embeddings.refreshLater("wiki", page.id)
           )
         );
       }

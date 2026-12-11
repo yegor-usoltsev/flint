@@ -6,7 +6,7 @@ import { startServerRuntime } from "~/server/server-runtime";
 
 const start = async () => {
   try {
-    await startServerRuntime();
+    await startServerRuntime({ jobs: true });
   } catch (error) {
     log.fatal({ err: error }, "Flint failed to start");
     process.exit(1);

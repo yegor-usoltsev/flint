@@ -12,9 +12,9 @@ import type {
 import { requireWorkspace } from "~/server/access";
 import { Config } from "~/server/config";
 import { Db, jsonDates, sql } from "~/server/db/db";
-import { embed, embeddingsEnabled, toVector } from "~/server/embeddings.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { Embeddings, toVector } from "~/server/integrations/openrouter";
 import { escapeLike, keyPattern, summaryColumns } from "~/server/issues/read";
 import { perMinute } from "~/server/limits";
 
@@ -102,22 +102,26 @@ const pageHit = ({
 
 const embedQuery = Effect.fn("embedQuery")(function* (q: string) {
   const config = yield* Config;
+  const embeddings = yield* Embeddings;
 
-  return yield* Effect.tryPromise(
-    async () => await embed([q], [], config.searchEmbeddingTimeoutMs)
-  ).pipe(
-    Effect.map(([embedding]) =>
-      embedding === undefined ? null : toVector(embedding)
-    ),
-    Effect.catch((error) =>
-      Effect.as(
-        Effect.logWarning("Query embedding failed; searching full-text only", {
-          err: error.cause,
-        }),
-        null
+  return yield* embeddings
+    .embed([q], { retry: false, timeoutMs: config.searchEmbeddingTimeoutMs })
+    .pipe(
+      Effect.map(([embedding]) =>
+        embedding === undefined ? null : toVector(embedding)
+      ),
+      Effect.catch((error) =>
+        Effect.as(
+          Effect.logWarning(
+            "Query embedding failed; searching full-text only",
+            {
+              err: error.cause ?? error.message,
+            }
+          ),
+          null
+        )
       )
-    )
-  );
+    );
 });
 
 const nearest = <Item extends { distance: number }>(rows: Item[]) => {
@@ -255,7 +259,7 @@ export const search = Effect.fn("search")(function* (
   // An issue key or a query of one or two characters means nothing to the model and lands nearer unrelated rows than real matches do.
   const meaningful =
     mode === "hybrid" &&
-    embeddingsEnabled() &&
+    (yield* Embeddings).enabled() &&
     q.length >= minSemanticLength &&
     !keyPattern.test(q);
 

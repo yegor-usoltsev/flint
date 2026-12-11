@@ -4,6 +4,7 @@ import {
   deleteAttachment as deleteAttachmentEffect,
   uploadFile as uploadFileEffect,
 } from "~/server/attachments";
+import { signIn as signInEffect } from "~/server/auth/users";
 import {
   createComment as createCommentEffect,
   deleteComment as deleteCommentEffect,
@@ -96,6 +97,7 @@ const promised =
     await testRuntime.runPromise(effect(...args));
 
 export const getMe = promised(getMeEffect);
+export const signIn = promised(signInEffect);
 
 export const uploadFile = promised(uploadFileEffect);
 export const deleteAttachment = promised(deleteAttachmentEffect);

@@ -79,8 +79,6 @@ export default defineConfig(({ mode }) => ({
       plugins: [
         "./src/server/plugins/runtime.ts",
         "./src/server/plugins/security-headers.ts",
-        "./src/server/plugins/storage-sweep.ts",
-        "./src/server/plugins/trash.ts",
       ],
       preset: "bun",
       routeRules: {

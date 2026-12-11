@@ -1,9 +1,9 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
 import type { Actor } from "~/contract/auth";
-import { BadGateway, conflict, NotFound, notFound } from "~/contract/errors";
+import { conflict, NotFound, notFound } from "~/contract/errors";
 import type { AddMember, Member, UpdateMember } from "~/contract/members";
 import type { Role } from "~/contract/schemas";
 import {
@@ -11,10 +11,10 @@ import {
   requireRole,
   requireWorkspace,
 } from "~/server/access";
-import { Config } from "~/server/config";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { findGiteaUser } from "~/server/integrations/gitea";
 import { Realtime } from "~/server/realtime/hub";
 
 const memberChanged = (workspaceId: string, username: string) =>
@@ -23,52 +23,6 @@ const memberChanged = (workspaceId: string, username: string) =>
     id: username,
     projectId: null,
   });
-
-const GiteaUserSchema = Schema.Struct({
-  id: Schema.Number,
-  login: Schema.String,
-});
-
-const decodeGiteaUser = Schema.decodeUnknownOption(GiteaUserSchema);
-
-const hiddenStatuses = new Set([401, 403, 404]);
-
-const giteaDown = new BadGateway({
-  code: "bad_gateway",
-  message: "Gitea did not answer; try again later",
-});
-
-const findGiteaUser = Effect.fn("findGiteaUser")(function* (username: string) {
-  const config = yield* Config;
-
-  const response = yield* Effect.promise(
-    async () =>
-      await fetch(
-        new URL(
-          `/api/v1/users/${encodeURIComponent(username)}`,
-          config.gitea.url
-        ),
-        { signal: AbortSignal.timeout(5000) }
-      ).catch(() => null)
-  );
-
-  if (response !== null && hiddenStatuses.has(response.status)) {
-    return null;
-  }
-
-  const user =
-    response?.ok === true
-      ? yield* Effect.promise(async () =>
-          decodeGiteaUser(await response.json().catch(() => null))
-        )
-      : Option.none();
-
-  if (user._tag === "None") {
-    return yield* giteaDown;
-  }
-
-  return { giteaId: String(user.value.id), username: user.value.login };
-});
 
 const lockUsers = Effect.fn("lockUsers")(function* () {
   const db = yield* Db;

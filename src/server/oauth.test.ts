@@ -27,12 +27,12 @@ interface FakeUser {
 const tokenRequests: URLSearchParams[] = [];
 let giteaUser: FakeUser = { name: "Alice", sub: "1", username: "alice" };
 
-const answer = (input: RequestInfo | URL, init?: RequestInit) => {
+const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input);
 
   if (url.href === "http://gitea.test/login/oauth/access_token") {
     tokenRequests.push(
-      init?.body instanceof URLSearchParams ? init.body : new URLSearchParams()
+      new URLSearchParams(await new Response(init?.body).text())
     );
 
     return Response.json({ access_token: `access-${giteaUser.sub}` });
@@ -52,7 +52,7 @@ const answer = (input: RequestInfo | URL, init?: RequestInit) => {
 };
 
 const fakeGitea = async (input: RequestInfo | URL, init?: RequestInit) =>
-  await Promise.resolve(answer(input, init));
+  await answer(input, init);
 
 beforeEach(async () => {
   await resetDatabase();

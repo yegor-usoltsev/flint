@@ -4,7 +4,6 @@ import { Schema } from "effect";
 
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { signIn } from "~/server/users.server";
 
 import {
   addGiteaUser,
@@ -16,6 +15,7 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import { signIn } from "../../test/promises";
 import { parse } from "../../test/schema";
 
 beforeEach(async () => {

@@ -2,10 +2,11 @@ import { spyOn } from "bun:test";
 
 import { Schema } from "effect";
 
+import { createSession } from "~/server/auth/sessions";
+import { signIn } from "~/server/auth/users";
 import { db } from "~/server/db.server";
-import { createSession } from "~/server/sessions.server";
-import { signIn } from "~/server/users.server";
 
+import { runTest } from "./runtime";
 import { is, looseStruct } from "./schema";
 
 const giteaIds = new Map<string, number>();
@@ -56,16 +57,18 @@ export const stubGiteaUsers = () =>
   );
 
 export const createUser = async (username: string) =>
-  await signIn({
-    avatarUrl: "",
-    email: `${username}@example.test`,
-    giteaId: String(addGiteaUser(username)),
-    name: username,
-    username,
-  });
+  await runTest(
+    signIn({
+      avatarUrl: "",
+      email: `${username}@example.test`,
+      giteaId: String(addGiteaUser(username)),
+      name: username,
+      username,
+    })
+  );
 
 export const sessionCookieFor = async (userId: string) => {
-  const cookie = await createSession(userId);
+  const cookie = await runTest(createSession(userId));
 
   return cookie.split(";")[0] ?? "";
 };
