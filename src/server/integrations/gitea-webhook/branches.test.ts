@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { branchState } from "~/server/integrations/gitea-webhook/branches";
 
 const counts = (creations: number, deletions: number) => ({
+  blindCreations: 0,
   creations,
   deletions,
 });
@@ -114,4 +115,43 @@ test("a branch restored at the commit it ended on keeps that head, whichever lif
       counts(2, 1)
     )
   ).toEqual({ deleted: false, head: "b" });
+});
+
+test("a creation whose start was not recorded leaves the head unknown instead of inheriting an earlier life's", () => {
+  expect(
+    branchState([{ after: "a", before: "" }], {
+      blindCreations: 1,
+      creations: 2,
+      deletions: 1,
+    })
+  ).toEqual({ deleted: false, head: null });
+  expect(
+    branchState([{ after: "a", before: "" }], {
+      blindCreations: 0,
+      creations: 2,
+      deletions: 1,
+    })
+  ).toEqual({ deleted: false, head: "a" });
+});
+
+const sha = (index: number) => `c${index}`;
+
+test("a history of 50,000 moves is judged without deep recursion and quickly", () => {
+  const length = 50_000;
+
+  const moves = [
+    { after: sha(0), before: "" },
+    ...Array.from({ length }, (_, index) => ({
+      after: sha(index + 1),
+      before: sha(index),
+    })),
+    { after: sha(length), before: "" },
+  ];
+
+  const started = performance.now();
+  const state = branchState(moves, counts(2, 1));
+  const elapsed = performance.now() - started;
+
+  expect(state).toEqual({ deleted: false, head: sha(length) });
+  expect(elapsed).toBeLessThan(1000);
 });

@@ -10,6 +10,7 @@ create table git_branch_counts (
   repo_full_name text not null,
   branch text not null,
   creations int not null default 0,
+  blind_creations int not null default 0,
   deletions int not null default 0,
   primary key (repo_full_name, branch)
 );

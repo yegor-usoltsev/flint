@@ -15,39 +15,50 @@ export interface BranchState {
 }
 
 export interface BranchCounts {
+  readonly blindCreations: number;
   readonly creations: number;
   readonly deletions: number;
 }
 
 const acyclic = (moves: readonly BranchMove[]) => {
-  const next = Map.groupBy(
-    moves.filter(({ before }) => before !== ""),
-    ({ before }) => before
+  const edges = new Map<string, Set<string>>();
+  const incoming = new Map<string, number>();
+
+  for (const { after, before } of moves) {
+    if (before !== "") {
+      const targets = edges.get(before) ?? new Set<string>();
+
+      if (!targets.has(after)) {
+        targets.add(after);
+        incoming.set(after, (incoming.get(after) ?? 0) + 1);
+      }
+
+      edges.set(before, targets);
+      incoming.set(before, incoming.get(before) ?? 0);
+    }
+  }
+
+  const ready = [...incoming].flatMap(([sha, count]) =>
+    count === 0 ? [sha] : []
   );
 
-  const done = new Set<string>();
-  const open = new Set<string>();
+  let removed = 0;
 
-  const visit = (sha: string): boolean => {
-    if (done.has(sha)) {
-      return true;
+  for (let sha = ready.pop(); sha !== undefined; sha = ready.pop()) {
+    removed += 1;
+
+    for (const after of edges.get(sha) ?? []) {
+      const left = (incoming.get(after) ?? 0) - 1;
+
+      incoming.set(after, left);
+
+      if (left === 0) {
+        ready.push(after);
+      }
     }
+  }
 
-    if (open.has(sha)) {
-      return false;
-    }
-
-    open.add(sha);
-
-    const ok = (next.get(sha) ?? []).every(({ after }) => visit(after));
-
-    open.delete(sha);
-    done.add(sha);
-
-    return ok;
-  };
-
-  return [...next.keys()].every(visit);
+  return removed === incoming.size;
 };
 
 const provenHead = (
@@ -83,7 +94,7 @@ const provenHead = (
 
 export const branchState = (
   moves: readonly BranchMove[],
-  { creations, deletions }: BranchCounts
+  { blindCreations, creations, deletions }: BranchCounts
 ): BranchState => {
   const starts = new Set(
     moves.flatMap(({ after, before }) => (before === "" ? [after] : []))
@@ -93,7 +104,10 @@ export const branchState = (
 
   return {
     deleted: deletions > 0 && deletions >= lives,
-    head: provenHead(moves, starts, lives),
+    head:
+      blindCreations > 0 && starts.size < creations
+        ? null
+        : provenHead(moves, starts, lives),
   };
 };
 
@@ -117,20 +131,35 @@ export const recordMove = Effect.fn("recordMove")(function* (
 });
 
 const count = (column: "creations" | "deletions") =>
-  Effect.fn("countBranchEvent")(function* (repo: Repository, branch: string) {
+  Effect.fnUntraced(function* (
+    repo: Repository,
+    branch: string,
+    unseen: number
+  ) {
     const db = yield* Db;
 
     yield* db`
-      insert into git_branch_counts (repo_full_name, branch, ${sql(column)})
-      values (${repo.full_name}, ${branch}, 1)
+      insert into git_branch_counts (
+        repo_full_name, branch, ${sql(column)}, blind_creations
+      )
+      values (${repo.full_name}, ${branch}, 1, ${unseen})
       on conflict (repo_full_name, branch) do update
-      set ${sql(column)} = git_branch_counts.${sql(column)} + 1
+      set ${sql(column)} = git_branch_counts.${sql(column)} + 1,
+        blind_creations = git_branch_counts.blind_creations + ${unseen}
     `;
   });
 
-export const recordCreation = count("creations");
+const countCreation = count("creations");
+const countDeletion = count("deletions");
 
-export const recordDeletion = count("deletions");
+export const recordCreation = (
+  repo: Repository,
+  branch: string,
+  sha: string | undefined
+) => countCreation(repo, branch, sha === undefined ? 1 : 0);
+
+export const recordDeletion = (repo: Repository, branch: string) =>
+  countDeletion(repo, branch, 0);
 
 export const settleBranch = Effect.fn("settleBranch")(function* (
   repo: Repository,
@@ -145,13 +174,14 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
   `;
 
   const [counts] = yield* db<BranchCounts>`
-    select creations, deletions from git_branch_counts
+    select creations, deletions, blind_creations as "blindCreations"
+    from git_branch_counts
     where repo_full_name = ${repo.full_name} and branch = ${branch}
   `;
 
   const { deleted, head } = branchState(
     moves,
-    counts ?? { creations: 0, deletions: 0 }
+    counts ?? { blindCreations: 0, creations: 0, deletions: 0 }
   );
 
   const known = moves.length > 0;

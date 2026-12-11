@@ -1019,7 +1019,45 @@ test.each([
 
     const issue = await sendApi(root, "GET", "/api/v1/issues/ENG-1");
 
+    expect(heads.map((row) => row.kind)).toEqual([
+      "branch",
+      "commit",
+      "commit",
+    ]);
     expect(new Set(heads.map((row) => row.headSha))).toEqual(new Set([null]));
     expect(issue.body).toMatchObject({ ciState: null });
   }
 );
+
+test("a branch created again by a create event without a commit shows no head rather than the first life's", async () => {
+  await setup();
+
+  const a = "e".repeat(40);
+  const branch = "ENG-1-blind";
+
+  await send("create", createdBranch(branch, a));
+  await pushTo(branch, "0".repeat(40), a, [{ id: a, message: "ENG-1 first" }]);
+  await send("delete", deletedBranch(branch));
+  await send(
+    "create",
+    JSON.stringify({
+      ref: branch,
+      ref_type: "branch",
+      repository: {
+        full_name: "acme/app",
+        html_url: "http://gitea.test/acme/app",
+      },
+    })
+  );
+
+  const heads = await db<{ headSha: string | null; state: string | null }[]>`
+    select head_sha as "headSha", state from git_links
+    where (kind = 'commit' and ref = ${branch})
+      or (kind = 'branch' and external_id = ${branch})
+  `;
+
+  expect([...heads]).toEqual([
+    { headSha: null, state: null },
+    { headSha: null, state: null },
+  ]);
+});

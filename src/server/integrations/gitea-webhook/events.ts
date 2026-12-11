@@ -246,7 +246,7 @@ export const processEvent = Effect.fn("processEvent")(function* (
     } satisfies Outcome;
   }
 
-  yield* recordCreation(ref.repository, ref.ref);
+  yield* recordCreation(ref.repository, ref.ref, ref.sha);
 
   if (ref.sha !== undefined) {
     yield* recordMove(ref.repository, ref.ref, {
