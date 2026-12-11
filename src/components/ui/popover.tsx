@@ -2,8 +2,22 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "cn";
 import * as React from "react";
 
-function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
+
+function Popover({
+  ...props
+}: Omit<PopoverPrimitive.Root.Props, "actionsRef">) {
+  const actions = React.useRef<PopoverPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <PopoverPrimitive.Root
+        actionsRef={actions}
+        data-slot="popover"
+        {...props}
+      />
+    </LayerActions>
+  );
 }
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
@@ -17,11 +31,15 @@ function PopoverContent({
   side = "bottom",
   sideOffset = 4,
   ...props
-}: PopoverPrimitive.Popup.Props &
+}: Omit<PopoverPrimitive.Popup.Props, "ref"> &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+
+  useCloseOnBack(popup !== null);
+
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -40,6 +58,7 @@ function PopoverContent({
             className
           )}
           {...props}
+          ref={setPopup}
         />
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>

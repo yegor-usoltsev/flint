@@ -8,6 +8,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { keepInList, menuHeight } from "~/lib/fit-menu";
+
 interface MenuState<Item> {
   command: (item: Item) => void;
   element: HTMLElement;
@@ -73,7 +75,8 @@ export const useSuggestionMenu = <Item,>() => {
       onStart: (props) => {
         const element = document.createElement("div");
 
-        element.className = "z-50";
+        element.className = "fixed z-50";
+        element.style.setProperty("--suggestion-height", `${menuHeight}px`);
         unmount = props.mount(element);
         show(props, element);
       },
@@ -123,7 +126,7 @@ export const SuggestionList = <Item,>({
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The list scrolls, so keyboard users need to reach it; the editor keeps focus while typing.
         tabIndex={0}
         className={cn(
-          "bg-popover text-popover-foreground ring-foreground/10 animate-in fade-in-0 zoom-in-98 z-50 flex max-h-80 flex-col overflow-y-auto rounded-lg p-1 shadow-md ring-1 duration-120",
+          "bg-popover text-popover-foreground ring-foreground/10 animate-in fade-in-0 zoom-in-98 z-50 flex max-h-(--suggestion-height) flex-col overflow-y-auto rounded-lg p-1 shadow-md ring-1 duration-120",
           className
         )}
       >
@@ -158,7 +161,27 @@ export const SuggestionList = <Item,>({
                   ref={
                     index === selected
                       ? (element) => {
-                          element?.scrollIntoView({ block: "nearest" });
+                          const list = element?.closest("section");
+
+                          if (
+                            element === null ||
+                            list === null ||
+                            list === undefined
+                          ) {
+                            return;
+                          }
+
+                          const offset =
+                            list.scrollTop - list.getBoundingClientRect().top;
+
+                          const row = element.getBoundingClientRect();
+
+                          list.scrollTop = keepInList({
+                            itemBottom: row.bottom + offset,
+                            itemTop: row.top + offset,
+                            scrollTop: list.scrollTop,
+                            viewHeight: list.clientHeight,
+                          });
                         }
                       : undefined
                   }

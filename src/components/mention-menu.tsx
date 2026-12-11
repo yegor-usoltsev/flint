@@ -14,6 +14,7 @@ import {
 } from "~/components/suggestion-menu";
 import type { IssueSummary, Status, WikiPageSummary } from "~/lib/api-types";
 import { maxIssueLimit } from "~/lib/endpoints";
+import { suggestionPosition } from "~/lib/fit-menu";
 import {
   issuesQuery,
   listWorkspaceIssues,
@@ -103,6 +104,7 @@ const MentionCommands = Extension.create<{
         editor: this.editor,
         items: async ({ query }) => await items(query.trim().toLowerCase()),
         pluginKey: new PluginKey("mention"),
+        ...suggestionPosition,
         render,
       }),
     ];

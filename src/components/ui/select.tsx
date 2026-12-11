@@ -5,7 +5,19 @@ import { cn } from "cn";
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
 
-const Select = SelectPrimitive.Root;
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
+
+function Select<Value, Multiple extends boolean | undefined = false>({
+  ...props
+}: Omit<SelectPrimitive.Root.Props<Value, Multiple>, "actionsRef">) {
+  const actions = React.useRef<SelectPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <SelectPrimitive.Root actionsRef={actions} {...props} />
+    </LayerActions>
+  );
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
@@ -64,11 +76,15 @@ function SelectContent({
   alignOffset = 0,
   alignItemWithTrigger = true,
   ...props
-}: SelectPrimitive.Popup.Props &
+}: Omit<SelectPrimitive.Popup.Props, "ref"> &
   Pick<
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+
+  useCloseOnBack(popup !== null);
+
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -89,6 +105,7 @@ function SelectContent({
             className
           )}
           {...props}
+          ref={setPopup}
         >
           <SelectScrollUpButton />
           <SelectPrimitive.List>{children}</SelectPrimitive.List>

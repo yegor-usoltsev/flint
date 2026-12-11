@@ -3,8 +3,22 @@ import { cn } from "cn";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 import * as React from "react";
 
-function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
+
+function ContextMenu({
+  ...props
+}: Omit<ContextMenuPrimitive.Root.Props, "actionsRef">) {
+  const actions = React.useRef<ContextMenuPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <ContextMenuPrimitive.Root
+        actionsRef={actions}
+        data-slot="context-menu"
+        {...props}
+      />
+    </LayerActions>
+  );
 }
 
 function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
@@ -33,11 +47,15 @@ function ContextMenuContent({
   side = "right",
   sideOffset = 0,
   ...props
-}: ContextMenuPrimitive.Popup.Props &
+}: Omit<ContextMenuPrimitive.Popup.Props, "ref"> &
   Pick<
     ContextMenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+
+  useCloseOnBack(popup !== null);
+
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
@@ -56,6 +74,7 @@ function ContextMenuContent({
             className
           )}
           {...props}
+          ref={setPopup}
         />
       </ContextMenuPrimitive.Positioner>
     </ContextMenuPrimitive.Portal>
@@ -111,9 +130,19 @@ function ContextMenuItem({
   );
 }
 
-function ContextMenuSub({ ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
+function ContextMenuSub({
+  ...props
+}: Omit<ContextMenuPrimitive.SubmenuRoot.Props, "actionsRef">) {
+  const actions = React.useRef<ContextMenuPrimitive.Root.Actions>(null);
+
   return (
-    <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" {...props} />
+    <LayerActions value={actions}>
+      <ContextMenuPrimitive.SubmenuRoot
+        actionsRef={actions}
+        data-slot="context-menu-sub"
+        {...props}
+      />
+    </LayerActions>
   );
 }
 
