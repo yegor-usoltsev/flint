@@ -6,7 +6,6 @@ import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
 import { env } from "~/server/env.server";
-import { deleteObjects, s3 } from "~/server/s3.server";
 import { replaceLogo } from "~/server/workspaces";
 
 import {
@@ -30,6 +29,7 @@ import {
   putPage,
 } from "../../test/promises";
 import { runTest } from "../../test/runtime";
+import { deleteObjects, drainDeletions, s3 } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
 const storedKeys = async () => {
@@ -644,6 +644,7 @@ test("deleting an attachment or purging its wiki page removes the S3 object", as
   expect(
     await sendApi(alice, "DELETE", `/api/v1/attachments/${attachment.id}`)
   ).toMatchObject({ status: 204 });
+  await drainDeletions();
   expect(await s3.exists(key ?? "")).toBe(false);
   expect(await download(alice, attachment.id)).toMatchObject({ status: 404 });
 
@@ -665,6 +666,7 @@ test("deleting an attachment or purging its wiki page removes the S3 object", as
   expect(await s3.exists(pageKey ?? "")).toBe(true);
 
   await purgePage(root, page.id);
+  await drainDeletions();
   expect(await storedKeys()).toEqual([]);
   expect(await s3.exists(pageKey ?? "")).toBe(false);
 });
@@ -760,6 +762,7 @@ test("admins set, replace and remove a workspace logo image", async () => {
   const [firstKey] = await storedKeys();
 
   await putLogo(rootCookie, image);
+  await drainDeletions();
   expect(await s3.exists(firstKey ?? "")).toBe(false);
   expect(await storedKeys()).toHaveLength(1);
 
@@ -809,8 +812,13 @@ test("a rolled-back logo replacement keeps the old logo row, pointer and file", 
     select logo_attachment_id::text as logo from workspaces where slug = 'acme'
   `;
 
+  const queued = await db<unknown[]>`select 1 from object_deletions`;
+
+  await drainDeletions();
+
   expect(rolledBack).toBe("rolled back");
   expect(pointer?.logo).toBe(logoId);
+  expect(queued).toHaveLength(0);
   expect(await storedKeys()).toEqual([key]);
   expect(await s3.exists(key)).toBe(true);
   expect(await download(alice, logoId)).toHaveProperty("status", 200);

@@ -12,12 +12,12 @@ import type {
   UpdateProject,
 } from "~/contract/projects";
 import { findProject, requireRole, requireWorkspace } from "~/server/access";
-import { deleteStoredObjects } from "~/server/bridge";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { moveAfter } from "~/server/order";
 import { Realtime } from "~/server/realtime/hub";
+import { ObjectDeletions } from "~/server/storage/deletions";
 
 const defaultStatuses = [
   { category: "backlog", color: "gray", name: "Backlog" },
@@ -198,17 +198,11 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
     Effect.gen(function* () {
       const db = yield* Db;
 
-      const rows = yield* db<{ storageKey: string }>`
-        select a.storage_key as "storageKey"
-        from attachments a join issues i on i.id = a.issue_id
-        where i.project_id = ${project.id}
-      `;
-
       yield* db`delete from projects where id = ${project.id}`;
 
       yield* Db.afterCommit(
         Effect.andThen(
-          deleteStoredObjects(rows.map((row) => row.storageKey)),
+          ObjectDeletions.wake,
           projectChanged(workspaceId, project.id)
         )
       );

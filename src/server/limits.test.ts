@@ -4,7 +4,6 @@ import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
 
 import { checkHealth } from "~/server/health.server";
 import { fairQueue, keyedSlots, perMinute } from "~/server/limits";
-import { s3 } from "~/server/s3.server";
 
 import {
   createUser,
@@ -14,6 +13,7 @@ import {
   stubGiteaUsers,
 } from "../../test/helpers";
 import { createProject, createWorkspace } from "../../test/promises";
+import { s3 } from "../../test/s3";
 
 const sleeping = (name: string, order: string[], during?: () => void) =>
   Effect.promise(async () => {

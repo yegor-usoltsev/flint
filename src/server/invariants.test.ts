@@ -3,9 +3,8 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { Schema } from "effect";
 
 import { env } from "~/server/env.server";
-import { s3 } from "~/server/s3.server";
-import { sweepStorage } from "~/server/storage-sweep.server";
 
+import { db } from "../../test/db";
 import {
   appRequest,
   createUser,
@@ -14,6 +13,7 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import { drainDeletions, s3, sweepStorage } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
 const savedLimits = {
@@ -668,51 +668,56 @@ const storedUnder = async (prefix: string) => {
   return (page.contents ?? []).map(({ key }) => key);
 };
 
-test.failing(
-  "the storage sweep deletes a deleted workspace's files whose S3 delete failed (pending object deletions)",
-  async () => {
-    const { alice } = await setup();
+test("the storage sweep deletes a deleted workspace's files whose S3 delete failed", async () => {
+  const { alice } = await setup();
 
-    await createIssue(alice, "Files");
+  await createIssue(alice, "Files");
 
-    const workspace = await jsonOf(
-      await call(alice, "GET", "/api/v1/workspaces/acme"),
-      IdSchema
+  const workspace = await jsonOf(
+    await call(alice, "GET", "/api/v1/workspaces/acme"),
+    IdSchema
+  );
+
+  const prefix = `${workspace.id}/`;
+
+  const { body, headers } = await multipart(
+    new File(["notes\n"], "a.txt", { type: "text/plain" })
+  );
+
+  try {
+    expect(await upload(alice, body, headers)).toHaveProperty("status", 201);
+    expect(await storedUnder(prefix)).toHaveLength(1);
+
+    spyOn(s3, "delete").mockRejectedValue(new Error("S3 is down"));
+
+    expect(
+      await call(alice, "DELETE", "/api/v1/workspaces/acme")
+    ).toHaveProperty("status", 204);
+    await drainDeletions();
+    expect(await storedUnder(prefix)).toHaveLength(1);
+
+    const queued = await db<
+      { attempts: number }[]
+    >`select attempts from object_deletions`;
+
+    expect([...queued]).toEqual([{ attempts: 1 }]);
+
+    mock.restore();
+    await sweepStorage();
+
+    expect(await storedUnder(prefix)).toEqual([]);
+  } finally {
+    mock.restore();
+
+    const leftovers = await storedUnder(prefix);
+
+    await Promise.all(
+      leftovers.map(async (key) => {
+        await s3.delete(key);
+      })
     );
-
-    const prefix = `${workspace.id}/`;
-
-    const { body, headers } = await multipart(
-      new File(["notes\n"], "a.txt", { type: "text/plain" })
-    );
-
-    try {
-      expect(await upload(alice, body, headers)).toHaveProperty("status", 201);
-      expect(await storedUnder(prefix)).toHaveLength(1);
-
-      spyOn(s3, "delete").mockRejectedValue(new Error("S3 is down"));
-
-      expect(
-        await call(alice, "DELETE", "/api/v1/workspaces/acme")
-      ).toHaveProperty("status", 204);
-
-      mock.restore();
-      await sweepStorage();
-
-      expect(await storedUnder(prefix)).toEqual([]);
-    } finally {
-      mock.restore();
-
-      const leftovers = await storedUnder(prefix);
-
-      await Promise.all(
-        leftovers.map(async (key) => {
-          await s3.delete(key);
-        })
-      );
-    }
   }
-);
+});
 
 test("FLN-66: a stream stops at once after its session logs out or its token is revoked, while another session still receives", async () => {
   const { alice, aliceId, bob } = await setup();

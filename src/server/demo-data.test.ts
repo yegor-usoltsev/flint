@@ -7,7 +7,6 @@ import { Db } from "~/server/db/db";
 import { insertDemoProject } from "~/server/demo-data.server";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on createIssue needs the module namespace.
 import * as issuesWrite from "~/server/issues/write";
-import { s3 } from "~/server/s3.server";
 
 import {
   appRequest,
@@ -18,6 +17,7 @@ import {
   sessionCookieFor,
 } from "../../test/helpers";
 import { lockTable, runTest } from "../../test/runtime";
+import { drainDeletions, s3 } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -213,6 +213,7 @@ test("a seed that fails after its uploads leaves neither the workspace nor its f
   });
 
   mock.restore();
+  await drainDeletions();
 
   const [left] = await db<{ count: number }[]>`
     select count(*)::int as count from workspaces where slug = 'globex'

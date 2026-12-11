@@ -22,7 +22,6 @@ import {
   userRef,
   workspaceRole,
 } from "~/server/access";
-import { deleteStoredObjects } from "~/server/bridge";
 import { Config } from "~/server/config";
 import { Db, jsonDates, SqlError, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
@@ -31,6 +30,7 @@ import { imageSides, normalizeImage, normalizedTypes } from "~/server/images";
 import { findIssue, selectIssue } from "~/server/issues/read";
 import { fairQueue, keyedSlots } from "~/server/limits";
 import { Realtime } from "~/server/realtime/hub";
+import { ObjectDeletions } from "~/server/storage/deletions";
 import { Storage } from "~/server/storage/storage";
 import { findPageById } from "~/server/wiki/read";
 
@@ -354,11 +354,22 @@ const saveUpload = Effect.fn("saveUpload")(function* (
           ${id}, ${target.workspaceId}, ${target.issueId}, ${target.pageId},
           ${actor.userId}, ${key}, ${filename}, ${contentType}, ${size}
         )
-      `.pipe(Effect.onError(() => deleteStoredObjects([key])));
+      `;
 
       yield* Db.afterCommit(notifyChange(target, id));
     })
   ).pipe(
+    Effect.onError(() =>
+      ObjectDeletions.enqueue([key]).pipe(
+        Effect.andThen(ObjectDeletions.wake),
+        Effect.catchCause((cause) =>
+          Effect.logError(
+            "Queueing an unsaved upload for deletion failed",
+            cause
+          )
+        )
+      )
+    ),
     Effect.catchIf(
       (error) => error instanceof SqlError && error.errno === "23503",
       () => notFound(target.issueId === null ? "Wiki page" : "Issue")
@@ -501,10 +512,7 @@ export const deleteAttachment = Effect.fn("deleteAttachment")(function* (
 
       yield* db`delete from attachments where id = ${id}`;
       yield* Db.afterCommit(
-        Effect.andThen(
-          deleteStoredObjects([file.storageKey]),
-          notifyChange(file, id)
-        )
+        Effect.andThen(ObjectDeletions.wake, notifyChange(file, id))
       );
     })
   );

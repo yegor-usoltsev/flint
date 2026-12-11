@@ -1,0 +1,21 @@
+import { Effect } from "effect";
+
+import { ObjectDeletions } from "~/server/storage/deletions";
+import { Storage, StorageClient } from "~/server/storage/storage";
+import { sweepStorage as sweepStorageEffect } from "~/server/storage/sweep";
+
+import { runTest } from "./runtime";
+
+export const s3 = await runTest(StorageClient);
+
+export const deleteObjects = async (keys: readonly string[]) => {
+  await runTest(Effect.flatMap(Storage, (storage) => storage.delete(keys)));
+};
+
+export const drainDeletions = async (retry = false) =>
+  await runTest(
+    Effect.flatMap(ObjectDeletions, (deletions) => deletions.drain({ retry }))
+  );
+
+export const sweepStorage = async (before?: Date) =>
+  await runTest(sweepStorageEffect(before));

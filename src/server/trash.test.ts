@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { isApiFailure, statusOf as statusByTag } from "~/contract/errors";
 import { db } from "~/server/db.server";
-import { deleteObjects, s3 } from "~/server/s3.server";
 
 import {
   createUser,
@@ -26,6 +25,7 @@ import {
   restorePage,
 } from "../../test/promises";
 import { hub } from "../../test/runtime";
+import { deleteObjects, drainDeletions, s3 } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -117,6 +117,7 @@ test("deleted issues wait in the trash until an admin purges them", async () => 
     expect(await trash(bobCookie)).toMatchObject({ status: 404 });
     expect(await purgeIssue(aliceCookie)).toMatchObject({ status: 403 });
     expect(await purgeIssue(rootCookie)).toMatchObject({ status: 204 });
+    await drainDeletions();
     expect(await s3.exists(key)).toBe(false);
     expect(await trash(aliceCookie)).toMatchObject({
       body: { issues: [], pages: [] },

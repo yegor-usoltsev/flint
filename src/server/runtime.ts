@@ -7,15 +7,25 @@ import type { Db, DbPool } from "~/server/db/db";
 import { log, LogLayer } from "~/server/log";
 import type { Realtime } from "~/server/realtime/hub";
 import type { Presence } from "~/server/realtime/presence";
+import { ObjectDeletionsLayer } from "~/server/storage/deletions";
+import type { ObjectDeletions } from "~/server/storage/deletions";
 import { StorageLayer } from "~/server/storage/storage";
 import type { Storage, StorageClient } from "~/server/storage/storage";
 
-export type CoreServices = Config | Db | DbPool | Storage | StorageClient;
+export type CoreServices =
+  | Config
+  | Db
+  | DbPool
+  | ObjectDeletions
+  | Storage
+  | StorageClient;
 
-export const CoreLayer: Layer.Layer<CoreServices, ConfigError> = Layer.mergeAll(
-  DbLayer,
-  StorageLayer
-).pipe(Layer.provideMerge(Config.layer), Layer.provideMerge(LogLayer));
+export const CoreLayer: Layer.Layer<CoreServices, ConfigError> =
+  ObjectDeletionsLayer.pipe(
+    Layer.provideMerge(Layer.mergeAll(DbLayer, StorageLayer)),
+    Layer.provideMerge(Config.layer),
+    Layer.provideMerge(LogLayer)
+  );
 
 export type ServerServices = CoreServices | Presence | Realtime;
 

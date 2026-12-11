@@ -6,13 +6,13 @@ import type { Actor } from "~/contract/auth";
 import { conflict, notFound } from "~/contract/errors";
 import type { Trash, TrashedIssue, TrashedPage } from "~/contract/trash";
 import { requireRole, requireWorkspace, userRef } from "~/server/access";
-import { deleteStoredObjects } from "~/server/bridge";
 import { Config } from "~/server/config";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { findIssue } from "~/server/issues/read";
 import { Realtime } from "~/server/realtime/hub";
+import { ObjectDeletions } from "~/server/storage/deletions";
 import { findTrashedPage, pageChanged } from "~/server/wiki/write";
 
 const deletedBy = sql`
@@ -60,7 +60,6 @@ export const listTrash = Effect.fn("listTrash")(function* (
 
 interface Purged {
   items: { id: string; projectId: string | null; workspaceId: string }[];
-  storageKeys: string[];
 }
 
 const announce = (entity: "issue" | "wiki", items: Purged["items"]) =>
@@ -73,10 +72,7 @@ const announce = (entity: "issue" | "wiki", items: Purged["items"]) =>
 
 const afterPurge = (entity: "issue" | "wiki", purged: Purged | undefined) =>
   Db.afterCommit(
-    Effect.andThen(
-      deleteStoredObjects(purged?.storageKeys ?? []),
-      announce(entity, purged?.items ?? [])
-    )
+    Effect.andThen(ObjectDeletions.wake, announce(entity, purged?.items ?? []))
   );
 
 const deleteIssues = Effect.fn("deleteIssues")(function* (
@@ -96,11 +92,7 @@ const deleteIssues = Effect.fn("deleteIssues")(function* (
     select coalesce(json_agg(json_build_object(
         'id', purged.id, 'projectId', purged.project_id,
         'workspaceId', p.workspace_id
-      )) filter (where purged.id is not null), '[]') as items,
-      array(
-        select a.storage_key from attachments a
-        where a.issue_id in (select id from purged)
-      ) as "storageKeys"
+      )) filter (where purged.id is not null), '[]') as items
     from purged left join projects p on p.id = purged.project_id
   `;
 
@@ -134,19 +126,13 @@ export const purgePage = Effect.fn("purgePage")(function* (
 
   const db = yield* Db;
 
-  const [purged] = yield* db<{ count: number; storageKeys: string[] }>`
+  const [purged] = yield* db<{ count: number }>`
     with purged as (
       delete from wiki_pages
       where id = ${pageId} and deleted_at is not null and deleted_with is null
       returning id
     )
-    select (select count(*)::int from purged) as count,
-      array(
-        select a.storage_key from attachments a
-        join wiki_pages w on w.id = a.wiki_page_id
-        where w.id in (select id from purged)
-          or w.deleted_with in (select id from purged)
-      ) as "storageKeys"
+    select (select count(*)::int from purged) as count
   `;
 
   if (purged?.count !== 1) {
@@ -154,10 +140,7 @@ export const purgePage = Effect.fn("purgePage")(function* (
   }
 
   return yield* Db.afterCommit(
-    Effect.andThen(
-      deleteStoredObjects(purged.storageKeys),
-      pageChanged(page.workspaceId, pageId)
-    )
+    Effect.andThen(ObjectDeletions.wake, pageChanged(page.workspaceId, pageId))
   );
 }, Db.transaction);
 
@@ -172,13 +155,7 @@ const deletePages = Effect.fn("deletePages")(function* (cutoff: Date) {
     )
     select coalesce(json_agg(json_build_object(
         'id', purged.id, 'projectId', null, 'workspaceId', purged.workspace_id
-      )), '[]') as items,
-      array(
-        select a.storage_key from attachments a
-        join wiki_pages w on w.id = a.wiki_page_id
-        where w.id in (select id from purged)
-          or w.deleted_with in (select id from purged)
-      ) as "storageKeys"
+      )), '[]') as items
     from purged
   `;
 

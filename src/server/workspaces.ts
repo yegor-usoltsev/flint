@@ -16,12 +16,12 @@ import {
   workspaceColumns,
 } from "~/server/access";
 import { uploadAttachment } from "~/server/attachments";
-import { deleteStoredObjects } from "~/server/bridge";
 import { Db, onUniqueViolation, sql } from "~/server/db/db";
 import { addDemoData, insertDemoProject } from "~/server/demo-data.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { Realtime } from "~/server/realtime/hub";
+import { ObjectDeletions } from "~/server/storage/deletions";
 import { Storage } from "~/server/storage/storage";
 
 const defaultLabels = [
@@ -68,11 +68,6 @@ export const deleteWorkspace = Effect.fn("deleteWorkspace")(function* (
     Effect.gen(function* () {
       const db = yield* Db;
 
-      const rows = yield* db<{ storageKey: string }>`
-        select storage_key as "storageKey" from attachments
-        where workspace_id = ${workspace.id}
-      `;
-
       yield* db`
         delete from api_tokens t
         where t.restricted and not exists (
@@ -88,7 +83,7 @@ export const deleteWorkspace = Effect.fn("deleteWorkspace")(function* (
 
       yield* Db.afterCommit(
         Effect.andThen(
-          deleteStoredObjects(rows.map((row) => row.storageKey)),
+          ObjectDeletions.wake,
           Effect.andThen(
             workspaceChanged(workspace.id),
             Realtime.closeWorkspace(workspace.id)
@@ -128,7 +123,8 @@ const discardUnreferenced = Effect.fn("discardUnreferenced")(
 
     const kept = new Set(referenced.map((row) => row.storageKey));
 
-    yield* deleteStoredObjects(keys.filter((key) => !kept.has(key)));
+    yield* ObjectDeletions.enqueue(keys.filter((key) => !kept.has(key)));
+    yield* ObjectDeletions.wake;
   },
   Effect.catchCause((cause) =>
     Effect.logError("Discarding uploads failed", cause)
@@ -233,14 +229,14 @@ export const replaceLogo = Effect.fn("replaceLogo")(function* (
       const removed =
         previous === null || previous === logoId
           ? []
-          : yield* db<{ storageKey: string }>`
+          : yield* db<{ id: string }>`
               delete from attachments where id = ${previous}
-              returning storage_key as "storageKey"
+              returning id
             `;
 
       yield* Db.afterCommit(
         Effect.andThen(
-          deleteStoredObjects(removed.map((item) => item.storageKey)),
+          removed.length === 0 ? Effect.void : ObjectDeletions.wake,
           workspaceChanged(workspaceId)
         )
       );

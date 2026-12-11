@@ -1,11 +1,7 @@
-import { Effect } from "effect";
-
 import { runApp } from "~/server/runtime";
-import { sweepStorage } from "~/server/storage-sweep.server";
+import { sweepStorage } from "~/server/storage/sweep";
 
-const { objects, rows } = await runApp(
-  Effect.promise(async () => await sweepStorage())
-);
+const { objects, rows } = await runApp(sweepStorage());
 
 console.info(
   `Deleted ${objects} orphaned objects and ${rows} unused logo attachments`

@@ -1,6 +1,9 @@
 import { db } from "~/server/db.server";
 import { log } from "~/server/log.server";
-import { s3 } from "~/server/s3.server";
+import { appRuntime } from "~/server/runtime";
+import { StorageClient } from "~/server/storage/storage";
+
+const s3 = appRuntime().runSync(StorageClient);
 
 const timeoutMs = 3000;
 

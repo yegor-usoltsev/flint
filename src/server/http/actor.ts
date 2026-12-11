@@ -10,6 +10,7 @@ import { SqlError } from "~/server/db/db";
 import type { Db } from "~/server/db/db";
 import type { Realtime } from "~/server/realtime/hub";
 import type { Presence } from "~/server/realtime/presence";
+import type { ObjectDeletions } from "~/server/storage/deletions";
 import type { Storage } from "~/server/storage/storage";
 
 const isSqlError = (error: unknown): error is SqlError =>
@@ -22,7 +23,13 @@ export const withActor = <A, E, R>(
     Effect.catchIf(isSqlError, Effect.die)
   );
 
-type HandlerServices = Config | Db | Presence | Realtime | Storage;
+type HandlerServices =
+  | Config
+  | Db
+  | ObjectDeletions
+  | Presence
+  | Realtime
+  | Storage;
 
 export type GroupLayer<Name extends string> = Layer.Layer<
   HttpApiGroup.Service<"flint", Name>,
