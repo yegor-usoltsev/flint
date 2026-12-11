@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 
 import { Db, sql } from "~/server/db/db";
-import type { IssueRef } from "~/server/integrations/gitea-webhook-links";
-import type { Repository } from "~/server/integrations/gitea-webhook-payloads";
+import type { IssueRef } from "~/server/integrations/gitea-webhook/links";
+import type { Repository } from "~/server/integrations/gitea-webhook/payloads";
 
 export interface BranchMove {
   readonly after: string;

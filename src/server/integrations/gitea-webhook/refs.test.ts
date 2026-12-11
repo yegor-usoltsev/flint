@@ -5,7 +5,7 @@ import {
   issueKeyMatcher,
   ownerStripper,
   pullRequestState,
-} from "~/server/integrations/gitea-webhook-refs";
+} from "~/server/integrations/gitea-webhook/refs";
 
 test("issueKeyMatcher finds keys of known projects in any case, normalizing the number", () => {
   const match = issueKeyMatcher(["ENG", "OPS"]);

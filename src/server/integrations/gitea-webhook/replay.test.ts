@@ -5,22 +5,25 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
-import { db } from "../../test/db";
+import { db } from "../../../../test/db";
 import {
   appRequest,
   fetchApi,
   createUser,
   resetDatabase,
   stubGiteaUsers,
-} from "../../test/helpers";
+} from "../../../../test/helpers";
 import {
   createIssue,
   createProject,
   createWorkspace,
-} from "../../test/promises";
-import { parse } from "../../test/schema";
+} from "../../../../test/promises";
+import { parse } from "../../../../test/schema";
 
-const liveDir = path.join(import.meta.dir, "../../test/fixtures/gitea/live");
+const liveDir = path.join(
+  import.meta.dir,
+  "../../../../test/fixtures/gitea/live"
+);
 
 const DeliverySchema = Schema.Struct({
   gitea: Schema.Literal("28.4.0"),

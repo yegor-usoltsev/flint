@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { branchState } from "~/server/integrations/gitea-webhook-branches";
+import { branchState } from "~/server/integrations/gitea-webhook/branches";
 
 const byName = (left: string, right: string) => left > right;
 

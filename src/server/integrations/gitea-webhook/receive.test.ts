@@ -6,7 +6,7 @@ import { Schema } from "effect";
 
 import { branchName } from "~/lib/branch";
 
-import { db } from "../../test/db";
+import { db } from "../../../../test/db";
 import {
   appRequest,
   createUser,
@@ -15,13 +15,13 @@ import {
   sendApi,
   sessionCookieFor,
   stubGiteaUsers,
-} from "../../test/helpers";
+} from "../../../../test/helpers";
 import {
   createIssue,
   createProject,
   createWorkspace,
-} from "../../test/promises";
-import { looseStruct, parse } from "../../test/schema";
+} from "../../../../test/promises";
+import { looseStruct, parse } from "../../../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -56,7 +56,7 @@ const setup = async () => {
 
 const fixture = async (name: string) =>
   await Bun.file(
-    path.join(import.meta.dir, `../../test/fixtures/gitea/${name}.json`)
+    path.join(import.meta.dir, `../../../../test/fixtures/gitea/${name}.json`)
   ).text();
 
 const sign = (body: string, secret = "test-webhook-secret") =>

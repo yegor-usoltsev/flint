@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http";
 import { HttpApi, HttpApiBuilder } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import { AttachmentsHandlers } from "~/server/attachments";
+import { AttachmentsHandlers } from "~/server/attachments/http";
 import { CommentsHandlers } from "~/server/comments";
 import { AuthenticationLive } from "~/server/http/auth";
 import { finishResponse } from "~/server/http/compress";

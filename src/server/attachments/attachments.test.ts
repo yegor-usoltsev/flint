@@ -6,8 +6,8 @@ import { Db } from "~/server/db/db";
 import { ObjectDeletions } from "~/server/storage/deletions";
 import { replaceLogo } from "~/server/workspaces";
 
-import { config, restoreConfig } from "../../test/config";
-import { db } from "../../test/db";
+import { config, restoreConfig } from "../../../test/config";
+import { db } from "../../../test/db";
 import {
   appRequest,
   createUser,
@@ -16,7 +16,7 @@ import {
   sendApi,
   sessionCookieFor,
   stubGiteaUsers,
-} from "../../test/helpers";
+} from "../../../test/helpers";
 import {
   addMember,
   createIssue,
@@ -26,16 +26,16 @@ import {
   deletePage,
   purgePage,
   putPage,
-} from "../../test/promises";
-import { lockTable, runTest } from "../../test/runtime";
+} from "../../../test/promises";
+import { lockTable, runTest } from "../../../test/runtime";
 import {
   deleteObjects,
   drainDeletions,
   endUploadGrace,
   s3,
   sweepStorage,
-} from "../../test/s3";
-import { looseStruct, parse } from "../../test/schema";
+} from "../../../test/s3";
+import { looseStruct, parse } from "../../../test/schema";
 
 const storedKeys = async () => {
   const rows = await db<{ key: string }[]>`
@@ -158,7 +158,7 @@ const download = async (
 const text = new TextEncoder().encode("notes\n");
 
 const fixture = async (name: string) =>
-  await Bun.file(`${import.meta.dir}/../../test/fixtures/${name}`).bytes();
+  await Bun.file(`${import.meta.dir}/../../../test/fixtures/${name}`).bytes();
 
 const noisePng = await fixture("noise.png");
 

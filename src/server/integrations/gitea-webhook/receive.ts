@@ -5,9 +5,9 @@ import { Effect } from "effect";
 import { Config } from "~/server/config";
 import { Db } from "~/server/db/db";
 import { errorResponse, readLimited } from "~/server/http/respond";
-import { processEvent } from "~/server/integrations/gitea-webhook-events";
-import type { Outcome } from "~/server/integrations/gitea-webhook-links";
-import { InvalidPayload } from "~/server/integrations/gitea-webhook-payloads";
+import { processEvent } from "~/server/integrations/gitea-webhook/events";
+import type { Outcome } from "~/server/integrations/gitea-webhook/links";
+import { InvalidPayload } from "~/server/integrations/gitea-webhook/payloads";
 import { Realtime } from "~/server/realtime/hub";
 import { redactText } from "~/server/redact";
 

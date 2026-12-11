@@ -7,7 +7,7 @@ import { authenticate } from "~/server/http/auth";
 import { handleApi } from "~/server/http/handler";
 import { healthResponse } from "~/server/http/health";
 import { failureResponse, methodNotAllowed } from "~/server/http/respond";
-import { receiveGiteaWebhook } from "~/server/integrations/gitea-webhook";
+import { receiveGiteaWebhook } from "~/server/integrations/gitea-webhook/receive";
 import type { ServerServices } from "~/server/runtime";
 import { startServerRuntime } from "~/server/server-runtime";
 

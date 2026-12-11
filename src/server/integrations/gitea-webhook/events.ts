@@ -5,26 +5,26 @@ import {
   recordDeletion,
   recordMove,
   settleBranch,
-} from "~/server/integrations/gitea-webhook-branches";
+} from "~/server/integrations/gitea-webhook/branches";
 import {
   branchLink,
   ignored,
   linkIssues,
-} from "~/server/integrations/gitea-webhook-links";
+} from "~/server/integrations/gitea-webhook/links";
 import type {
   IssueRef,
   LinkInput,
   Outcome,
-} from "~/server/integrations/gitea-webhook-links";
+} from "~/server/integrations/gitea-webhook/links";
 import {
   parse,
   PullRequestSchema,
   PushSchema,
   RefSchema,
   StatusSchema,
-} from "~/server/integrations/gitea-webhook-payloads";
-import type { Repository } from "~/server/integrations/gitea-webhook-payloads";
-import { pullRequestState } from "~/server/integrations/gitea-webhook-refs";
+} from "~/server/integrations/gitea-webhook/payloads";
+import type { Repository } from "~/server/integrations/gitea-webhook/payloads";
+import { pullRequestState } from "~/server/integrations/gitea-webhook/refs";
 
 const handlePush = Effect.fn("handlePush")(function* (
   push: typeof PushSchema.Type

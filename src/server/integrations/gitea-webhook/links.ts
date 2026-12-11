@@ -2,12 +2,12 @@ import { Effect } from "effect";
 
 import type { GitLink } from "~/lib/api-types";
 import { Db, sql } from "~/server/db/db";
-import type { Repository } from "~/server/integrations/gitea-webhook-payloads";
+import type { Repository } from "~/server/integrations/gitea-webhook/payloads";
 import {
   branchUrl,
   issueKeyMatcher,
   ownerStripper,
-} from "~/server/integrations/gitea-webhook-refs";
+} from "~/server/integrations/gitea-webhook/refs";
 
 export interface IssueRef {
   id: string;
