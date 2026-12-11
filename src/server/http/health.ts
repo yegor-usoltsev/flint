@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 
+import { build } from "~/lib/build";
 import { Db } from "~/server/db/db";
 import { appRuntime } from "~/server/runtime";
 import { Storage } from "~/server/storage/storage";
@@ -53,3 +54,13 @@ export const checkHealth = async () => {
 
   return await latest.health;
 };
+
+export const healthResponse = Effect.promise(async () => {
+  const health = await checkHealth();
+  const up = Object.values(health).every((status) => status === "ok");
+
+  return Response.json(
+    { status: up ? "up" : "down", ...build, ...health },
+    { headers: { "Cache-Control": "no-store" }, status: up ? 200 : 503 }
+  );
+});

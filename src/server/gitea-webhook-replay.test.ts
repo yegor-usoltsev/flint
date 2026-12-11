@@ -5,12 +5,10 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
-import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
-
 import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
+  fetchApi,
   createUser,
   resetDatabase,
   stubGiteaUsers,
@@ -79,8 +77,7 @@ const setup = async () => {
 const replay = async (delivery: Recorded) => {
   const body = JSON.stringify(delivery.payload);
 
-  const response = await callRoute(
-    webhookRoute,
+  const response = await fetchApi(
     appRequest("/api/webhooks/gitea", {
       body,
       headers: {

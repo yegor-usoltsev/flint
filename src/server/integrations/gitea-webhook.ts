@@ -4,12 +4,12 @@ import { Effect } from "effect";
 
 import { Config } from "~/server/config";
 import { Db } from "~/server/db/db";
-import { errorResponse, readLimited } from "~/server/http/plain";
+import { errorResponse, readLimited } from "~/server/http/respond";
 import { processEvent } from "~/server/integrations/gitea-webhook-events";
 import type { Outcome } from "~/server/integrations/gitea-webhook-links";
 import { InvalidPayload } from "~/server/integrations/gitea-webhook-payloads";
 import { Realtime } from "~/server/realtime/hub";
-import { startServerRuntime } from "~/server/server-runtime";
+import { redactText } from "~/server/redact";
 
 const maxPayloadBytes = 5 * 1024 * 1024;
 
@@ -83,23 +83,20 @@ const recordFailure = Effect.fn("recordFailure")(function* (
 
   yield* db`
     insert into webhook_deliveries (delivery_id, event, status, error)
-    values (${deliveryId}, ${event}, 'failed', ${message})
+    values (${deliveryId}, ${event}, 'failed', ${redactText(message)})
     on conflict (delivery_id) do update set status = 'failed', error = excluded.error
     where webhook_deliveries.status = 'failed'
   `;
 });
 
-export const receiveGiteaWebhook = async ({
-  request,
-}: {
-  request: Request;
-}) => {
-  const [runtime, body] = await Promise.all([
-    startServerRuntime(),
-    readLimited(request, maxPayloadBytes),
-  ]);
+export const receiveGiteaWebhook = Effect.fn("receiveGiteaWebhook")(function* (
+  request: Request
+) {
+  const { gitea } = yield* Config;
 
-  const { gitea } = await runtime.runPromise(Config);
+  const body = yield* Effect.promise(
+    async () => await readLimited(request, maxPayloadBytes)
+  );
 
   if (body === null) {
     return errorResponse(413, "too_large", "Payload too large");
@@ -123,35 +120,33 @@ export const receiveGiteaWebhook = async ({
     return errorResponse(400, "invalid_request", "Missing X-Gitea-Delivery");
   }
 
-  return await runtime.runPromise(
-    deliver(deliveryId, event, payload).pipe(
-      Effect.catchCause((cause) =>
-        Effect.gen(function* () {
-          const [failure] = cause.reasons.flatMap((reason) =>
-            reason._tag === "Fail" ? [reason.error] : []
-          );
+  return yield* deliver(deliveryId, event, payload).pipe(
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        const [failure] = cause.reasons.flatMap((reason) =>
+          reason._tag === "Fail" ? [reason.error] : []
+        );
 
-          const message =
-            failure instanceof Error
-              ? failure.message
-              : "Webhook processing failed";
+        const message =
+          failure instanceof Error
+            ? failure.message
+            : "Webhook processing failed";
 
-          yield* Effect.logError("Gitea webhook failed", {
-            cause,
-            deliveryId,
-            event,
-          });
-          yield* recordFailure(deliveryId, event, message).pipe(
-            Effect.catchCause((recordCause) =>
-              Effect.logError("Recording a failed webhook failed", recordCause)
-            )
-          );
+        yield* Effect.logError("Gitea webhook failed", {
+          cause,
+          deliveryId,
+          event,
+        });
+        yield* recordFailure(deliveryId, event, message).pipe(
+          Effect.catchCause((recordCause) =>
+            Effect.logError("Recording a failed webhook failed", recordCause)
+          )
+        );
 
-          return failure instanceof InvalidPayload
-            ? errorResponse(400, "invalid_request", failure.message)
-            : errorResponse(500, "internal", "Webhook processing failed");
-        })
-      )
+        return failure instanceof InvalidPayload
+          ? errorResponse(400, "invalid_request", failure.message)
+          : errorResponse(500, "internal", "Webhook processing failed");
+      })
     )
   );
-};
+});

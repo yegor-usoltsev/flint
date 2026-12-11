@@ -5,12 +5,10 @@ import type { HttpApiGroup } from "effect/http-api";
 import { HttpApi } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import { Route as fileRoute } from "~/routes/files/$fileId";
 
 import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
   fetchApi,
   resetDatabase,
@@ -39,22 +37,13 @@ afterEach(() => {
   mock.restore();
 });
 
-type Route = Parameters<typeof callRoute>[0];
-
-interface RouteCall {
-  body?: object;
-  file?: true;
-  params: Record<string, string>;
-  route: Route;
-}
-
 interface ContractCall {
   body?: object;
   file?: true;
   path: string;
 }
 
-type Call = ContractCall | RouteCall;
+type Call = ContractCall;
 
 type ContractEndpoint =
   HttpApiGroup.Endpoints<
@@ -318,14 +307,11 @@ const contractCalls = (
 
 const allCalls = (ids: Ids): [string, Call][] => [
   ...Object.entries(contractCalls(ids)),
-  [
-    "GET /files/:fileId",
-    { params: { fileId: ids.attachmentId }, route: fileRoute },
-  ],
+  ["GET /files/:fileId", { path: `/files/${ids.attachmentId}` }],
 ];
 
 const payload = async (
-  call: Pick<RouteCall, "body" | "file">
+  call: Pick<ContractCall, "body" | "file">
 ): Promise<{
   body: ArrayBuffer | string | null;
   headers: Record<string, string>;
@@ -352,14 +338,7 @@ const send = async (auth: string, endpoint: string, call: Call) => {
 
   const init = { body, headers: { ...credentials, ...headers }, method };
 
-  const response =
-    "path" in call
-      ? await fetchApi(appRequest(call.path, init))
-      : await callRoute(
-          call.route,
-          appRequest("/api/v1/access", init),
-          call.params
-        );
+  const response = await fetchApi(appRequest(call.path, init));
 
   return { endpoint, status: response.status, text: await response.text() };
 };

@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 
 import { Schema, Effect } from "effect";
 
-import { plainRoute } from "~/server/http/plain";
+import { failureResponse } from "~/server/http/respond";
 
 import { db } from "../../test/db";
 import {
@@ -12,6 +12,7 @@ import {
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
+import { runTest } from "../../test/runtime";
 import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(resetDatabase);
@@ -241,14 +242,11 @@ test("invalid input maps to invalid_request", async () => {
 });
 
 test("unexpected errors and unknown endpoints keep the envelope", async () => {
-  const cookie = await sessionCookieFor(await createUser("alice"));
-
-  const failing = plainRoute(() => Effect.die(new Error("boom")));
-
-  const crash = await failing({
-    params: {},
-    request: appRequest("/api/v1/x", { headers: { cookie } }),
-  });
+  const crash = await runTest(
+    Effect.flatMap(Effect.exit(Effect.die(new Error("boom"))), (exit) =>
+      exit._tag === "Failure" ? failureResponse(exit.cause) : Effect.never
+    )
+  );
 
   const unknown = await fetchApi(appRequest("/api/v1/nope"));
 

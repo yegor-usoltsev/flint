@@ -1,13 +1,8 @@
 import { Cause, Effect } from "effect";
-import { HttpServerRequest } from "effect/http";
 
-import type { Actor } from "~/contract/auth";
 import { isApiFailure, statusOf } from "~/contract/errors";
-import type { ApiFailure } from "~/contract/errors";
 import { Config } from "~/server/config";
-import { authenticate } from "~/server/http/auth";
 import { appRuntime } from "~/server/runtime";
-import type { CoreServices } from "~/server/runtime";
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -62,7 +57,7 @@ export const readLimited = async (request: Request, maxBytes: number) => {
   return new Uint8Array(Bun.concatArrayBuffers(chunks));
 };
 
-const failureResponse = (cause: Cause.Cause<unknown>) => {
+export const failureResponse = (cause: Cause.Cause<unknown>) => {
   const failure = cause.reasons.find(Cause.isFailReason)?.error;
 
   if (isApiFailure(failure)) {
@@ -86,29 +81,3 @@ const failureResponse = (cause: Cause.Cause<unknown>) => {
     err: Cause.squash(cause),
   }).pipe(Effect.as(errorResponse(500, "internal", "Internal server error")));
 };
-
-export const resolveActor = async (request: Request): Promise<Actor> =>
-  await appRuntime().runPromise(
-    authenticate(HttpServerRequest.fromWeb(request))
-  );
-
-interface PlainContext<Params> {
-  actor: Actor;
-  params: Params;
-  request: Request;
-}
-
-export const plainRoute =
-  <Params = object>(
-    handle: (
-      context: PlainContext<Params>
-    ) => Effect.Effect<Response, ApiFailure | Error, CoreServices>
-  ) =>
-  async ({ params, request }: { params: Params; request: Request }) =>
-    await appRuntime().runPromise(
-      authenticate(HttpServerRequest.fromWeb(request)).pipe(
-        Effect.flatMap((actor) => handle({ actor, params, request })),
-        Effect.catchCause(failureResponse)
-      ),
-      { signal: request.signal }
-    );

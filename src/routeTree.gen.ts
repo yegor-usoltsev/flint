@@ -15,9 +15,7 @@ import { Route as SlugIndexRouteImport } from './routes/$slug/index'
 import { Route as SlugMyIssuesRouteImport } from './routes/$slug/my-issues'
 import { Route as SlugSettingsRouteImport } from './routes/$slug/settings'
 import { Route as SiteIndexRouteImport } from './routes/_site/index'
-import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as DocPageIdRouteImport } from './routes/doc/$pageId'
-import { Route as FilesFileIdRouteImport } from './routes/files/$fileId'
 import { Route as IssueIssueKeyRouteImport } from './routes/issue/$issueKey'
 import { Route as SlugIssueIssueKeyRouteImport } from './routes/$slug/issue/$issueKey'
 import { Route as SlugProjectKeyRouteImport } from './routes/$slug/project/$key'
@@ -27,10 +25,6 @@ import { Route as SlugSettingsMembersRouteImport } from './routes/$slug/settings
 import { Route as SlugSettingsTrashRouteImport } from './routes/$slug/settings/trash'
 import { Route as SlugSettingsWorkspaceRouteImport } from './routes/$slug/settings/workspace'
 import { Route as SlugWikiSplatRouteImport } from './routes/$slug/wiki/$'
-import { Route as ApiAuthCallbackRouteImport } from './routes/api/auth/callback'
-import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
-import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
-import { Route as ApiWebhooksGiteaRouteImport } from './routes/api/webhooks/gitea'
 import { Route as SlugSettingsAccountPreferencesRouteImport } from './routes/$slug/settings/account/preferences'
 import { Route as SlugSettingsAccountProfileRouteImport } from './routes/$slug/settings/account/profile'
 import { Route as SlugSettingsProjectsIndexRouteImport } from './routes/$slug/settings/projects/index'
@@ -67,19 +61,9 @@ const SiteIndexRoute = SiteIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SiteRoute,
 } as any)
-const ApiHealthRoute = ApiHealthRouteImport.update({
-  id: '/api/health',
-  path: '/api/health',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DocPageIdRoute = DocPageIdRouteImport.update({
   id: '/doc/$pageId',
   path: '/doc/$pageId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FilesFileIdRoute = FilesFileIdRouteImport.update({
-  id: '/files/$fileId',
-  path: '/files/$fileId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IssueIssueKeyRoute = IssueIssueKeyRouteImport.update({
@@ -127,26 +111,6 @@ const SlugWikiSplatRoute = SlugWikiSplatRouteImport.update({
   path: '/wiki/$',
   getParentRoute: () => SlugRoute,
 } as any)
-const ApiAuthCallbackRoute = ApiAuthCallbackRouteImport.update({
-  id: '/api/auth/callback',
-  path: '/api/auth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
-  id: '/api/auth/login',
-  path: '/api/auth/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthLogoutRoute = ApiAuthLogoutRouteImport.update({
-  id: '/api/auth/logout',
-  path: '/api/auth/logout',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksGiteaRoute = ApiWebhooksGiteaRouteImport.update({
-  id: '/api/webhooks/gitea',
-  path: '/api/webhooks/gitea',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SlugSettingsAccountPreferencesRoute =
   SlugSettingsAccountPreferencesRouteImport.update({
     id: '/account/preferences',
@@ -188,9 +152,7 @@ export interface FileRoutesByFullPath {
   '/': typeof SiteIndexRoute
   '/$slug/my-issues': typeof SlugMyIssuesRoute
   '/$slug/settings': typeof SlugSettingsRouteWithChildren
-  '/api/health': typeof ApiHealthRoute
   '/doc/$pageId': typeof DocPageIdRoute
-  '/files/$fileId': typeof FilesFileIdRoute
   '/issue/$issueKey': typeof IssueIssueKeyRoute
   '/$slug/': typeof SlugIndexRoute
   '/$slug/issue/$issueKey': typeof SlugIssueIssueKeyRoute
@@ -200,10 +162,6 @@ export interface FileRoutesByFullPath {
   '/$slug/settings/trash': typeof SlugSettingsTrashRoute
   '/$slug/settings/workspace': typeof SlugSettingsWorkspaceRoute
   '/$slug/wiki/$': typeof SlugWikiSplatRoute
-  '/api/auth/callback': typeof ApiAuthCallbackRoute
-  '/api/auth/login': typeof ApiAuthLoginRoute
-  '/api/auth/logout': typeof ApiAuthLogoutRoute
-  '/api/webhooks/gitea': typeof ApiWebhooksGiteaRoute
   '/$slug/settings/': typeof SlugSettingsIndexRoute
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
   '/$slug/settings/account/profile': typeof SlugSettingsAccountProfileRoute
@@ -214,9 +172,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/$slug/my-issues': typeof SlugMyIssuesRoute
-  '/api/health': typeof ApiHealthRoute
   '/doc/$pageId': typeof DocPageIdRoute
-  '/files/$fileId': typeof FilesFileIdRoute
   '/issue/$issueKey': typeof IssueIssueKeyRoute
   '/$slug': typeof SlugIndexRoute
   '/': typeof SiteIndexRoute
@@ -227,10 +183,6 @@ export interface FileRoutesByTo {
   '/$slug/settings/trash': typeof SlugSettingsTrashRoute
   '/$slug/settings/workspace': typeof SlugSettingsWorkspaceRoute
   '/$slug/wiki/$': typeof SlugWikiSplatRoute
-  '/api/auth/callback': typeof ApiAuthCallbackRoute
-  '/api/auth/login': typeof ApiAuthLoginRoute
-  '/api/auth/logout': typeof ApiAuthLogoutRoute
-  '/api/webhooks/gitea': typeof ApiWebhooksGiteaRoute
   '/$slug/settings': typeof SlugSettingsIndexRoute
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
   '/$slug/settings/account/profile': typeof SlugSettingsAccountProfileRoute
@@ -245,9 +197,7 @@ export interface FileRoutesById {
   '/_site': typeof SiteRouteWithChildren
   '/$slug/my-issues': typeof SlugMyIssuesRoute
   '/$slug/settings': typeof SlugSettingsRouteWithChildren
-  '/api/health': typeof ApiHealthRoute
   '/doc/$pageId': typeof DocPageIdRoute
-  '/files/$fileId': typeof FilesFileIdRoute
   '/issue/$issueKey': typeof IssueIssueKeyRoute
   '/$slug/': typeof SlugIndexRoute
   '/_site/': typeof SiteIndexRoute
@@ -258,10 +208,6 @@ export interface FileRoutesById {
   '/$slug/settings/trash': typeof SlugSettingsTrashRoute
   '/$slug/settings/workspace': typeof SlugSettingsWorkspaceRoute
   '/$slug/wiki/$': typeof SlugWikiSplatRoute
-  '/api/auth/callback': typeof ApiAuthCallbackRoute
-  '/api/auth/login': typeof ApiAuthLoginRoute
-  '/api/auth/logout': typeof ApiAuthLogoutRoute
-  '/api/webhooks/gitea': typeof ApiWebhooksGiteaRoute
   '/$slug/settings/': typeof SlugSettingsIndexRoute
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
   '/$slug/settings/account/profile': typeof SlugSettingsAccountProfileRoute
@@ -277,9 +223,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$slug/my-issues'
     | '/$slug/settings'
-    | '/api/health'
     | '/doc/$pageId'
-    | '/files/$fileId'
     | '/issue/$issueKey'
     | '/$slug/'
     | '/$slug/issue/$issueKey'
@@ -289,10 +233,6 @@ export interface FileRouteTypes {
     | '/$slug/settings/trash'
     | '/$slug/settings/workspace'
     | '/$slug/wiki/$'
-    | '/api/auth/callback'
-    | '/api/auth/login'
-    | '/api/auth/logout'
-    | '/api/webhooks/gitea'
     | '/$slug/settings/'
     | '/$slug/settings/account/preferences'
     | '/$slug/settings/account/profile'
@@ -303,9 +243,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/$slug/my-issues'
-    | '/api/health'
     | '/doc/$pageId'
-    | '/files/$fileId'
     | '/issue/$issueKey'
     | '/$slug'
     | '/'
@@ -316,10 +254,6 @@ export interface FileRouteTypes {
     | '/$slug/settings/trash'
     | '/$slug/settings/workspace'
     | '/$slug/wiki/$'
-    | '/api/auth/callback'
-    | '/api/auth/login'
-    | '/api/auth/logout'
-    | '/api/webhooks/gitea'
     | '/$slug/settings'
     | '/$slug/settings/account/preferences'
     | '/$slug/settings/account/profile'
@@ -333,9 +267,7 @@ export interface FileRouteTypes {
     | '/_site'
     | '/$slug/my-issues'
     | '/$slug/settings'
-    | '/api/health'
     | '/doc/$pageId'
-    | '/files/$fileId'
     | '/issue/$issueKey'
     | '/$slug/'
     | '/_site/'
@@ -346,10 +278,6 @@ export interface FileRouteTypes {
     | '/$slug/settings/trash'
     | '/$slug/settings/workspace'
     | '/$slug/wiki/$'
-    | '/api/auth/callback'
-    | '/api/auth/login'
-    | '/api/auth/logout'
-    | '/api/webhooks/gitea'
     | '/$slug/settings/'
     | '/$slug/settings/account/preferences'
     | '/$slug/settings/account/profile'
@@ -362,14 +290,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   SlugRoute: typeof SlugRouteWithChildren
   SiteRoute: typeof SiteRouteWithChildren
-  ApiHealthRoute: typeof ApiHealthRoute
   DocPageIdRoute: typeof DocPageIdRoute
-  FilesFileIdRoute: typeof FilesFileIdRoute
   IssueIssueKeyRoute: typeof IssueIssueKeyRoute
-  ApiAuthCallbackRoute: typeof ApiAuthCallbackRoute
-  ApiAuthLoginRoute: typeof ApiAuthLoginRoute
-  ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
-  ApiWebhooksGiteaRoute: typeof ApiWebhooksGiteaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -416,25 +338,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SiteIndexRouteImport
       parentRoute: typeof SiteRoute
     }
-    '/api/health': {
-      id: '/api/health'
-      path: '/api/health'
-      fullPath: '/api/health'
-      preLoaderRoute: typeof ApiHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/doc/$pageId': {
       id: '/doc/$pageId'
       path: '/doc/$pageId'
       fullPath: '/doc/$pageId'
       preLoaderRoute: typeof DocPageIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/files/$fileId': {
-      id: '/files/$fileId'
-      path: '/files/$fileId'
-      fullPath: '/files/$fileId'
-      preLoaderRoute: typeof FilesFileIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/issue/$issueKey': {
@@ -499,34 +407,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/$slug/wiki/$'
       preLoaderRoute: typeof SlugWikiSplatRouteImport
       parentRoute: typeof SlugRoute
-    }
-    '/api/auth/callback': {
-      id: '/api/auth/callback'
-      path: '/api/auth/callback'
-      fullPath: '/api/auth/callback'
-      preLoaderRoute: typeof ApiAuthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/login': {
-      id: '/api/auth/login'
-      path: '/api/auth/login'
-      fullPath: '/api/auth/login'
-      preLoaderRoute: typeof ApiAuthLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/logout': {
-      id: '/api/auth/logout'
-      path: '/api/auth/logout'
-      fullPath: '/api/auth/logout'
-      preLoaderRoute: typeof ApiAuthLogoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/gitea': {
-      id: '/api/webhooks/gitea'
-      path: '/api/webhooks/gitea'
-      fullPath: '/api/webhooks/gitea'
-      preLoaderRoute: typeof ApiWebhooksGiteaRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/$slug/settings/account/preferences': {
       id: '/$slug/settings/account/preferences'
@@ -638,14 +518,8 @@ const SiteRouteWithChildren = SiteRoute._addFileChildren(SiteRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   SlugRoute: SlugRouteWithChildren,
   SiteRoute: SiteRouteWithChildren,
-  ApiHealthRoute: ApiHealthRoute,
   DocPageIdRoute: DocPageIdRoute,
-  FilesFileIdRoute: FilesFileIdRoute,
   IssueIssueKeyRoute: IssueIssueKeyRoute,
-  ApiAuthCallbackRoute: ApiAuthCallbackRoute,
-  ApiAuthLoginRoute: ApiAuthLoginRoute,
-  ApiAuthLogoutRoute: ApiAuthLogoutRoute,
-  ApiWebhooksGiteaRoute: ApiWebhooksGiteaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

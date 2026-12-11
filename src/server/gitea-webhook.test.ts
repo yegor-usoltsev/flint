@@ -5,12 +5,10 @@ import path from "node:path";
 import { Schema } from "effect";
 
 import { branchName } from "~/lib/branch";
-import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
 
 import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
   fetchApi,
   resetDatabase,
@@ -72,8 +70,7 @@ const send = async (
     signature = sign(body),
   }: { delivery?: string; signature?: string } = {}
 ) => {
-  const response = await callRoute(
-    webhookRoute,
+  const response = await fetchApi(
     appRequest("/api/webhooks/gitea", {
       body,
       headers: {
@@ -178,8 +175,7 @@ test("an oversized body is rejected while reading, with or without Content-Lengt
   const megabyte = new Uint8Array(1024 * 1024);
   let sent = 0;
 
-  const response = await callRoute(
-    webhookRoute,
+  const response = await fetchApi(
     appRequest("/api/webhooks/gitea", {
       body: new ReadableStream({
         pull: (controller) => {
@@ -200,8 +196,7 @@ test("an oversized body is rejected while reading, with or without Content-Lengt
   expect(response.status).toBe(413);
   expect(sent).toBeLessThan(10);
 
-  const declared = await callRoute(
-    webhookRoute,
+  const declared = await fetchApi(
     appRequest("/api/webhooks/gitea", {
       body: "{}",
       headers: { "content-length": String(6 * 1024 * 1024) },

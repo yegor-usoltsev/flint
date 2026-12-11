@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { Schema, Effect } from "effect";
 
-import { Route as fileRoute } from "~/routes/files/$fileId";
 import { Db } from "~/server/db/db";
 import { ObjectDeletions } from "~/server/storage/deletions";
 import { replaceLogo } from "~/server/workspaces";
@@ -11,7 +10,6 @@ import { config, restoreConfig } from "../../test/config";
 import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
   fetchApi,
   resetDatabase,
@@ -151,12 +149,10 @@ const download = async (
   headers: Record<string, string> = {},
   query = ""
 ) =>
-  await callRoute(
-    fileRoute,
+  await fetchApi(
     appRequest(`/files/${fileId}${query}`, {
       headers: { ...headers, cookie: auth },
-    }),
-    { fileId }
+    })
   );
 
 const text = new TextEncoder().encode("notes\n");
@@ -722,11 +718,7 @@ test("non-members cannot list, download or delete another workspace's files", as
 
   expect(denied.map(({ status }) => status)).toEqual([404, 404, 404, 404, 404]);
 
-  const anonymous = await callRoute(
-    fileRoute,
-    appRequest(`/files/${attachment.id}`),
-    { fileId: attachment.id }
-  );
+  const anonymous = await fetchApi(appRequest(`/files/${attachment.id}`));
 
   expect(anonymous.status).toBe(401);
 
@@ -1199,13 +1191,11 @@ test("a file download whose client disconnects stops its database lookup", async
   const attachments = await lockTable("attachments");
   const controller = new AbortController();
 
-  const pending = callRoute(
-    fileRoute,
+  const pending = fetchApi(
     appRequest(`/files/${attachment.id}`, {
       headers: { cookie: alice },
       signal: controller.signal,
-    }),
-    { fileId: attachment.id }
+    })
   ).catch(() => null);
 
   try {

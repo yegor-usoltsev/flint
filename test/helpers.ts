@@ -1,15 +1,12 @@
 import { spyOn } from "bun:test";
 
-import { Schema } from "effect";
-
 import { createSession } from "~/server/auth/sessions";
 import { signIn } from "~/server/auth/users";
-import { handleApi } from "~/server/http/handler";
+import { handleServer } from "~/server/http/server";
 
 import { db } from "./db";
 import { runTest } from "./runtime";
 import { drainDeletions } from "./s3";
-import { is, looseStruct } from "./schema";
 
 const giteaIds = new Map<string, number>();
 
@@ -76,150 +73,17 @@ export const sessionCookieFor = async (userId: string) => {
   return cookie.split(";")[0] ?? "";
 };
 
-type Handler = (context: {
-  params: Record<string, string>;
-  request: Request;
-}) => Response | Promise<Response>;
-
-interface ServerRoute {
-  options: { server?: { handlers?: object } };
-}
-
-export const callRoute = async (
-  route: ServerRoute,
-  request: Request,
-  params: Record<string, string> = {}
-) => {
-  const handlers = new Map<string, Handler>(
-    Object.entries(route.options.server?.handlers ?? {})
-  );
-
-  const handler = handlers.get(request.method) ?? handlers.get("ANY");
-
-  if (handler === undefined) {
-    throw new Error(`No ${request.method} handler`);
-  }
-
-  return await handler({ params, request });
-};
-
 export const appRequest = (path: string, init: RequestInit = {}) =>
   new Request(new URL(path, "http://flint.test"), init);
 
-const RouteModuleSchema = looseStruct({
-  Route: looseStruct({
-    options: looseStruct({
-      server: Schema.optional(
-        looseStruct({
-          handlers: Schema.optional(Schema.Record(Schema.String, Schema.Any)),
-        })
-      ),
-    }),
-  }),
-});
-
-const segmentRank = (segment: string | undefined) => {
-  if (segment === undefined) {
-    return -1;
-  }
-
-  if (segment === "$") {
-    return 2;
-  }
-
-  return segment.startsWith("$") ? 1 : 0;
-};
-
-const bySpecificity = (a: string[], b: string[]) => {
-  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-    const difference = segmentRank(a[index]) - segmentRank(b[index]);
-
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-
-  return 0;
-};
-
-const loadApiRoutes = async () => {
-  const directory = `${import.meta.dir}/../src/routes/api`;
-
-  const files = [...new Bun.Glob("**/*.ts").scanSync(directory)].filter(
-    (file) => !file.endsWith(".test.ts")
-  );
-
-  const routes = await Promise.all(
-    files.map(async (file) => {
-      const module: unknown = await import(`${directory}/${file}`);
-
-      if (!is(RouteModuleSchema, module)) {
-        throw new Error(`${file} exports no route`);
-      }
-
-      const segments = ["api", ...file.slice(0, -".ts".length).split("/")];
-
-      if (segments.at(-1) === "index") {
-        segments.pop();
-      }
-
-      return { route: module.Route, segments };
-    })
-  );
-
-  return routes.toSorted((a, b) => bySpecificity(a.segments, b.segments));
-};
-
-let apiRoutes: ReturnType<typeof loadApiRoutes> | undefined;
-
-const matchPath = (segments: string[], parts: string[]) => {
-  const params: Record<string, string> = {};
-
-  for (const [index, segment] of segments.entries()) {
-    const part = parts[index];
-
-    if (segment === "$") {
-      params["_splat"] = parts.slice(index).map(decodeURIComponent).join("/");
-
-      return params;
-    }
-
-    if (part === undefined) {
-      return null;
-    }
-
-    if (segment.startsWith("$")) {
-      params[segment.slice(1)] = decodeURIComponent(part);
-    } else if (segment !== part) {
-      return null;
-    }
-  }
-
-  return segments.length === parts.length ? params : null;
-};
-
 export const fetchApi = async (request: Request) => {
-  if (new URL(request.url).pathname.startsWith("/api/v1/")) {
-    return await handleApi(request);
+  const response = await handleServer(request);
+
+  if (response === undefined) {
+    throw new Error(`No server route for ${request.url}`);
   }
 
-  apiRoutes ??= loadApiRoutes();
-
-  const parts = new URL(request.url).pathname.split("/").slice(1);
-
-  const routes = await apiRoutes;
-
-  const [match] = routes.flatMap(({ route, segments }) => {
-    const params = matchPath(segments, parts);
-
-    return params === null ? [] : [{ params, route }];
-  });
-
-  if (match === undefined) {
-    throw new Error(`No route for ${request.url}`);
-  }
-
-  return await callRoute(match.route, request, match.params);
+  return response;
 };
 
 const authHeaders = (auth: string) =>
@@ -247,35 +111,6 @@ export const sendApi = async (
       headers,
       method,
     })
-  );
-
-  const json: unknown =
-    response.status === 204 ? undefined : await response.json();
-
-  return { body: json, status: response.status };
-};
-
-export const callApi = async (
-  route: ServerRoute,
-  auth: string,
-  method: string,
-  path: string,
-  { body, params }: { body?: object; params?: Record<string, string> } = {}
-) => {
-  const headers = authHeaders(auth);
-
-  if (body !== undefined) {
-    headers.set("content-type", "application/json");
-  }
-
-  const response = await callRoute(
-    route,
-    appRequest(path, {
-      body: body === undefined ? null : JSON.stringify(body),
-      headers,
-      method,
-    }),
-    params
   );
 
   const json: unknown =

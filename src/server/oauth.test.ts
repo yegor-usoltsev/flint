@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 
-import { Route as callbackRoute } from "~/routes/api/auth/callback";
-import { Route as loginRoute } from "~/routes/api/auth/login";
-import { Route as logoutRoute } from "~/routes/api/auth/logout";
 import { workspaceRole } from "~/server/access";
 
 import { config, restoreConfig } from "../../test/config";
 import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
   fetchApi,
   resetDatabase,
@@ -72,7 +68,7 @@ const cookiesOf = (response: Response) =>
   response.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? "");
 
 const login = async (state?: string, start = "/api/auth/login") => {
-  const started = await callRoute(loginRoute, appRequest(start));
+  const started = await fetchApi(appRequest(start));
   const authorize = new URL(started.headers.get("location") ?? "");
   const [attempt = ""] = cookiesOf(started);
 
@@ -81,14 +77,14 @@ const login = async (state?: string, start = "/api/auth/login") => {
     { headers: { cookie: attempt } }
   );
 
-  return { authorize, response: await callRoute(callbackRoute, callback) };
+  return { authorize, response: await fetchApi(callback) };
 };
 
 const getMe = async (cookie: string) =>
   await fetchApi(appRequest("/api/v1/me", { headers: { cookie } }));
 
 test("login redirects to Gitea with PKCE and a one-time state", async () => {
-  const response = await callRoute(loginRoute, appRequest("/api/auth/login"));
+  const response = await fetchApi(appRequest("/api/auth/login"));
   const location = new URL(response.headers.get("location") ?? "");
 
   expect(response.status).toBe(302);
@@ -174,8 +170,7 @@ test("callback rejects a non-ASCII state of the same length", async () => {
 });
 
 test("callback without the attempt cookie fails", async () => {
-  const response = await callRoute(
-    callbackRoute,
+  const response = await fetchApi(
     appRequest("/api/auth/callback?code=the-code&state=anything")
   );
 
@@ -297,8 +292,7 @@ test("an invite applies only to the Gitea account it was made for", async () => 
 test("logout ends the session and rejects cross-site requests", async () => {
   const cookie = await sessionCookieFor(await createUser("alice"));
 
-  const crossSite = await callRoute(
-    logoutRoute,
+  const crossSite = await fetchApi(
     appRequest("/api/auth/logout", {
       headers: { cookie, "sec-fetch-site": "cross-site" },
       method: "POST",
@@ -308,8 +302,7 @@ test("logout ends the session and rejects cross-site requests", async () => {
   expect(crossSite.status).toBe(403);
   expect(await getMe(cookie)).toHaveProperty("status", 200);
 
-  const response = await callRoute(
-    logoutRoute,
+  const response = await fetchApi(
     appRequest("/api/auth/logout", {
       headers: { cookie, "sec-fetch-site": "same-origin" },
       method: "POST",
@@ -328,7 +321,7 @@ test("over https the session lives in a __Host- cookie, and an unprefixed one co
 
   try {
     const { response } = await login();
-    const started = await callRoute(loginRoute, appRequest("/api/auth/login"));
+    const started = await fetchApi(appRequest("/api/auth/login"));
     const [attempt = ""] = started.headers.getSetCookie();
 
     expect(attempt).toStartWith("__Host-flint_oauth=");

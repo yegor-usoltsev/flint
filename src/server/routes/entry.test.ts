@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { H3 } from "h3";
 
 import apiError from "~/server/routes/api-error";
-import apiV1 from "~/server/routes/api-v1";
+import entry from "~/server/routes/entry";
 
 const defaultHandler = () => ({ body: "default", status: 599 });
 
@@ -15,7 +15,7 @@ const server = () => {
       new Response("default", { status: 599 }),
   });
 
-  app.get("/api/v1/**", apiV1);
+  app.use(entry);
   app.get("/page/**", () => new Response("page"));
 
   return app;

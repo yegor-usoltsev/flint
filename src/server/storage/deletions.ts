@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Queue, Semaphore } from "effect";
 
 import { Db, sql } from "~/server/db/db";
 import type { SqlError } from "~/server/db/db";
+import { redactText } from "~/server/redact";
 import { Storage } from "~/server/storage/storage";
 
 const batchSize = 25;
@@ -128,7 +129,7 @@ export const ObjectDeletionsLayer = Layer.effect(
         yield* Effect.logWarning("S3 delete failed", { err: error.cause, key });
         yield* db`
           update object_deletions
-          set attempts = attempts + 1, last_error = ${error.message}
+          set attempts = attempts + 1, last_error = ${redactText(error.message)}
           where storage_key = ${key}
         `;
       }

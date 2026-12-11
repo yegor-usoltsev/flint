@@ -1,6 +1,8 @@
 import { Cause, Layer, Logger, Predicate, References } from "effect";
 import type { LogLevel } from "effect";
 
+import { isSecretField, redactText } from "~/server/redact";
+
 export interface LogFields {
   // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- A log line carries whatever context its call site adds, as with pino.
   readonly [field: string]: unknown;
@@ -8,26 +10,10 @@ export interface LogFields {
 
 type Level = "debug" | "error" | "fatal" | "info" | "trace" | "warn";
 
-interface SerializedError {
-  readonly cause?: SerializedError | string;
-  readonly message: string;
-  readonly stack: string | undefined;
-  readonly type: string;
-}
-
 const ownFields = (error: Error) =>
   Object.fromEntries(Object.entries(error).filter(([key]) => key !== "cause"));
 
-const serializeError = (
-  error: Error,
-  seen: WeakSet<Error>
-): SerializedError | string => {
-  if (seen.has(error)) {
-    return "[Circular]";
-  }
-
-  seen.add(error);
-
+const serializeError = (error: Error) => {
   const serialized = {
     type: error.constructor.name,
     message: error.message,
@@ -35,39 +21,60 @@ const serializeError = (
     ...ownFields(error),
   };
 
-  if (error.cause === undefined) {
-    return serialized;
-  }
-
-  return {
-    ...serialized,
-    cause:
-      error.cause instanceof Error
-        ? serializeError(error.cause, seen)
-        : JSON.stringify(error.cause),
-  };
+  return error.cause === undefined
+    ? serialized
+    : { ...serialized, cause: error.cause };
 };
 
 const stringify = (record: LogFields) => {
-  const seen = new WeakSet<Error>();
+  const seen = new WeakSet<object>();
 
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- JSON.stringify hands the replacer every value of the line.
   return JSON.stringify(record, (key, value: unknown) => {
-    if (key === "err" && value instanceof Error) {
-      return serializeError(value, seen);
+    if (key !== "" && isSecretField(key)) {
+      return "[redacted]";
     }
 
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- JSON.stringify throws on a bigint, so the line keeps it as a string, as pino does.
-    return typeof value === "bigint" ? value.toString() : value;
+    if (typeof value === "bigint") {
+      return value.toString();
+    }
+
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Text from anywhere is cleaned before it is written.
+    if (typeof value === "string") {
+      return redactText(value);
+    }
+
+    if (!Predicate.isObject(value)) {
+      return value;
+    }
+
+    if (seen.has(value)) {
+      return "[Circular]";
+    }
+
+    seen.add(value);
+
+    return value instanceof Error ? serializeError(value) : value;
   });
 };
+
+const reserved = new Set(["level", "msg", "time"]);
 
 export const formatLine = (
   level: Level,
   message: string,
   fields: LogFields,
   time: Date
-) => stringify({ level, time: time.toISOString(), ...fields, msg: message });
+) =>
+  stringify({
+    level,
+    time: time.toISOString(),
+    ...Object.fromEntries(
+      Object.entries(fields).filter(([key]) => !reserved.has(key))
+    ),
+    msg: message,
+  });
 
 const levels: Record<LogLevel.LogLevel, Level | null> = {
   All: null,
