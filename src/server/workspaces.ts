@@ -15,7 +15,7 @@ import {
   requireWorkspace,
   workspaceColumns,
 } from "~/server/access";
-import { uploadAttachment } from "~/server/attachments";
+import { uploadAttachment } from "~/server/attachments/upload";
 import { Db, onUniqueViolation, sql } from "~/server/db/db";
 import { addDemoData, insertDemoProject } from "~/server/demo-data";
 import { withActor } from "~/server/http/actor";

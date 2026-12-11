@@ -1,10 +1,10 @@
 import { Effect } from "effect";
 
 import type { Actor } from "~/contract/auth";
-import { findFile, imageQueue } from "~/server/attachments";
-import type { StoredFile } from "~/server/attachments";
+import { findFile } from "~/server/attachments/records";
+import type { StoredFile } from "~/server/attachments/records";
 import { Db } from "~/server/db/db";
-import { normalizedTypes, thumbnailOf } from "~/server/images";
+import { imageQueue, normalizedTypes, thumbnailOf } from "~/server/images";
 import { Storage } from "~/server/storage/storage";
 
 const cacheControl = "private, max-age=3600";

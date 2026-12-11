@@ -1,9 +1,7 @@
 import type { Effect } from "effect";
 
-import {
-  deleteAttachment as deleteAttachmentEffect,
-  uploadFile as uploadFileEffect,
-} from "~/server/attachments";
+import { deleteAttachment as deleteAttachmentEffect } from "~/server/attachments/records";
+import { uploadFile as uploadFileEffect } from "~/server/attachments/upload";
 import { signIn as signInEffect } from "~/server/auth/users";
 import {
   createComment as createCommentEffect,
