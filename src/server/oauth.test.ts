@@ -370,3 +370,22 @@ test("over https the session lives in a __Host- cookie, and an unprefixed one co
     config.appUrl = appUrl;
   }
 });
+
+test("a HEAD on the callback answers 405 without exchanging the one-time code", async () => {
+  const gitea = spyOn(globalThis, "fetch");
+  const started = await fetchApi(appRequest("/api/auth/login"));
+  const authorize = new URL(started.headers.get("location") ?? "");
+  const [attempt = ""] = cookiesOf(started);
+
+  const response = await fetchApi(
+    appRequest(
+      `/api/auth/callback?code=the-code&state=${authorize.searchParams.get("state")}`,
+      { headers: { cookie: attempt }, method: "HEAD" }
+    )
+  );
+
+  expect(response.status).toBe(405);
+  expect(response.body).toBeNull();
+  expect(response.headers.getSetCookie()).toEqual([]);
+  expect(gitea).not.toHaveBeenCalled();
+});

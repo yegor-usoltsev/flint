@@ -393,7 +393,7 @@ const actionsFor = (run: Run): Record<Action, () => Promise<void>> => {
           select doomed from object_deletions where storage_key = ${key}
         `;
 
-        if (entry?.doomed === true) {
+        if (entry === undefined || entry.doomed) {
           world.latePuts.add(key);
         }
 
@@ -553,12 +553,17 @@ const finishRun = async (run: Run, initial: Initial, log: string[]) => {
   await checkQuiescence(run);
 };
 
+let runs = 0;
+
 const simulate = async (seed: number) => {
+  runs += 1;
+
+  const runNumber = runs;
   const roll = random(seed);
-  const actor = { userId: await createUser(`sim${seed}`) };
-  const slug = `sim-${seed}`;
+  const actor = { userId: await createUser(`sim${runNumber}`) };
+  const slug = `sim-${runNumber}`;
   const workspace = await createWorkspace(actor, { name: "Sim", slug });
-  const projectKey = `S${String(seed % 10_000).padStart(4, "0")}`;
+  const projectKey = `S${String(runNumber).padStart(4, "0")}`;
 
   await createProject(actor, slug, {
     color: "blue",

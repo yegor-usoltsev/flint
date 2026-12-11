@@ -96,7 +96,7 @@ const answer = async (
   request: Request,
   param: string
 ): Promise<Response> => {
-  if (request.method === "HEAD" && route.method === "GET") {
+  if (request.method === "HEAD" && route.method === "GET" && !route.writes) {
     return await withoutBody(
       await answer(route, new Request(request, { method: "GET" }), param)
     );
