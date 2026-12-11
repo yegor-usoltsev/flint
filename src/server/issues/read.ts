@@ -74,7 +74,7 @@ export const summaryColumns = sql`
   ) as "ciState"
 `;
 
-export const selectIssue = Effect.fn("selectIssue")(function* (id: string) {
+export const selectIssue = Effect.fnUntraced(function* (id: string) {
   const db = yield* Db;
 
   const [issue] = yield* db<Issue>`
@@ -123,7 +123,7 @@ export interface IssueRef {
 export const keyPattern =
   /^(?<project>[A-Za-z][A-Za-z0-9]{1,4})-(?<number>\d{1,9})$/u;
 
-export const findIssue = Effect.fn("findIssue")(function* (
+export const findIssue = Effect.fnUntraced(function* (
   actor: Actor,
   key: string
 ) {
@@ -306,7 +306,15 @@ const matchingIssues = (
     }
 `;
 
-const listIssues = Effect.fn("listIssues")(function* (
+const summaryOf = (row: IssueSummary & { total: number }) => {
+  const issue = jsonDates(row);
+
+  Reflect.deleteProperty(issue, "total");
+
+  return issue;
+};
+
+const listIssues = Effect.fnUntraced(function* (
   actor: Actor,
   scope: IssueScope,
   query: ListQuery
@@ -369,7 +377,7 @@ const listIssues = Effect.fn("listIssues")(function* (
 
   if (first !== undefined || query.offset === 0) {
     return {
-      issues: rows.map(({ total: _total, ...issue }) => jsonDates(issue)),
+      issues: rows.map(summaryOf),
       total: first?.total ?? 0,
     };
   }

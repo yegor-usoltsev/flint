@@ -10,7 +10,7 @@ export interface EventInput {
   to?: unknown;
 }
 
-export const recordEvents = Effect.fn("recordEvents")(function* (
+export const recordEvents = Effect.fnUntraced(function* (
   actor: Actor,
   issueId: string,
   events: readonly EventInput[]
@@ -39,11 +39,13 @@ export const recordEvents = Effect.fn("recordEvents")(function* (
   `;
 });
 
-export const touchDescriptionEvent = Effect.fn("touchDescriptionEvent")(
-  function* (actor: Actor, issueId: string) {
-    const db = yield* Db;
+export const touchDescriptionEvent = Effect.fnUntraced(function* (
+  actor: Actor,
+  issueId: string
+) {
+  const db = yield* Db;
 
-    const touched = yield* db<{ id: string }>`
+  const touched = yield* db<{ id: string }>`
     update issue_events set created_at = now()
     where id = (
       select id from issue_events where issue_id = ${issueId}
@@ -56,6 +58,5 @@ export const touchDescriptionEvent = Effect.fn("touchDescriptionEvent")(
     returning id
   `;
 
-    return touched.length > 0;
-  }
-);
+  return touched.length > 0;
+});

@@ -11,7 +11,7 @@ export interface Subscriber {
   readonly workspaceId: string;
 }
 
-export const validSubscribers = Effect.fn("validSubscribers")(function* (
+export const validSubscribers = Effect.fnUntraced(function* (
   subscribers: readonly Subscriber[]
 ) {
   if (subscribers.length === 0) {

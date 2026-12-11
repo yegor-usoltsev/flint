@@ -50,7 +50,7 @@ interface TokenRow {
   workspaceIds: string[];
 }
 
-const tokenActor = Effect.fn("tokenActor")(function* (header: string) {
+const tokenActor = Effect.fnUntraced(function* (header: string) {
   const db = yield* Db;
   const token = /^Bearer\s+(?<token>\S+)$/iu.exec(header)?.groups?.["token"];
 
@@ -90,7 +90,7 @@ const tokenActor = Effect.fn("tokenActor")(function* (header: string) {
     : { tokenId: row.id, userId: row.userId };
 });
 
-const sessionActor = Effect.fn("sessionActor")(function* (
+const sessionActor = Effect.fnUntraced(function* (
   token: string,
   legacy: boolean
 ) {
@@ -106,7 +106,7 @@ const sessionActor = Effect.fn("sessionActor")(function* (
   return row === undefined ? null : { sessionId, userId: row.userId };
 });
 
-export const authenticate = Effect.fn("authenticate")(function* (
+export const authenticate = Effect.fnUntraced(function* (
   request: HttpServerRequest.HttpServerRequest
 ) {
   const config = yield* Config;

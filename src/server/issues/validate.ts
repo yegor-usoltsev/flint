@@ -6,7 +6,7 @@ import type { StatusCategory } from "~/contract/schemas";
 import { isInstanceAdmin } from "~/server/access";
 import { Db, sql } from "~/server/db/db";
 
-export const findStatus = Effect.fn("findStatus")(function* (
+export const findStatus = Effect.fnUntraced(function* (
   projectId: string,
   statusId: string | undefined
 ) {
@@ -28,7 +28,7 @@ export const findStatus = Effect.fn("findStatus")(function* (
   return status;
 });
 
-export const checkAssignee = Effect.fn("checkAssignee")(function* (
+export const checkAssignee = Effect.fnUntraced(function* (
   workspaceId: string,
   assigneeId: string | null
 ) {
@@ -52,7 +52,7 @@ export const checkAssignee = Effect.fn("checkAssignee")(function* (
   }
 });
 
-export const checkLabels = Effect.fn("checkLabels")(function* (
+export const checkLabels = Effect.fnUntraced(function* (
   workspaceId: string,
   labelIds: readonly string[]
 ) {
@@ -77,7 +77,7 @@ export const checkLabels = Effect.fn("checkLabels")(function* (
   return unique;
 });
 
-export const nextLabels = Effect.fn("nextLabels")(function* (
+export const nextLabels = Effect.fnUntraced(function* (
   workspaceId: string,
   current: readonly string[],
   changes: UpdateIssue

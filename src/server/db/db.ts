@@ -345,12 +345,13 @@ type JsonDate<Value> = Value extends Date ? string : Value;
 export type JsonDates<Row> = { [Key in keyof Row]: JsonDate<Row[Key]> };
 
 export const jsonDates = <Row extends object>(row: Row) => {
-  const copy = Object.fromEntries(
-    Object.entries(row).map(([key, value]: [string, unknown]) => [
-      key,
-      value instanceof Date ? value.toISOString() : value,
-    ])
-  );
+  const copy = { ...row };
+
+  for (const [key, value] of Object.entries(copy)) {
+    if (value instanceof Date) {
+      Reflect.set(copy, key, value.toISOString());
+    }
+  }
 
   // SAFETY: only the Date values changed, each into its ISO string.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.

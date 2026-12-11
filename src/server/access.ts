@@ -38,7 +38,7 @@ export const requireRole = (role: Role, required: Role) =>
     ? Effect.fail(forbidden("Only workspace admins can do this"))
     : Effect.void;
 
-export const workspaceRole = Effect.fn("workspaceRole")(function* (
+export const workspaceRole = Effect.fnUntraced(function* (
   actor: Actor,
   workspaceId: string
 ) {
@@ -63,7 +63,7 @@ export const workspaceRole = Effect.fn("workspaceRole")(function* (
   return row?.role ?? null;
 });
 
-export const requireWorkspace = Effect.fn("requireWorkspace")(function* (
+export const requireWorkspace = Effect.fnUntraced(function* (
   actor: Actor,
   slug: string,
   required: Role = "member"
@@ -96,7 +96,7 @@ interface ProjectRow {
   workspaceSlug: string;
 }
 
-export const findProject = Effect.fn("findProject")(function* (
+export const findProject = Effect.fnUntraced(function* (
   actor: Actor,
   key: string
 ) {

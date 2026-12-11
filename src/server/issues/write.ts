@@ -132,7 +132,7 @@ export const createIssue = Effect.fn("createIssue")(function* (
   );
 });
 
-export const lockIssue = Effect.fn("lockIssue")(function* (id: string) {
+export const lockIssue = Effect.fnUntraced(function* (id: string) {
   const db = yield* Db;
 
   yield* db`select 1 from issues where id = ${id} for update`;
@@ -154,7 +154,7 @@ export const lockIssue = Effect.fn("lockIssue")(function* (id: string) {
   return row;
 });
 
-const writeLabels = Effect.fn("writeLabels")(function* (
+const writeLabels = Effect.fnUntraced(function* (
   issueId: string,
   labelIds: readonly string[]
 ) {
@@ -274,7 +274,7 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
   );
 });
 
-const setDeleted = Effect.fn("setDeleted")(function* (
+const setDeleted = Effect.fnUntraced(function* (
   actor: Actor,
   key: string,
   deleted: boolean
