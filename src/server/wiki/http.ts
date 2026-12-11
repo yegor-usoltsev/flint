@@ -3,6 +3,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { FlintApi } from "~/contract/api";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { movePage } from "~/server/wiki/move";
 import {
   getPage,
   getPageById,
@@ -10,15 +11,9 @@ import {
   listPages,
   listRevisions,
 } from "~/server/wiki/read";
-import {
-  deletePage,
-  deletePageById,
-  movePage,
-  patchPage,
-  putPage,
-  restorePage,
-  restoreRevision,
-} from "~/server/wiki/write";
+import { restoreRevision } from "~/server/wiki/revisions";
+import { deletePage, deletePageById, restorePage } from "~/server/wiki/trash";
+import { patchPage, putPage } from "~/server/wiki/write";
 
 export const WikiHandlers: GroupLayer<"wiki"> = HttpApiBuilder.group(
   FlintApi,

@@ -13,8 +13,9 @@ import { isUuid, userRef, workspaceRole } from "~/server/access";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { recordEvents } from "~/server/issues/events";
 import { findIssue, selectIssue } from "~/server/issues/read";
-import { lockIssue, recordEvents } from "~/server/issues/write";
+import { lockIssue } from "~/server/issues/write";
 import { Realtime } from "~/server/realtime/hub";
 
 const commentColumns = sql`

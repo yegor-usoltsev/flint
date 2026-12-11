@@ -796,3 +796,77 @@ test("without a pull request an issue's CI follows its commit's branch head", as
     ],
   });
 });
+
+test("a push keeps the stored head of a commit link that had no branch before it", async () => {
+  await setup();
+  await db`
+    insert into git_links (
+      id, issue_id, kind, repo_full_name, repo_url, external_id, url, title,
+      ref, head_sha, occurred_at
+    )
+    select ${Bun.randomUUIDv7()}, i.id, 'commit', 'acme/app',
+      'http://gitea.test/acme/app', 'no-ref', 'http://gitea.test/commit/no-ref',
+      'ENG-1', null, 'seed-head', '2026-11-12T01:02:02Z'
+    from issues i join projects p on p.id = i.project_id
+    where p.key = 'ENG' and i.number = 1
+  `;
+
+  expect(
+    await send(
+      "push",
+      JSON.stringify({
+        after: "current-head",
+        commits: [
+          {
+            author: { name: "Root" },
+            id: "no-ref",
+            message: "ENG-1",
+            timestamp: "2026-11-12T01:02:03Z",
+            url: "http://gitea.test/acme/app/commit/no-ref",
+          },
+        ],
+        ref: "refs/heads/main",
+        repository: {
+          full_name: "acme/app",
+          html_url: "http://gitea.test/acme/app",
+        },
+        total_commits: 1,
+      })
+    )
+  ).toMatchObject({ body: { status: "processed" } });
+
+  const rows = await db<{ head_sha: string; ref: string }[]>`
+    select ref, head_sha from git_links
+    where kind = 'commit' and external_id = 'no-ref'
+  `;
+
+  expect([...rows]).toEqual([{ head_sha: "seed-head", ref: "main" }]);
+});
+
+test("a malformed signed body answers 400 with its first plain message and records it", async () => {
+  await setup();
+
+  const broken = await send("push", "{", { signature: sign("{") });
+  const twoBad = JSON.stringify({ after: 2, ref: 1 });
+  const invalid = await send("push", twoBad, { signature: sign(twoBad) });
+
+  expect(broken).toEqual({
+    body: {
+      error: {
+        code: "invalid_request",
+        message: "Expected a valid JSON string",
+      },
+    },
+    status: 400,
+  });
+  expect(invalid).toEqual({
+    body: {
+      error: { code: "invalid_request", message: "after: Expected string" },
+    },
+    status: 400,
+  });
+  expect(await deliveries()).toEqual([
+    { error: "Expected a valid JSON string", event: "push", status: "failed" },
+    { error: "after: Expected string", event: "push", status: "failed" },
+  ]);
+});

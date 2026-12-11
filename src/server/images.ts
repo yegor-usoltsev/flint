@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 
 import { invalid, InvalidRequest, TooLarge } from "~/contract/errors";
+import { fairQueue } from "~/server/limits";
 
 export const maxImagePixels = 50_000_000;
 
@@ -9,6 +10,8 @@ export const imageSides = {
   logo: 256,
   thumbnail: 128,
 } as const;
+
+export const imageQueue = fairQueue();
 
 const encoders = {
   jpeg: {

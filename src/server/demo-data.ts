@@ -4,7 +4,7 @@ import { generateNKeysBetween } from "fractional-indexing";
 import type { Actor } from "~/contract/auth";
 import { branchName } from "~/lib/branch";
 import { suggestKey } from "~/lib/workspace";
-import { uploadFile } from "~/server/attachments";
+import { uploadFile } from "~/server/attachments/upload";
 import { Config } from "~/server/config";
 import type { AppConfig } from "~/server/config";
 import { Db } from "~/server/db/db";

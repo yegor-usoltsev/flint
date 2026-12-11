@@ -9,14 +9,16 @@ import { Db } from "~/server/db/db";
 import { keyedSlots } from "~/server/limits";
 import { validSubscribers } from "~/server/realtime/credentials";
 import type { Subscriber } from "~/server/realtime/credentials";
-
-export type { Subscriber } from "~/server/realtime/credentials";
+import {
+  endedStream,
+  eventChunk,
+  makeChannel,
+  pingChunk,
+} from "~/server/realtime/sse-channel";
+import type { Channel } from "~/server/realtime/sse-channel";
 
 interface Entry extends Subscriber {
-  readonly backlog: Uint8Array[];
-  controller: ReadableStreamDefaultController<Uint8Array> | null;
-  release: () => void;
-  state: "active" | "closed" | "pending";
+  readonly channel: Channel;
 }
 
 export type CheckSubscribers = (
@@ -53,30 +55,6 @@ export interface Hub {
   readonly sweep: Effect.Effect<void>;
 }
 
-const encoder = new TextEncoder();
-const opening = encoder.encode("retry: 3000\n\nevent: ping\ndata:\n\n");
-const ping = encoder.encode("event: ping\ndata:\n\n");
-
-const encode = (event: RealtimeEvent) =>
-  encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
-
-const endBody = (controller: ReadableStreamDefaultController<Uint8Array>) => {
-  try {
-    controller.close();
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const ended = () =>
-  new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      controller.close();
-    },
-  });
-
 const add = <K, V>(index: Map<K, Set<V>>, key: K, value: V) => {
   const set = index.get(key) ?? new Set<V>();
 
@@ -107,53 +85,13 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
   let sweeping = false;
 
   const close = (entry: Entry) => {
-    if (entry.state === "closed") {
-      return;
-    }
-
-    entry.state = "closed";
-    entries.delete(entry);
-    remove(byWorkspace, entry.workspaceId, entry);
-    remove(byUser, entry.userId, entry);
-    entry.backlog.length = 0;
-
-    if (entry.controller !== null) {
-      endBody(entry.controller);
-    }
-
-    entry.release();
+    entry.channel.close();
   };
 
   const release = (entry: Entry) =>
     Effect.sync(() => {
       close(entry);
     });
-
-  const enqueue = (entry: Entry, chunk: Uint8Array) => {
-    const { controller } = entry;
-
-    if (controller === null || (controller.desiredSize ?? 0) <= 0) {
-      return false;
-    }
-
-    try {
-      controller.enqueue(chunk);
-
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const deliver = (entry: Entry, chunk: Uint8Array) => {
-    if (entry.state === "pending") {
-      if (entry.backlog.push(chunk) > options.queueSize) {
-        close(entry);
-      }
-    } else if (entry.state === "active" && !enqueue(entry, chunk)) {
-      close(entry);
-    }
-  };
 
   const closeAll = () => {
     closing = true;
@@ -202,8 +140,8 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
       }
 
       for (const entry of entries) {
-        if (entry.state === "active") {
-          deliver(entry, ping);
+        if (entry.channel.state === "active") {
+          entry.channel.deliver(pingChunk);
         }
       }
 
@@ -236,14 +174,17 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
       nextId += 1;
 
       const entry: Entry = {
-        backlog: [],
-        controller: null,
+        channel: makeChannel({
+          onClose: () => {
+            entries.delete(entry);
+            remove(byWorkspace, entry.workspaceId, entry);
+            remove(byUser, entry.userId, entry);
+            Effect.runFork(Scope.close(scope, Exit.void));
+          },
+          queueSize: options.queueSize,
+        }),
         id: nextId,
-        release: () => {
-          Effect.runFork(Scope.close(scope, Exit.void));
-        },
         sessionId: actor.sessionId ?? null,
-        state: "pending",
         tokenId: actor.tokenId ?? null,
         userId: actor.userId,
         workspaceId,
@@ -256,37 +197,6 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
 
       return entry;
     });
-
-  const activate = (entry: Entry, signal: AbortSignal | undefined) =>
-    new ReadableStream<Uint8Array>(
-      {
-        cancel: () => {
-          close(entry);
-        },
-        start: (controller) => {
-          entry.controller = controller;
-          entry.state = "active";
-          controller.enqueue(opening);
-
-          for (const chunk of entry.backlog.splice(0)) {
-            controller.enqueue(chunk);
-          }
-
-          signal?.addEventListener(
-            "abort",
-            () => {
-              close(entry);
-            },
-            { once: true }
-          );
-
-          if (signal?.aborted === true) {
-            close(entry);
-          }
-        },
-      },
-      new CountQueuingStrategy({ highWaterMark: options.queueSize + 1 })
-    );
 
   const unavailable = new Unavailable({
     code: "shutting_down",
@@ -318,13 +228,13 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
 
       const valid = yield* options.check([entry]);
 
-      if (entry.state !== "pending" || !valid.has(entry.id)) {
+      if (entry.channel.state !== "pending" || !valid.has(entry.id)) {
         close(entry);
 
-        return ended();
+        return endedStream();
       }
 
-      return activate(entry, signal);
+      return entry.channel.open(signal);
     });
 
   const subscribe = (actor: Actor, workspaceId: string, signal?: AbortSignal) =>
@@ -380,10 +290,10 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
         const listeners = byWorkspace.get(workspaceId);
 
         if (listeners !== undefined) {
-          const chunk = encode(event);
+          const chunk = eventChunk(event);
 
           for (const entry of listeners) {
-            deliver(entry, chunk);
+            entry.channel.deliver(chunk);
           }
         }
       }),
@@ -392,10 +302,10 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
         const listeners = byUser.get(userId);
 
         if (listeners !== undefined) {
-          const chunk = encode(event);
+          const chunk = eventChunk(event);
 
           for (const entry of listeners) {
-            deliver(entry, chunk);
+            entry.channel.deliver(chunk);
           }
         }
       }),

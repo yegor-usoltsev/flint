@@ -13,7 +13,8 @@ import type { GroupLayer } from "~/server/http/actor";
 import { findIssue } from "~/server/issues/read";
 import { Realtime } from "~/server/realtime/hub";
 import { ObjectDeletions } from "~/server/storage/deletions";
-import { findTrashedPage, pageChanged } from "~/server/wiki/write";
+import { findTrashedPage } from "~/server/wiki/trash";
+import { pageChanged } from "~/server/wiki/tree";
 
 const deletedBy = sql`
   case when u.id is null then null else ${userRef} end as "deletedBy"

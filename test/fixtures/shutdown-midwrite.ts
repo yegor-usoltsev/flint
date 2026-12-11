@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { uploadFile } from "~/server/attachments";
+import { uploadFile } from "~/server/attachments/upload";
 import { shutdown } from "~/server/runtime";
 import { startServerRuntime } from "~/server/server-runtime";
 
