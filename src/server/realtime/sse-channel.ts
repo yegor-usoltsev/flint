@@ -50,13 +50,12 @@ export const makeChannel = ({ onClose, queueSize }: ChannelOptions) => {
     }
 
     state = "closed";
+    onClose();
     backlog.length = 0;
 
     if (controller !== null) {
       endBody(controller);
     }
-
-    onClose();
   };
 
   const enqueue = (chunk: Uint8Array) => {

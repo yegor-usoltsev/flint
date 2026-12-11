@@ -104,6 +104,48 @@ test("a revoke during a pending credential check wins, and nothing from either s
   expect(result).toEqual({ left: 0, written: [] });
 });
 
+test("a closed stream has left the hub and freed its slot by the time its reader sees the end, so a publish then reaches only open streams", async () => {
+  const result = await run(
+    Effect.gen(function* () {
+      const hub = yield* makeHub(options({ streamsPerUser: () => 1 }));
+      const closing = yield* hub.subscribe(alice, "acme");
+      const other = yield* hub.subscribe(bob, "acme");
+      const reader = closing.getReader();
+
+      yield* Effect.promise(async () => await reader.read());
+
+      const ended = reader.read().then(({ done }) => ({
+        done,
+        left: hub.subscribers().map(({ userId }) => userId),
+        published: Exit.isSuccess(
+          Effect.runSyncExit(hub.publish("acme", event("after")))
+        ),
+        reopened: Exit.isSuccess(
+          Effect.runSyncExit(hub.subscribe(alice, "acme"))
+        ),
+      }));
+
+      yield* hub.closeWhere(({ userId }) => userId === "alice");
+
+      return {
+        ended: yield* Effect.promise(async () => await ended),
+        other: yield* collect(other, 2),
+      };
+    })
+  );
+
+  expect(result.ended).toEqual({
+    done: true,
+    left: ["bob"],
+    published: true,
+    reopened: true,
+  });
+  expect(result.other).toEqual([
+    opening,
+    `data: ${JSON.stringify(event("after"))}\n\n`,
+  ]);
+});
+
 test("closing a session's streams leaves the user's other session and token streams open", async () => {
   const result = await run(
     Effect.gen(function* () {
