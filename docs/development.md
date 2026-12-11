@@ -35,6 +35,17 @@ Delete it afterwards with `delete from sessions where token_hash = '<H>'`.
 
 Every checkout, dev server and test run shares the bucket `flint`. The storage sweep only deletes objects under the workspaces of its own database, so a database copied with `createdb -T` would delete the source's newer files: start a server on such a copy with `FLINT_STORAGE_SWEEP_CRON="0 0 29 2 *"`, and keep tests to keys under their own workspace ids.
 
+## Databases from before the final migration 0010
+
+Migrations `0010` to `0014` existed only on the Effect branch and were folded into one final `0010`. A development database that applied the old ones stops `bun run migrate` with the names it does not know. Repair it with:
+
+```sh
+docker exec flint-postgres-1 psql -U flint -d "${DATABASE_URL##*/}" -c "drop table if exists object_deletions, pending_prefixes cascade; drop function if exists queue_attachment_deletion, reject_queued_storage_key, register_deleted_workspace_prefix, claim_storage_key cascade; delete from schema_migrations where name >= '0010'"
+bun run migrate
+```
+
+`bun test` recreates its own database when it has applied a migration that no longer exists.
+
 ## Codespaces
 
 Choose **Code → Codespaces → Create codespace** on the branch, then open port 4700 from **Ports** and sign in as `alice` with the password `password`. The dev container runs the same bootstrap and `bun run dev`, waits for `/api/health` and seeds the demo. Repeated starts reuse one background server; its log and PID are in `tmp/dev-server/`. After pulling, run `bun install --frozen-lockfile`, stop the managed server with `kill -- -"$(cat tmp/dev-server/server.pid)"`, then run `.devcontainer/start.sh`.

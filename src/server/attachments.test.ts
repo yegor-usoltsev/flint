@@ -4,6 +4,7 @@ import { Schema, Effect } from "effect";
 
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { Db } from "~/server/db/db";
+import { ObjectDeletions } from "~/server/storage/deletions";
 import { replaceLogo } from "~/server/workspaces";
 
 import { config, restoreConfig } from "../../test/config";
@@ -29,7 +30,13 @@ import {
   putPage,
 } from "../../test/promises";
 import { lockTable, runTest } from "../../test/runtime";
-import { deleteObjects, drainDeletions, s3, sweepStorage } from "../../test/s3";
+import {
+  deleteObjects,
+  drainDeletions,
+  endUploadGrace,
+  s3,
+  sweepStorage,
+} from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
 const storedKeys = async () => {
@@ -634,6 +641,35 @@ test("a failed S3 write leaves no row", async () => {
     status: 500,
   });
   expect(await storedKeys()).toEqual([]);
+});
+
+test("an S3 write that fails after its object landed leaves the key queued, and the first drain after the grace period deletes the object", async () => {
+  const { alice } = await setup();
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    await write(key, ...rest);
+
+    throw new Error("S3 answered too late");
+  });
+
+  expect(await upload(alice, new File(["x"], "x.txt"))).toMatchObject({
+    status: 500,
+  });
+  mock.restore();
+
+  const [entry] = await db<{ key: string }[]>`
+    select storage_key as key from object_deletions where not doomed
+  `;
+
+  expect(entry).toBeDefined();
+  expect(await s3.exists(entry?.key ?? "")).toBe(true);
+  expect(await drainDeletions()).toEqual({ deleted: 0, failed: 0, kept: 0 });
+
+  await endUploadGrace();
+
+  expect(await drainDeletions()).toEqual({ deleted: 1, failed: 0, kept: 0 });
+  expect(await s3.exists(entry?.key ?? "")).toBe(false);
 });
 
 test("deleting an attachment or purging its wiki page removes the S3 object", async () => {
@@ -1253,43 +1289,26 @@ test("a workspace deleted between the S3 put and the row insert leaves no row, a
   expect(await s3.exists(written[0] ?? "")).toBe(false);
 });
 
-test("an object that an upload left under a deleted workspace is swept through the prefix its deletion registered", async () => {
+test("an upload that dies after its workspace is deleted leaves its intent, and the sweep after the grace period deletes its object", async () => {
   await setup();
 
   const workspaceId = await workspaceIdOf("globex");
   const key = `${workspaceId}/${Bun.randomUUIDv7()}`;
-  const stale = `${workspaceId}/${Bun.randomUUIDv7()}`;
-
-  await db`delete from workspaces where id = ${workspaceId}`;
-  expect(
-    await db`select 1 from pending_prefixes where workspace_id = ${workspaceId}`
-  ).toHaveLength(1);
 
   try {
+    await runTest(
+      Effect.flatMap(ObjectDeletions, (deletions) => deletions.intend(key))
+    );
+    await db`delete from workspaces where id = ${workspaceId}`;
     await s3.write(key, "left by an upload that died after the delete");
-    await s3.write(stale, "left by another one");
 
-    await sweepStorage(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
-    await drainDeletions();
+    await sweepStorage();
     expect(await s3.exists(key)).toBe(true);
-    expect(
-      await db`select 1 from pending_prefixes where workspace_id = ${workspaceId}`
-    ).toHaveLength(1);
 
-    await sweepStorage(new Date(Date.now() + 60_000));
-    await drainDeletions();
+    await endUploadGrace();
+    await sweepStorage();
     expect(await s3.exists(key)).toBe(false);
-    expect(await s3.exists(stale)).toBe(false);
-
-    await db`
-      update pending_prefixes set created_at = now() - interval '3 days'
-      where workspace_id = ${workspaceId}
-    `;
-    await sweepStorage(new Date(Date.now() + 60_000));
-    expect(
-      await db`select 1 from pending_prefixes where workspace_id = ${workspaceId}`
-    ).toHaveLength(0);
   } finally {
-    await deleteObjects([key, stale]);
+    await deleteObjects([key]);
   }
 });

@@ -1,9 +1,19 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
 
+import { Effect } from "effect";
+
+import { findOrphans } from "~/server/storage/orphans";
+
 import { db } from "../../../test/db";
 import { createUser, resetDatabase } from "../../../test/helpers";
 import { createWorkspace, putPage } from "../../../test/promises";
-import { deleteObjects, s3, sweepStorage } from "../../../test/s3";
+import { runTest } from "../../../test/runtime";
+import {
+  deleteObjects,
+  drainDeletions,
+  s3,
+  sweepStorage,
+} from "../../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -65,37 +75,82 @@ const setup = async () => {
 
 const foreign = `${Bun.randomUUIDv7()}/`;
 
-test("the sweep keeps young objects and rows", async () => {
+test("the sweep keeps young draft rows and every object", async () => {
   const prefix = await setup();
 
   try {
-    expect(await sweepStorage()).toEqual({ objects: 0, rows: 0 });
+    expect(await sweepStorage()).toMatchObject({ deleted: 0, rows: 0 });
     expect(await stored(prefix)).toHaveLength(4);
   } finally {
     await deleteObjects(await stored(prefix));
   }
 });
 
-test("the sweep deletes objects without rows and unused logo rows, but only in its own workspaces", async () => {
+test("the sweep removes unused logo rows and deletes their objects, and never lists the bucket", async () => {
+  const prefix = await setup();
+  const listing = spyOn(s3, "list");
+
+  try {
+    expect(await sweepStorage(new Date(Date.now() + 60_000))).toMatchObject({
+      deleted: 1,
+      rows: 1,
+    });
+    expect(listing).not.toHaveBeenCalled();
+    expect(await stored(prefix)).toEqual([
+      `${prefix}logo`,
+      `${prefix}orphan`,
+      `${prefix}page-file`,
+    ]);
+  } finally {
+    listing.mockRestore();
+    await deleteObjects(await stored(prefix));
+  }
+});
+
+test("the sweep retries failed deletions and drops tombstones older than a day", async () => {
+  const prefix = await setup();
+  const retried = `${prefix}retried`;
+  const tombstone = `${prefix}gone`;
+
+  try {
+    await s3.write(retried, "left over from a failed deletion");
+    await db`
+      insert into object_deletions (storage_key, doomed, attempts, last_error)
+      values (${retried}, true, 2, 'earlier failure')
+    `;
+    await db`
+      insert into object_deletions (storage_key, doomed, deleted_at)
+      values (${tombstone}, true, now() - interval '2 days')
+    `;
+
+    expect(await sweepStorage()).toMatchObject({ deleted: 1, failed: 0 });
+    expect(await s3.exists(retried)).toBe(false);
+    expect(
+      await db`select storage_key from object_deletions where deleted_at is null`
+    ).toHaveLength(0);
+    expect(
+      await db`select 1 from object_deletions where storage_key = ${tombstone}`
+    ).toHaveLength(0);
+  } finally {
+    await deleteObjects(await stored(prefix));
+  }
+});
+
+const orphans = async (prefix: string, queue: boolean) =>
+  await runTest(findOrphans({ prefix, queue }));
+
+test("the orphan report lists objects that no attachment or queue entry references, under its prefix only, and queues nothing by default", async () => {
   const prefix = await setup();
 
   await s3.write(`${foreign}orphan`, "another deployment's file");
 
   try {
-    const result = await sweepStorage(new Date(Date.now() + 60_000));
-
-    expect(result).toEqual({ objects: 1, rows: 1 });
+    expect(await orphans(prefix, false)).toEqual({
+      listed: 4,
+      orphans: [`${prefix}orphan`],
+    });
+    expect(await db`select 1 from object_deletions`).toHaveLength(0);
     expect(await stored(foreign)).toEqual([`${foreign}orphan`]);
-    expect(await stored(prefix)).toEqual([
-      `${prefix}logo`,
-      `${prefix}page-file`,
-    ]);
-
-    const rows = await db<{ filename: string }[]>`
-      select filename from attachments order by filename
-    `;
-
-    expect(rows.map(({ filename }) => filename)).toEqual(["logo", "page-file"]);
   } finally {
     await deleteObjects([
       ...(await stored(prefix)),
@@ -104,30 +159,34 @@ test("the sweep deletes objects without rows and unused logo rows, but only in i
   }
 });
 
-test("a failing bucket listing still lets the sweep retry queued deletions, and queues no orphans", async () => {
+test("the orphan report with --delete queues the orphans, and a drain deletes them", async () => {
   const prefix = await setup();
-  const retried = `${prefix}retried`;
 
-  await s3.write(retried, "left over from a failed deletion");
-  await db`
-    insert into object_deletions (storage_key, attempts, last_error)
-    values (${retried}, 2, 'earlier failure')
-  `;
+  try {
+    expect(await orphans(prefix, true)).toMatchObject({
+      orphans: [`${prefix}orphan`],
+    });
+    await drainDeletions();
+    expect(await stored(prefix)).toEqual([
+      `${prefix}logo`,
+      `${prefix}page-file`,
+      `${prefix}replaced-logo`,
+    ]);
+  } finally {
+    await deleteObjects(await stored(prefix));
+  }
+});
 
+test("an orphan report whose listing fails queues nothing", async () => {
+  const prefix = await setup();
   const listing = spyOn(s3, "list").mockRejectedValue(new Error("no listing"));
 
   try {
-    let failure = "";
+    const exit = await runTest(
+      Effect.exit(findOrphans({ prefix, queue: true }))
+    );
 
-    try {
-      await sweepStorage(new Date(Date.now() + 60_000));
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
-    }
-
-    expect(failure).toContain("list");
-    expect(await s3.exists(retried)).toBe(false);
-    expect(await s3.exists(`${prefix}orphan`)).toBe(true);
+    expect(exit._tag).toBe("Failure");
     expect(await db`select 1 from object_deletions`).toHaveLength(0);
   } finally {
     listing.mockRestore();

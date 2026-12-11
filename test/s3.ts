@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 
+import { DbPool } from "~/server/db/db";
 import { ObjectDeletions } from "~/server/storage/deletions";
 import { Storage, StorageClient } from "~/server/storage/storage";
 import { sweepStorage as sweepStorageEffect } from "~/server/storage/sweep";
@@ -19,3 +20,12 @@ export const drainDeletions = async (retry = false) =>
 
 export const sweepStorage = async (before?: Date) =>
   await runTest(sweepStorageEffect(before));
+
+export const endUploadGrace = async () => {
+  const pool = await runTest(DbPool);
+
+  await pool`
+    update object_deletions set not_before = now() - interval '1 second'
+    where not doomed
+  `;
+};

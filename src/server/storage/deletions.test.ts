@@ -1,4 +1,4 @@
-import { beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 
 import { Effect, Layer, ManagedRuntime } from "effect";
 
@@ -23,8 +23,8 @@ import { runTest } from "../../../test/runtime";
 import {
   deleteObjects,
   drainDeletions,
+  endUploadGrace,
   s3,
-  sweepStorage,
 } from "../../../test/s3";
 
 beforeEach(async () => {
@@ -33,7 +33,8 @@ beforeEach(async () => {
 
 const queued = async () => {
   const rows = await db<{ key: string }[]>`
-    select storage_key as key from object_deletions order by storage_key
+    select storage_key as key from object_deletions
+    where deleted_at is null order by storage_key
   `;
 
   return rows.map(({ key }) => key);
@@ -230,15 +231,6 @@ const lockQueued = async (key: string) => {
   };
 };
 
-const blockedClaims = async () => {
-  const [row] = await db<{ count: number }[]>`
-    select count(*)::int as count from pg_stat_activity
-    where datname = current_database() and wait_event_type = 'Lock'
-  `;
-
-  return row?.count ?? 0;
-};
-
 const rejected = async (run: () => Promise<void>) => {
   try {
     await run();
@@ -249,21 +241,109 @@ const rejected = async (run: () => Promise<void>) => {
   }
 };
 
-const waitForBlocked = async (blocked: number) => {
-  const deadline = Date.now() + 3000;
-
-  while (Date.now() < deadline) {
-    // oxlint-disable-next-line no-await-in-loop -- Polls until the claims wait on the lock.
-    if ((await blockedClaims()) >= blocked) {
-      return;
-    }
-
-    // oxlint-disable-next-line no-await-in-loop -- Polls until the claims wait on the lock.
-    await Bun.sleep(10);
-  }
+const intend = async (key: string) => {
+  await runTest(
+    Effect.flatMap(ObjectDeletions, (deletions) => deletions.intend(key))
+  );
 };
 
-test("two drains that meet a queued key an attachment references keep its object", async () => {
+const lateKey = (workspaceId: string) => `${workspaceId}/${Bun.randomUUIDv7()}`;
+
+const insertRow = async (
+  tx: Bun.SQL,
+  issueId: string,
+  workspaceId: string,
+  key: string
+) => {
+  await tx`
+  insert into attachments (
+    id, workspace_id, issue_id, uploader_id, storage_key, filename,
+    content_type, size_bytes
+  ) values (
+    ${Bun.randomUUIDv7()}, ${workspaceId}, ${issueId},
+    (select id from users limit 1), ${key}, 'late.txt', 'text/plain', 4
+  )
+  `;
+};
+
+const holdInsert = async (
+  issueId: string,
+  workspaceId: string,
+  key: string,
+  claimNow = false
+) => {
+  const inserted = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+
+  const transaction = db.begin(async (tx) => {
+    if (claimNow) {
+      await tx`set constraints attachments_claim_storage_key immediate`;
+    }
+
+    await insertRow(tx, issueId, workspaceId, key);
+    inserted.resolve(undefined);
+    await release.promise;
+  });
+
+  await inserted.promise;
+
+  return {
+    commit: async () => {
+      release.resolve(undefined);
+      await transaction;
+    },
+  };
+};
+
+const noteFailure = (failures: string[]) => (error: Error) => {
+  failures.push(error.message);
+};
+
+const succeeded = (batch: Iterable<string>) =>
+  [...batch].map((key) => ({ key, ok: true as const }));
+
+const refused = (batch: Iterable<string>) =>
+  [...batch].map((key) => ({
+    error: new StorageError({
+      cause: new Error("simulated storage refusal"),
+      key,
+      message: "simulated storage refusal",
+      operation: "delete",
+    }),
+    key,
+    ok: false as const,
+  }));
+
+test("a queued key whose row is deleted in a transaction still open during a drain stays queued, and the next drain deletes its object", async () => {
+  const { keys, onIssue } = await setup();
+  const [key = ""] = keys;
+  const deleted = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+
+  try {
+    await enqueue([key]);
+
+    const transaction = db.begin(async (tx) => {
+      await tx`delete from attachments where id = ${onIssue.id}`;
+      deleted.resolve(undefined);
+      await release.promise;
+    });
+
+    await deleted.promise;
+    expect(await drainDeletions()).toEqual({ deleted: 0, failed: 0, kept: 0 });
+    release.resolve(undefined);
+    await transaction;
+
+    expect(await queued()).toEqual([key]);
+    expect(await drainDeletions()).toEqual({ deleted: 1, failed: 0, kept: 0 });
+    expect(await s3.exists(key)).toBe(false);
+  } finally {
+    release.resolve(undefined);
+    await deleteObjects(keys);
+  }
+});
+
+test("two drains in two processes that meet a queued key an attachment references keep its object", async () => {
   const { keys, onIssue } = await setup();
   const [key = ""] = keys;
   const first = await outbox();
@@ -273,12 +353,13 @@ test("two drains that meet a queued key an attachment references keep its object
     await enqueue([key]);
 
     const lock = await lockQueued(key);
-    const drains = Promise.all([first.drain(), second.drain()]);
 
-    await Promise.race([drains, waitForBlocked(2)]);
+    expect(await Promise.all([first.drain(), second.drain()])).toEqual([
+      { deleted: 0, failed: 0, kept: 0 },
+      { deleted: 0, failed: 0, kept: 0 },
+    ]);
     await lock.release();
-    await drains;
-    await first.drain();
+    await Promise.all([first.drain(), second.drain()]);
 
     expect(await s3.exists(key)).toBe(true);
     expect(
@@ -292,52 +373,133 @@ test("two drains that meet a queued key an attachment references keep its object
   }
 });
 
-test("two concurrent drains delete an unreferenced queued object once", async () => {
-  const { keys, workspace } = await setup();
-  const [key = ""] = keys;
-  const gate = Promise.withResolvers<undefined>();
-  const inside = Promise.withResolvers<undefined>();
-  const calls: string[][] = [];
-
-  const slow = await outbox(async (batch) => {
-    calls.push([...batch]);
-    inside.resolve(undefined);
-    await gate.promise;
-
-    return [...batch].map((deleted) => ({ key: deleted, ok: true as const }));
-  });
-
-  const other = await outbox((batch) => {
-    calls.push([...batch]);
-
-    return null;
-  });
+test("an insert whose key a drain dooms before the insert commits fails at commit, so no committed row ever lacks its object", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
 
   try {
-    await db`delete from workspaces where id = ${workspace.id}`;
-    expect(await queued()).toEqual(keys);
+    await s3.write(key, "late");
 
-    const first = slow.drain();
+    const insert = await holdInsert(issue.id, workspace.id, key);
 
-    await inside.promise;
+    await enqueue([key]);
+    expect(await drainDeletions()).toEqual({ deleted: 1, failed: 0, kept: 0 });
+    expect(await rejected(insert.commit)).toBe(true);
 
-    const second = await other.drain();
-
-    expect(second).toEqual({ deleted: 0, failed: 0, kept: 0 });
-    gate.resolve(undefined);
-    expect(await first).toMatchObject({ deleted: 2 });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.toSorted()).toEqual(keys);
-    expect(key).not.toBe("");
+    expect(
+      await db`select 1 from attachments where storage_key = ${key}`
+    ).toHaveLength(0);
+    expect(await s3.exists(key)).toBe(false);
   } finally {
-    gate.resolve(undefined);
-    await slow.dispose();
-    await other.dispose();
-    await deleteObjects(keys);
+    await deleteObjects([...keys, key]);
   }
 });
 
-test("an attachment cannot be inserted under a key that is queued for deletion", async () => {
+test("a key queued while its row's insert is uncommitted stays with its object once the insert commits first", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+
+  try {
+    await s3.write(key, "late");
+
+    const insert = await holdInsert(issue.id, workspace.id, key);
+
+    await enqueue([key]);
+    await insert.commit();
+
+    expect(await drainDeletions()).toEqual({ deleted: 0, failed: 0, kept: 0 });
+    expect(await queued()).toEqual([]);
+    expect(await s3.exists(key)).toBe(true);
+  } finally {
+    await deleteObjects([...keys, key]);
+  }
+});
+
+test("a drain skips a key that an insert has claimed but not yet committed, and the object stays", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+  const worker = await outbox();
+
+  try {
+    await s3.write(key, "late");
+    await enqueue([key]);
+
+    const insert = await holdInsert(issue.id, workspace.id, key, true);
+
+    expect(await worker.drain()).toEqual({ deleted: 0, failed: 0, kept: 0 });
+    await insert.commit();
+    await worker.drain();
+
+    expect(await s3.exists(key)).toBe(true);
+    expect(await queued()).toEqual([]);
+  } finally {
+    await worker.dispose();
+    await deleteObjects([...keys, key]);
+  }
+});
+
+test("an upload in progress keeps its object while its intent is within the grace period, and its commit clears the intent", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+
+  try {
+    await intend(key);
+    await s3.write(key, "uploading");
+
+    expect(await drainDeletions(true)).toEqual({
+      deleted: 0,
+      failed: 0,
+      kept: 0,
+    });
+    expect(await s3.exists(key)).toBe(true);
+
+    await insertRow(db, issue.id, workspace.id, key);
+
+    expect(await queued()).toEqual([]);
+  } finally {
+    await deleteObjects([...keys, key]);
+  }
+});
+
+test("an upload that dies after its S3 put leaves an intent that a drain after the grace period deletes", async () => {
+  const workspaceId = Bun.randomUUIDv7();
+  const key = lateKey(workspaceId);
+
+  try {
+    await intend(key);
+    await s3.write(key, "left behind");
+    await endUploadGrace();
+
+    expect(await drainDeletions()).toEqual({ deleted: 1, failed: 0, kept: 0 });
+    expect(await s3.exists(key)).toBe(false);
+    expect(await queued()).toEqual([]);
+  } finally {
+    await deleteObjects([key]);
+  }
+});
+
+test("keys a drain doomed before its process died are deleted by the next drain", async () => {
+  const key = `fake/${Bun.randomUUIDv7()}`;
+  const deleted: string[] = [];
+
+  const worker = await outbox((batch) => {
+    deleted.push(...batch);
+
+    return succeeded(batch);
+  });
+
+  try {
+    await db`insert into object_deletions (storage_key, doomed) values (${key}, true)`;
+
+    expect(await worker.drain()).toEqual({ deleted: 1, failed: 0, kept: 0 });
+    expect(deleted).toEqual([key]);
+    expect(await queued()).toEqual([]);
+  } finally {
+    await worker.dispose();
+  }
+});
+
+test("an attachment cannot be inserted under a key that a drain has doomed", async () => {
   const { keys, onIssue, workspace } = await setup();
   const [key = ""] = keys;
   const gate = Promise.withResolvers<undefined>();
@@ -347,7 +509,7 @@ test("an attachment cannot be inserted under a key that is queued for deletion",
     inside.resolve(undefined);
     await gate.promise;
 
-    return [...batch].map((deleted) => ({ key: deleted, ok: true as const }));
+    return succeeded(batch);
   });
 
   const insert = async () => {
@@ -364,9 +526,6 @@ test("an attachment cannot be inserted under a key that is queued for deletion",
 
   try {
     await db`delete from attachments where id = ${onIssue.id}`;
-    expect(await queued()).toEqual([key]);
-
-    expect(await rejected(insert)).toBe(true);
 
     const draining = slow.drain();
 
@@ -386,183 +545,110 @@ test("an attachment cannot be inserted under a key that is queued for deletion",
   }
 });
 
+test("an insert under a queued key that no drain has doomed takes the key back out of the queue", async () => {
+  const { issue, keys, onIssue, workspace } = await setup();
+  const [key = ""] = keys;
+
+  try {
+    await db`delete from attachments where id = ${onIssue.id}`;
+    expect(await queued()).toEqual([key]);
+
+    await insertRow(db, issue.id, workspace.id, key);
+
+    expect(await queued()).toEqual([]);
+    expect(await drainDeletions()).toEqual({ deleted: 0, failed: 0, kept: 0 });
+    expect(await s3.exists(key)).toBe(true);
+  } finally {
+    await deleteObjects(keys);
+  }
+});
+
 test("a storage key is unique among attachments", async () => {
   const { keys, onIssue } = await setup();
-  const [key = ""] = keys;
 
   try {
     expect(
       await rejected(async () => {
         await db`
-            insert into attachments (
-              id, workspace_id, uploader_id, storage_key, filename,
-              content_type, size_bytes
-            ) select ${Bun.randomUUIDv7()}, workspace_id, uploader_id,
-              storage_key, 'copy', 'text/plain', 4
-            from attachments where id = ${onIssue.id}
-          `;
+          insert into attachments (
+            id, workspace_id, uploader_id, storage_key, filename,
+            content_type, size_bytes
+          ) select ${Bun.randomUUIDv7()}, workspace_id, uploader_id,
+            storage_key, 'copy', 'text/plain', 4
+          from attachments where id = ${onIssue.id}
+        `;
       })
     ).toBe(true);
-    expect(key).not.toBe("");
   } finally {
     await deleteObjects(keys);
   }
 });
 
-test("a failing deletion is tried once per drain, even when the queue timestamp has microseconds", async () => {
-  const { keys } = await setup();
-  const [key = ""] = keys;
+test("two drains in two processes delete a doomed object and leave the queue empty, whichever gets there first", async () => {
+  const { keys, workspace } = await setup();
+  const gate = Promise.withResolvers<undefined>();
+  const inside = Promise.withResolvers<undefined>();
+
+  const slow = await outbox(async (batch) => {
+    inside.resolve(undefined);
+    await gate.promise;
+
+    return succeeded(batch);
+  });
+
+  const other = await outbox();
+
+  try {
+    await db`delete from workspaces where id = ${workspace.id}`;
+
+    const first = slow.drain();
+
+    await inside.promise;
+    expect(await other.drain()).toMatchObject({ deleted: 2, failed: 0 });
+    gate.resolve(undefined);
+    await first;
+
+    expect(await queued()).toEqual([]);
+    expect(
+      await Promise.all(keys.map(async (key) => await s3.exists(key)))
+    ).toEqual([false, false]);
+  } finally {
+    gate.resolve(undefined);
+    await slow.dispose();
+    await other.dispose();
+    await deleteObjects(keys);
+  }
+});
+
+test("a failing deletion is tried once per drain, only the retrying drain tries it again, and it records the attempt", async () => {
+  const key = `fake/${Bun.randomUUIDv7()}`;
   let calls = 0;
 
   const failing = await outbox((batch) => {
     calls += 1;
 
-    return [...batch].map((failed) => ({
-      error: new StorageError({
-        cause: new Error("simulated storage refusal"),
-        key: failed,
-        message: "simulated storage refusal",
-        operation: "delete",
-      }),
-      key: failed,
-      ok: false as const,
-    }));
+    return refused(batch);
   });
 
   try {
-    await db`delete from attachments where storage_key = ${key}`;
-    await db`
-      update object_deletions set created_at = '2025-01-01 00:00:00.123456+00'
-      where storage_key = ${key}
-    `;
+    await enqueue([key]);
+    expect(await failing.drain()).toEqual({ deleted: 0, failed: 1, kept: 0 });
+    expect(await failing.drain()).toEqual({ deleted: 0, failed: 0, kept: 0 });
     expect(await failing.drain(true)).toEqual({
       deleted: 0,
       failed: 1,
       kept: 0,
     });
-    expect(calls).toBe(1);
+    expect(calls).toBe(2);
 
     const [row] = await db<{ attempts: number }[]>`
       select attempts from object_deletions where storage_key = ${key}
     `;
 
-    expect(row?.attempts).toBe(1);
-    expect(await s3.exists(key)).toBe(true);
+    expect(row?.attempts).toBe(2);
   } finally {
     await failing.dispose();
-    await deleteObjects(keys);
-  }
-});
-
-const holdInsert = async (
-  issueId: string,
-  workspaceId: string,
-  key: string
-) => {
-  const inserted = Promise.withResolvers<undefined>();
-  const release = Promise.withResolvers<undefined>();
-
-  const transaction = db.begin(async (tx) => {
-    await tx`
-      insert into attachments (
-        id, workspace_id, issue_id, uploader_id, storage_key, filename,
-        content_type, size_bytes
-      ) values (
-        ${Bun.randomUUIDv7()}, ${workspaceId}, ${issueId},
-        (select id from users limit 1), ${key}, 'late.txt', 'text/plain', 4
-      )
-    `;
-    inserted.resolve(undefined);
-    await release.promise;
-  });
-
-  await inserted.promise;
-
-  return {
-    commit: async () => {
-      release.resolve(undefined);
-      await transaction;
-    },
-  };
-};
-
-const lateKey = (workspaceId: string) => `${workspaceId}/${Bun.randomUUIDv7()}`;
-
-test("a compensation that queues a key while the row's insert is still uncommitted keeps the object", async () => {
-  const { issue, keys, workspace } = await setup();
-  const key = lateKey(workspace.id);
-  const worker = await outbox();
-
-  try {
-    await s3.write(key, "late");
-
-    const insert = await holdInsert(issue.id, workspace.id, key);
-
-    const compensation = (async () => {
-      await enqueue([key]);
-      await worker.drain();
-    })();
-
-    await Promise.race([compensation, waitForBlocked(1)]);
-    await insert.commit();
-    await compensation;
-
-    expect(await s3.exists(key)).toBe(true);
-    expect(
-      await db`select 1 from attachments where storage_key = ${key}`
-    ).toHaveLength(1);
-  } finally {
-    await worker.dispose();
-    await deleteObjects([...keys, key]);
-  }
-});
-
-test("a drain that finds a queued key waits for an uncommitted insert under it and then keeps the object", async () => {
-  const { issue, keys, workspace } = await setup();
-  const key = lateKey(workspace.id);
-  const worker = await outbox();
-
-  try {
-    await s3.write(key, "late");
-
-    const insert = await holdInsert(issue.id, workspace.id, key);
-
-    await db`insert into object_deletions (storage_key) values (${key})`;
-
-    const draining = worker.drain();
-
-    await Promise.race([draining, waitForBlocked(1)]);
-    await insert.commit();
-    await draining;
-
-    expect(await s3.exists(key)).toBe(true);
-    expect(await queued()).toEqual([]);
-  } finally {
-    await worker.dispose();
-    await deleteObjects([...keys, key]);
-  }
-});
-
-test("a sweep that finds an object whose row is still uncommitted keeps the object", async () => {
-  const { issue, keys, workspace } = await setup();
-  const key = lateKey(workspace.id);
-
-  try {
-    await s3.write(key, "late");
-
-    const insert = await holdInsert(issue.id, workspace.id, key);
-    const sweeping = sweepStorage(new Date(Date.now() + 60_000));
-
-    await Promise.race([sweeping, waitForBlocked(1)]);
-    await insert.commit();
-    await sweeping;
-
-    expect(await s3.exists(key)).toBe(true);
-    expect(
-      await db`select 1 from attachments where storage_key = ${key}`
-    ).toHaveLength(1);
-  } finally {
-    await deleteObjects([...keys, key]);
+    await db`delete from object_deletions where storage_key = ${key}`;
   }
 });
 
@@ -576,9 +662,6 @@ const queueFake = async (count: number) => {
 
   return keys.toSorted();
 };
-
-const succeeded = (batch: Iterable<string>) =>
-  [...batch].map((key) => ({ key, ok: true as const }));
 
 test("no database transaction stays open while the batch's S3 deletes run", async () => {
   await queueFake(3);
@@ -637,81 +720,6 @@ test("a first batch slower than the idle-in-transaction limit still records its 
   }
 }, 30_000);
 
-test("a key leased by a drain that crashed is skipped until its lease expires, then another drain finishes it", async () => {
-  const [key = ""] = await queueFake(1);
-  const deleted: string[] = [];
-
-  const worker = await outbox((batch) => {
-    deleted.push(...batch);
-
-    return succeeded(batch);
-  });
-
-  try {
-    await db`
-      update object_deletions set claimed_until = now() + interval '1 hour'
-      where storage_key = ${key}
-    `;
-    expect(await worker.drain()).toEqual({ deleted: 0, failed: 0, kept: 0 });
-    expect(deleted).toEqual([]);
-
-    await db`
-      update object_deletions set claimed_until = now() - interval '1 second'
-      where storage_key = ${key}
-    `;
-    expect(await worker.drain()).toEqual({ deleted: 1, failed: 0, kept: 0 });
-    expect(deleted).toEqual([key]);
-    expect(await queued()).toEqual([]);
-  } finally {
-    await worker.dispose();
-  }
-});
-
-const holdKeyLock = async (key: string) => {
-  const locked = Promise.withResolvers<undefined>();
-  const proceed = Promise.withResolvers<undefined>();
-
-  const transaction = db.begin(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
-    locked.resolve(undefined);
-    await proceed.promise;
-    await tx`
-      insert into object_deletions (storage_key) values (${key})
-      on conflict (storage_key) do nothing
-    `;
-  });
-
-  await locked.promise;
-
-  return {
-    finish: async () => {
-      proceed.resolve(undefined);
-      await transaction;
-    },
-  };
-};
-
-test("an enqueue that holds a key's lock while a drain waits for it does not deadlock with the drain", async () => {
-  const [key = ""] = await queueFake(1);
-  const worker = await outbox((batch) => succeeded(batch));
-
-  try {
-    const holder = await holdKeyLock(key);
-    const draining = worker.drain(true);
-
-    await Promise.race([draining, waitForBlocked(1)]);
-
-    const finishing = holder.finish();
-    const [enqueued, drained] = await Promise.allSettled([finishing, draining]);
-
-    expect(enqueued).toMatchObject({ status: "fulfilled" });
-    expect(drained).toMatchObject({ status: "fulfilled" });
-    expect(await queued()).toEqual([]);
-  } finally {
-    await worker.dispose();
-  }
-}, 15_000);
-
 test("drains, repeated enqueues of the same key, row deletes and inserts under it never deadlock", async () => {
   const { issue, keys, workspace } = await setup();
   const worker = await outbox((batch) => succeeded(batch));
@@ -744,15 +752,7 @@ test("drains, repeated enqueues of the same key, row deletes and inserts under i
           await enqueue([key, `${key}-b`]);
         }),
         note(async () => {
-          await db`
-            insert into attachments (
-              id, workspace_id, issue_id, uploader_id, storage_key, filename,
-              content_type, size_bytes
-            ) values (
-              ${Bun.randomUUIDv7()}, ${workspace.id}, ${issue.id},
-              (select id from users limit 1), ${key}, 'x.txt', 'text/plain', 1
-            )
-          `;
+          await insertRow(db, issue.id, workspace.id, key);
         }),
       ]);
 
@@ -763,7 +763,7 @@ test("drains, repeated enqueues of the same key, row deletes and inserts under i
     await worker.drain(true);
 
     expect(
-      failures.filter((message) => !message.includes("is queued"))
+      failures.filter((message) => !message.includes("is being deleted"))
     ).toEqual([]);
   } finally {
     await Promise.all([worker.dispose(), other.dispose()]);
@@ -771,7 +771,7 @@ test("drains, repeated enqueues of the same key, row deletes and inserts under i
   }
 }, 60_000);
 
-test("a drain and the delete of an attachment row whose key is queued never deadlock", async () => {
+test("a drain and the delete of attachment rows whose keys are queued never deadlock", async () => {
   const { keys } = await setup();
   const [first = "", second = ""] = keys;
   const worker = await outbox((batch) => succeeded(batch));
@@ -793,75 +793,70 @@ test("a drain and the delete of an attachment row whose key is queued never dead
   }
 }, 15_000);
 
-const pendingFor = async (workspaceId: string, daysOld: number) => {
-  await db`
-    insert into pending_prefixes (workspace_id, created_at)
-    values (${workspaceId}, now() - make_interval(days => ${daysOld}))
-  `;
-};
-
-const markers = async () => {
-  const rows = await db<{ id: string }[]>`
-    select workspace_id as id from pending_prefixes order by 1
-  `;
-
-  return rows.map(({ id }) => id);
-};
-
-test("a pending prefix stays registered while the sweep skips one of its objects as too young, and goes once it is listed in full", async () => {
-  const workspaceId = Bun.randomUUIDv7();
-  const key = `${workspaceId}/${Bun.randomUUIDv7()}`;
+test("a commit that claims several keys while drains doom them in another order never deadlocks", async () => {
+  const { issue, keys, workspace } = await setup();
+  const worker = await outbox((batch) => succeeded(batch));
+  const failures: string[] = [];
 
   try {
-    await pendingFor(workspaceId, 3);
-    await s3.write(key, "young");
+    for (let round = 0; round < 20; round += 1) {
+      const batch = Array.from({ length: 4 }, () => lateKey(workspace.id));
 
-    await sweepStorage(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
-    await drainDeletions();
+      // oxlint-disable-next-line no-await-in-loop -- Each round queues its own keys.
+      await enqueue(batch);
 
-    expect(await markers()).toEqual([workspaceId]);
-    expect(await queued()).toEqual([]);
-    expect(await s3.exists(key)).toBe(true);
+      // oxlint-disable-next-line no-await-in-loop -- Each round races one commit against drains.
+      await Promise.all([
+        db
+          .begin(async (tx) => {
+            for (const key of batch.toReversed()) {
+              // oxlint-disable-next-line no-await-in-loop -- Rows go in one by one, like a seed.
+              await insertRow(tx, issue.id, workspace.id, key);
+            }
+          })
+          .catch(noteFailure(failures)),
+        worker.drain(),
+        worker.drain(),
+      ]);
+    }
 
-    await sweepStorage(new Date(Date.now() + 60_000));
-    await drainDeletions();
-
-    expect(await markers()).toEqual([]);
-    expect(await s3.exists(key)).toBe(false);
+    expect(
+      failures.filter((message) => !message.includes("is being deleted"))
+    ).toEqual([]);
   } finally {
-    await deleteObjects([key]);
+    await worker.dispose();
+    await deleteObjects(keys);
   }
-});
+}, 60_000);
 
-test("a pending prefix with nothing deferred is dropped once it is old, a young one stays, and a workspace that now exists needs none", async () => {
-  const { workspace } = await setup();
-  const emptyOld = Bun.randomUUIDv7();
-  const emptyYoung = Bun.randomUUIDv7();
+test("a delete that times out and lands later can only hit a doomed key, which no attachment can take again", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+  const landsLater: string[] = [];
 
-  await pendingFor(emptyOld, 3);
-  await pendingFor(emptyYoung, 0);
-  await pendingFor(workspace.id, 0);
+  const timingOut = await outbox((batch) => {
+    landsLater.push(...batch);
 
-  await sweepStorage();
-
-  expect(await markers()).toEqual([emptyYoung]);
-});
-
-test("a sweep that cannot list the bucket keeps every pending prefix", async () => {
-  const workspaceId = Bun.randomUUIDv7();
-
-  await pendingFor(workspaceId, 3);
-  spyOn(s3, "list").mockRejectedValue(new Error("bucket unreachable"));
+    return refused(batch);
+  });
 
   try {
+    await s3.write(key, "doomed");
+    await enqueue([key]);
+    expect(await timingOut.drain()).toMatchObject({ failed: 1 });
+
+    await deleteObjects(landsLater);
+
     expect(
       await rejected(async () => {
-        await sweepStorage();
+        await insertRow(db, issue.id, workspace.id, key);
       })
     ).toBe(true);
+    expect(
+      await db`select 1 from attachments where storage_key = ${key}`
+    ).toHaveLength(0);
   } finally {
-    mock.restore();
+    await timingOut.dispose();
+    await deleteObjects([...keys, key]);
   }
-
-  expect(await markers()).toEqual([workspaceId]);
 });

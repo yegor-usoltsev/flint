@@ -22,6 +22,15 @@ const applyPending = async (
 
   const rows: { name: string }[] = await tx`select name from schema_migrations`;
   const done = new Set(rows.map((row) => row.name));
+  const known = new Set(files);
+  const unknown = [...done].filter((name) => !known.has(name));
+
+  if (unknown.length > 0) {
+    throw new Error(
+      `The database has applied migrations that no longer exist: ${unknown.toSorted().join(", ")}. A development database from before the final 0010 needs the repair in docs/development.md.`
+    );
+  }
+
   const pending = files.filter((file) => !done.has(file));
 
   for (const file of pending) {

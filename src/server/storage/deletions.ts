@@ -1,10 +1,12 @@
 import { Context, Effect, Layer, Queue, Semaphore } from "effect";
 
 import { Db, sql } from "~/server/db/db";
-import type { Database, SqlError } from "~/server/db/db";
+import type { SqlError } from "~/server/db/db";
 import { Storage } from "~/server/storage/storage";
 
 const batchSize = 25;
+
+export const uploadGraceSeconds = 3600;
 
 export interface DrainResult {
   readonly deleted: number;
@@ -12,25 +14,13 @@ export interface DrainResult {
   readonly kept: number;
 }
 
-interface Claimed {
-  readonly createdAt: string;
-  readonly key: string;
-}
-
-interface Cursor {
-  readonly createdAt: string;
-  readonly key: string;
-}
-
-interface Batch extends DrainResult {
-  readonly cursor: Cursor;
-}
-
 export interface Deletions {
+  readonly discardPrefix: (prefix: string) => Effect.Effect<void, SqlError>;
   readonly drain: (options?: {
     readonly retry?: boolean;
   }) => Effect.Effect<DrainResult, SqlError>;
   readonly enqueue: (keys: readonly string[]) => Effect.Effect<void, SqlError>;
+  readonly intend: (key: string) => Effect.Effect<void, SqlError>;
   readonly wake: Effect.Effect<void>;
 }
 
@@ -47,85 +37,6 @@ export class ObjectDeletions extends Context.Service<
   );
 }
 
-const leaseSeconds = 300;
-
-const keyLocks = (keys: readonly string[]) => sql.array([...keys], "text");
-
-const candidates = (tx: Database, retry: boolean, after: Cursor | null) =>
-  tx<Claimed>`
-    select o.storage_key as key, o.created_at::text as "createdAt"
-    from object_deletions o
-    where (${retry} or o.attempts = 0)
-      and (o.claimed_until is null or o.claimed_until < now())
-      and (${after === null}
-        or (o.created_at, o.storage_key)
-          > (${after?.createdAt ?? null}::timestamptz, ${after?.key ?? null}::text))
-    order by o.created_at, o.storage_key
-    limit ${batchSize}
-  `;
-
-const leaseRows = (tx: Database, retry: boolean, keys: readonly string[]) =>
-  tx<{ key: string }>`
-    with batch as (
-      select o.storage_key from object_deletions o
-      where o.storage_key = any(${keyLocks(keys)})
-        and (${retry} or o.attempts = 0)
-        and (o.claimed_until is null or o.claimed_until < now())
-      for update of o skip locked
-    )
-    update object_deletions o
-    set claimed_until = now() + make_interval(secs => ${leaseSeconds})
-    from batch b
-    where o.storage_key = b.storage_key
-    returning o.storage_key as key
-  `;
-
-const lockKeys = (tx: Database, keys: readonly string[]) =>
-  tx`
-    select pg_advisory_xact_lock(h) from (
-      select distinct hashtextextended(k, 0) as h
-      from unnest(${keyLocks(keys)}::text[]) as k
-      order by h
-    ) as ordered
-  `;
-
-const referencedKeys = (tx: Database, keys: readonly string[]) =>
-  tx<{ key: string }>`
-    select storage_key as key from attachments
-    where storage_key = any(${keyLocks(keys)})
-  `;
-
-const dequeue = (tx: Database, keys: readonly string[]) =>
-  keys.length === 0
-    ? Effect.void
-    : tx`
-        delete from object_deletions
-        where storage_key = any(${sql.array([...keys], "text")})
-      `;
-
-const recordFailures = (
-  tx: Database,
-  failed: readonly (readonly [string, string])[]
-) =>
-  failed.length === 0
-    ? Effect.void
-    : tx`
-        update object_deletions o
-        set attempts = o.attempts + 1, last_error = f.error,
-          claimed_until = null
-        from unnest(
-          ${sql.array(
-            failed.map(([key]) => key),
-            "text"
-          )}::text[],
-          ${sql.array(
-            failed.map(([, error]) => error),
-            "text"
-          )}::text[]
-        ) as f(key, error)
-        where o.storage_key = f.key
-      `;
-
 export const ObjectDeletionsLayer = Layer.effect(
   ObjectDeletions,
   Effect.gen(function* () {
@@ -138,132 +49,113 @@ export const ObjectDeletionsLayer = Layer.effect(
       strategy: "dropping",
     });
 
-    const lease = (retry: boolean, after: Cursor | null) =>
-      Effect.provideService(
-        db.transaction(
-          Effect.gen(function* () {
-            const tx = yield* Db;
-            const rows = yield* candidates(tx, retry, after);
+    const doom = Effect.gen(function* () {
+      const tx = yield* Db;
 
-            if (rows.length === 0) {
-              return { keep: [], remove: [], rows };
-            }
+      const due = yield* tx<{ key: string }>`
+        select storage_key as key from object_deletions
+        where not doomed and not_before <= now()
+        order by storage_key
+        limit ${batchSize}
+        for update skip locked
+      `;
 
-            yield* lockKeys(
-              tx,
-              rows.map((row) => row.key)
-            );
+      if (due.length === 0) {
+        return { doomed: 0, kept: 0 };
+      }
 
-            const leased = new Set(
-              (yield* leaseRows(
-                tx,
-                retry,
-                rows.map((row) => row.key)
-              )).map(({ key }) => key)
-            );
-
-            const keys: string[] = [];
-
-            for (const { key } of rows) {
-              if (leased.has(key)) {
-                keys.push(key);
-              }
-            }
-
-            const referenced = new Set(
-              keys.length === 0
-                ? []
-                : (yield* referencedKeys(tx, keys)).map(({ key }) => key)
-            );
-
-            yield* dequeue(tx, [...referenced]);
-
-            return {
-              keep: [...referenced],
-              remove: keys.filter((key) => !referenced.has(key)),
-              rows,
-            };
-          })
-        ),
-        Db,
-        db
+      const keys = sql.array(
+        due.map(({ key }) => key),
+        "text"
       );
 
-    const acknowledge = (
-      deleted: readonly string[],
-      failed: readonly (readonly [string, string])[]
-    ) =>
-      Effect.provideService(
-        db.transaction(
-          Effect.gen(function* () {
-            const tx = yield* Db;
-
-            yield* dequeue(tx, deleted);
-            yield* recordFailures(tx, failed);
-          })
+      const [counts] = yield* tx<{ doomed: number; kept: number }>`
+        with kept as (
+          delete from object_deletions o
+          where o.storage_key = any(${keys})
+            and exists (select 1 from attachments a where a.storage_key = o.storage_key)
+          returning o.storage_key
         ),
-        Db,
-        db
-      );
+        doomed as (
+          update object_deletions o set doomed = true
+          where o.storage_key = any(${keys})
+            and not exists (select 1 from attachments a where a.storage_key = o.storage_key)
+          returning o.storage_key
+        )
+        select (select count(*) from doomed)::int as doomed,
+          (select count(*) from kept)::int as kept
+      `;
 
-    const drainBatch = (
-      retry: boolean,
-      after: Cursor | null
-    ): Effect.Effect<Batch | null, SqlError> =>
-      Effect.gen(function* () {
-        const { keep, remove, rows } = yield* lease(retry, after);
-        const last = rows.at(-1);
+      return counts ?? { doomed: 0, kept: 0 };
+    }).pipe(db.transaction, Effect.provideService(Db, db));
 
-        if (last === undefined) {
-          return null;
+    const doomAll = Effect.gen(function* () {
+      let kept = 0;
+
+      for (;;) {
+        const batch = yield* doom;
+
+        kept += batch.kept;
+
+        if (batch.doomed + batch.kept === 0) {
+          return kept;
         }
+      }
+    });
 
-        const results =
-          remove.length === 0 ? [] : yield* storage.delete(remove);
+    const doomedAfter = (retry: boolean, after: string) =>
+      db<{ key: string }>`
+        select storage_key as key from object_deletions
+        where doomed and deleted_at is null and (${retry} or attempts = 0)
+          and storage_key > ${after}
+        order by storage_key
+        limit ${batchSize}
+      `;
 
-        const deleted = results.flatMap((r) => (r.ok ? [r.key] : []));
+    const settle = Effect.fn("settle")(function* (keys: readonly string[]) {
+      const results = yield* storage.delete(keys);
+      const deleted = results.flatMap((r) => (r.ok ? [r.key] : []));
+      const failed = results.flatMap((r) => (r.ok ? [] : [r]));
 
-        const failed = results.flatMap((r) =>
-          r.ok ? [] : [[r.key, r.error.message] as const]
-        );
+      if (deleted.length > 0) {
+        yield* db`
+          update object_deletions set deleted_at = now()
+          where storage_key = any(${sql.array(deleted, "text")})
+        `;
+      }
 
-        yield* acknowledge(deleted, failed);
+      for (const { error, key } of failed) {
+        yield* Effect.logWarning("S3 delete failed", { err: error.cause, key });
+        yield* db`
+          update object_deletions
+          set attempts = attempts + 1, last_error = ${error.message}
+          where storage_key = ${key}
+        `;
+      }
 
-        for (const result of results) {
-          if (!result.ok) {
-            yield* Effect.logWarning("S3 delete failed", {
-              err: result.error.cause,
-              key: result.key,
-            });
-          }
-        }
-
-        return {
-          cursor: { createdAt: last.createdAt, key: last.key },
-          deleted: deleted.length,
-          failed: failed.length,
-          kept: keep.length,
-        };
-      });
+      return { deleted: deleted.length, failed: failed.length };
+    });
 
     const drainOnce = (retry: boolean) =>
       Effect.gen(function* () {
-        let after: Cursor | null = null;
-        let total: DrainResult = { deleted: 0, failed: 0, kept: 0 };
+        const kept = yield* doomAll;
+        let after = "";
+        let deleted = 0;
+        let failed = 0;
 
         for (;;) {
-          const batch: Batch | null = yield* drainBatch(retry, after);
+          const keys = (yield* doomedAfter(retry, after)).map(({ key }) => key);
+          const last = keys.at(-1);
 
-          if (batch === null) {
-            return total;
+          if (last === undefined) {
+            return { deleted, failed, kept } satisfies DrainResult;
           }
 
-          total = {
-            deleted: total.deleted + batch.deleted,
-            failed: total.failed + batch.failed,
-            kept: total.kept + batch.kept,
-          };
-          after = batch.cursor;
+          const settled = yield* settle(keys);
+
+          deleted += settled.deleted;
+          failed += settled.failed;
+          after = last;
         }
       });
 
@@ -285,24 +177,28 @@ export const ObjectDeletionsLayer = Layer.effect(
         .pipe(Effect.timeout("5 seconds"), Effect.ignore)
     );
 
+    const upsert = (key: string, delaySeconds: number) =>
+      db`
+        insert into object_deletions (storage_key, not_before)
+        values (${key}, now() + make_interval(secs => ${delaySeconds}))
+        on conflict (storage_key) do update
+        set not_before = excluded.not_before, deleted_at = null
+        where not object_deletions.doomed
+          or object_deletions.deleted_at is not null
+      `;
+
     return ObjectDeletions.of({
+      discardPrefix: (prefix) =>
+        Effect.asVoid(db`
+          update object_deletions set not_before = now()
+          where not doomed and starts_with(storage_key, ${prefix})
+        `),
       drain,
       enqueue: (keys) =>
-        keys.length === 0
-          ? Effect.void
-          : Effect.asVoid(db`
-              with wanted as (
-                select distinct k from unnest(${keyLocks(keys)}::text[]) as k
-              ),
-              locked as (
-                select k, pg_advisory_xact_lock(hashtextextended(k, 0)) as lock
-                from (select k from wanted order by hashtextextended(k, 0)) as ordered
-                offset 0
-              )
-              insert into object_deletions (storage_key)
-              select k from locked
-              on conflict (storage_key) do nothing
-            `),
+        Effect.forEach(new Set(keys), (key) => upsert(key, 0), {
+          discard: true,
+        }),
+      intend: (key) => Effect.asVoid(upsert(key, uploadGraceSeconds)),
       wake: Effect.sync(() => {
         Queue.offerUnsafe(signal, true);
       }),

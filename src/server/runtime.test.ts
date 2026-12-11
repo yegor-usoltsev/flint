@@ -14,7 +14,7 @@ import {
   createWorkspace,
 } from "../../test/promises";
 import { lockTable, outcome } from "../../test/runtime";
-import { deleteObjects, s3, sweepStorage } from "../../test/s3";
+import { deleteObjects, endUploadGrace, s3, sweepStorage } from "../../test/s3";
 
 test("disposing a runtime twice is safe, and no query reaches its pool afterwards", async () => {
   const runtime = makeRuntime(CoreLayer);
@@ -167,7 +167,8 @@ test("a shutdown that reaches its deadline mid-write rolls the transaction back,
     expect(outcomeOfShutdown.rows).toEqual([]);
     expect(outcomeOfShutdown.stored).toHaveLength(1);
 
-    await sweepStorage(new Date(Date.now() + 60_000));
+    await endUploadGrace();
+    await sweepStorage();
 
     const remaining = await s3.list({
       prefix: outcomeOfShutdown.stored[0]?.split("/")[0],

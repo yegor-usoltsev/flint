@@ -337,7 +337,9 @@ const saveUpload = Effect.fn("saveUpload")(function* (
   }: Effect.Success<ReturnType<typeof prepareUpload>>
 ) {
   const storage = yield* Storage;
+  const deletions = yield* ObjectDeletions;
 
+  yield* deletions.intend(key).pipe(Effect.catch(Effect.die));
   yield* storage
     .put(key, body, { type: contentType })
     .pipe(Effect.catch(Effect.die));

@@ -302,13 +302,21 @@ test("a process that dies mid-seed leaves objects under a workspace that never e
   ).toEqual(keys.map(() => false));
 });
 
-test("the registry of upload prefixes is empty after a seed that succeeds and after one that is discarded", async () => {
+const liveQueue = async () => {
+  const rows = await db<
+    { key: string }[]
+  >`select storage_key as key from object_deletions where deleted_at is null`;
+
+  return rows.map(({ key }) => key);
+};
+
+test("a seed that succeeds leaves no queue entries, and one that is discarded leaves none once drained", async () => {
   const alice = await sessionCookieFor(await createUser("alice"));
 
   expect(await create(alice, "acme", "Acme Corp")).toMatchObject({
     status: 201,
   });
-  expect(await db`select 1 from pending_prefixes`).toHaveLength(0);
+  expect(await liveQueue()).toEqual([]);
 
   spyOn(issuesWrite, "createIssue").mockImplementation(() =>
     Effect.die(new Error("seed failed"))
@@ -320,5 +328,5 @@ test("the registry of upload prefixes is empty after a seed that succeeds and af
   mock.restore();
   await drainDeletions();
 
-  expect(await db`select 1 from pending_prefixes`).toHaveLength(0);
+  expect(await liveQueue()).toEqual([]);
 });
