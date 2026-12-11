@@ -1,12 +1,20 @@
 import { expect, test } from "bun:test";
 import path from "node:path";
 
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
 import { Db, DbPool } from "~/server/db/db";
 import { CoreLayer, makeRuntime } from "~/server/runtime";
 
-import { outcome } from "../../test/runtime";
+import { db as sharedPool } from "../../test/db";
+import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+} from "../../test/promises";
+import { lockTable, outcome } from "../../test/runtime";
+import { deleteObjects, s3, sweepStorage } from "../../test/s3";
 
 test("disposing a runtime twice is safe, and no query reaches its pool afterwards", async () => {
   const runtime = makeRuntime(CoreLayer);
@@ -64,3 +72,109 @@ test("shutdown returns at its deadline even when a fiber refuses to stop", () =>
     JSON.parse(child.stdout.toString().trim().split("\n").at(-1) ?? "")
   ).toEqual({ withinDeadline: true });
 });
+
+const readRest = async (
+  reader: ReadableStreamDefaultReader<Uint8Array>
+): Promise<Uint8Array[]> => {
+  const chunk = await reader.read();
+
+  return chunk.done ? [] : [chunk.value, ...(await readRest(reader))];
+};
+
+const writeDuringShutdown = async (
+  deadline: string,
+  releaseBeforeExit: boolean
+) => {
+  await resetDatabase();
+  stubGiteaUsers();
+
+  const root = { userId: await createUser("root") };
+  const workspace = await createWorkspace(root, { name: "Acme", slug: "acme" });
+
+  await createProject(root, "acme", { color: "blue", key: "ENG", name: "E" });
+
+  const issue = await createIssue(root, "ENG", { title: "Files" });
+  const attachments = await lockTable("attachments");
+
+  const child = Bun.spawn(
+    [
+      "bun",
+      path.join(import.meta.dir, "../../test/fixtures/shutdown-midwrite.ts"),
+      root.userId,
+      issue.key,
+      deadline,
+    ],
+    { env: process.env, stderr: "pipe", stdin: "pipe", stdout: "pipe" }
+  );
+
+  const lines = child.stdout.getReader();
+  const decoder = new TextDecoder();
+
+  await lines.read();
+  await attachments.blocked();
+  void child.stdin.write("shutdown\n");
+  await child.stdin.flush();
+  await Bun.sleep(600);
+
+  if (releaseBeforeExit) {
+    await attachments.release();
+  }
+
+  await child.exited;
+
+  if (!releaseBeforeExit) {
+    await attachments.release();
+  }
+
+  const output = decoder.decode(Bun.concatArrayBuffers(await readRest(lines)));
+
+  const reply = output.trim().split("\n").at(-1) ?? "";
+
+  const last = Schema.decodeUnknownSync(
+    Schema.fromJsonString(
+      Schema.Struct({ shutdownMs: Schema.Number, upload: Schema.String })
+    )
+  )(reply);
+
+  const prefix = `${workspace.id}/`;
+  const page = await s3.list({ prefix });
+  const stored = (page.contents ?? []).map(({ key }) => key);
+
+  const rows = await sharedPool<
+    { key: string }[]
+  >`select storage_key as key from attachments`;
+
+  return { last, rows: rows.map(({ key }) => key), stored };
+};
+
+test("a shutdown that lands between an upload's S3 put and its commit waits for the commit, so the row and its object both exist", async () => {
+  const outcomeOfShutdown = await writeDuringShutdown("3 seconds", true);
+
+  try {
+    expect(outcomeOfShutdown.last.shutdownMs).toBeGreaterThanOrEqual(400);
+    expect(outcomeOfShutdown.rows).toHaveLength(1);
+    expect(outcomeOfShutdown.stored).toEqual(outcomeOfShutdown.rows);
+  } finally {
+    await deleteObjects(outcomeOfShutdown.stored);
+  }
+}, 30_000);
+
+test("a shutdown that reaches its deadline mid-write rolls the transaction back, and the sweep removes the object left without a row", async () => {
+  const outcomeOfShutdown = await writeDuringShutdown("300 millis", false);
+
+  try {
+    expect(outcomeOfShutdown.last.shutdownMs).toBeLessThan(2000);
+    expect(outcomeOfShutdown.rows).toEqual([]);
+    expect(outcomeOfShutdown.stored).toHaveLength(1);
+
+    await sweepStorage(new Date(Date.now() + 60_000));
+
+    const remaining = await s3.list({
+      prefix: outcomeOfShutdown.stored[0]?.split("/")[0],
+    });
+
+    expect(remaining.contents ?? []).toEqual([]);
+  } finally {
+    await deleteObjects(outcomeOfShutdown.stored);
+  }
+}, 30_000);

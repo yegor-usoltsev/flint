@@ -109,22 +109,31 @@ const insertLabels = Effect.fn("insertLabels")(function* (workspaceId: string) {
   `;
 });
 
-const discardUnreferenced = Effect.fn("discardUnreferenced")(
-  function* (prefix: string) {
-    const storage = yield* Storage;
+const discardUnreferenced = Effect.fn("discardUnreferenced")(function* (
+  prefix: string
+) {
+  const storage = yield* Storage;
+  const db = yield* Db;
+  const { objects } = yield* storage.list({ maxKeys: 1000, prefix });
+  const keys = objects.map((object) => object.key);
+
+  const referenced = yield* db<{ storageKey: string }>`
+    select storage_key as "storageKey" from attachments
+    where storage_key = any(${sql.array(keys, "text")})
+  `;
+
+  const kept = new Set(referenced.map((row) => row.storageKey));
+
+  yield* ObjectDeletions.enqueue(keys.filter((key) => !kept.has(key)));
+  yield* ObjectDeletions.wake;
+});
+
+const discardSeededUploads = Effect.fn("discardSeededUploads")(
+  function* (workspaceId: string) {
     const db = yield* Db;
-    const { objects } = yield* storage.list({ maxKeys: 1000, prefix });
-    const keys = objects.map((object) => object.key);
 
-    const referenced = yield* db<{ storageKey: string }>`
-      select storage_key as "storageKey" from attachments
-      where storage_key = any(${sql.array(keys, "text")})
-    `;
-
-    const kept = new Set(referenced.map((row) => row.storageKey));
-
-    yield* ObjectDeletions.enqueue(keys.filter((key) => !kept.has(key)));
-    yield* ObjectDeletions.wake;
+    yield* discardUnreferenced(`${workspaceId}/`);
+    yield* db`delete from pending_prefixes where workspace_id = ${workspaceId}`;
   },
   Effect.catchCause((cause) =>
     Effect.logError("Discarding uploads failed", cause)
@@ -142,6 +151,11 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
   }
 
   const id = Bun.randomUUIDv7();
+  const pool = yield* Db;
+
+  if (demo) {
+    yield* pool`insert into pending_prefixes (workspace_id) values (${id})`;
+  }
 
   yield* Db.transaction(
     Effect.gen(function* () {
@@ -172,9 +186,11 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
 
       return id;
     })
-  ).pipe(
-    Effect.onError(() => (demo ? discardUnreferenced(`${id}/`) : Effect.void))
-  );
+  ).pipe(Effect.onError(() => (demo ? discardSeededUploads(id) : Effect.void)));
+
+  if (demo) {
+    yield* pool`delete from pending_prefixes where workspace_id = ${id}`;
+  }
 
   return yield* requireWorkspace(actor, slug);
 });

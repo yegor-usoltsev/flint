@@ -29,7 +29,7 @@ import {
   putPage,
 } from "../../test/promises";
 import { lockTable, runTest } from "../../test/runtime";
-import { deleteObjects, drainDeletions, s3 } from "../../test/s3";
+import { deleteObjects, drainDeletions, s3, sweepStorage } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
 const storedKeys = async () => {
@@ -1180,4 +1180,41 @@ test("a file download whose client disconnects stops its database lookup", async
     await attachments.release();
     await pending;
   }
+});
+
+test("an upload whose connection dies between its S3 put and its commit leaves no row, and its object is gone after the next sweep", async () => {
+  const { alice } = await setup();
+  const attachments = await lockTable("attachments");
+  const written: string[] = [];
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    written.push(key);
+
+    return await write(key, ...rest);
+  });
+
+  const pending = upload(alice, new File([text], "doomed.txt")).catch(
+    () => null
+  );
+
+  await attachments.blocked();
+  await db`
+    select pg_terminate_backend(pid) from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'
+      and query like '%insert into attachments%'
+  `;
+  await attachments.release();
+
+  const answer = await pending;
+
+  mock.restore();
+  expect(answer === null || answer.status >= 500).toBe(true);
+  expect(written).toHaveLength(1);
+  expect(await storedKeys()).toEqual([]);
+
+  await sweepStorage(new Date(Date.now() + 60_000));
+  await drainDeletions();
+
+  expect(await s3.exists(written[0] ?? "")).toBe(false);
 });

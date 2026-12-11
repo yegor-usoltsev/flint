@@ -5,7 +5,8 @@ import { Db, sql } from "~/server/db/db";
 import { ObjectDeletions } from "~/server/storage/deletions";
 import { Storage } from "~/server/storage/storage";
 
-const day = 24 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
 
 const sweepPrefix = Effect.fn("sweepPrefix")(function* (
   prefix: string,
@@ -69,7 +70,12 @@ export const sweepStorage = Effect.fn("sweepStorage")(function* (
   `;
 
   const orphansBefore = new Date(Math.max(cutoff.getTime(), Date.now() - day));
-  const workspaces = yield* db<{ id: string }>`select id from workspaces`;
+
+  const workspaces = yield* db<{ id: string }>`
+    select id from workspaces
+    union
+    select workspace_id as id from pending_prefixes
+  `;
 
   const listed = yield* Effect.exit(
     Effect.gen(function* () {
@@ -92,6 +98,12 @@ export const sweepStorage = Effect.fn("sweepStorage")(function* (
 
     return yield* Effect.failCause(listed.cause);
   }
+
+  yield* db`
+    delete from pending_prefixes p
+    where p.created_at < ${new Date(orphansBefore.getTime() - hour)}
+      or exists (select 1 from workspaces w where w.id = p.workspace_id)
+  `;
 
   const result = { objects: listed.value, rows: rows.length };
 

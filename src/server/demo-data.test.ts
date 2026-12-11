@@ -17,7 +17,7 @@ import {
   sessionCookieFor,
 } from "../../test/helpers";
 import { lockTable, runTest } from "../../test/runtime";
-import { drainDeletions, s3 } from "../../test/s3";
+import { drainDeletions, s3, sweepStorage } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -255,4 +255,70 @@ test("a client that disconnects while demo data is seeded still gets a complete 
   expect(seeded).toHaveLength(5);
   expect(pages).toHaveLength(1);
   expect(files).toBe(4);
+});
+
+test("a process that dies mid-seed leaves objects under a workspace that never existed, and the next sweep removes them", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+  const keys: string[] = [];
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "list").mockRejectedValue(new Error("the process is gone"));
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    const written = await write(key, ...rest);
+
+    keys.push(key);
+
+    if (keys.length === 2) {
+      await db`
+        select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = current_database() and state = 'idle in transaction'
+      `;
+    }
+
+    return written;
+  });
+
+  expect(await create(alice, "globex", "Globex")).toMatchObject({
+    status: 500,
+  });
+
+  mock.restore();
+
+  const [left] = await db<{ count: number }[]>`
+    select count(*)::int as count from workspaces where slug = 'globex'
+  `;
+
+  expect(left?.count).toBe(0);
+  expect(keys.length).toBeGreaterThanOrEqual(2);
+  expect(
+    await Promise.all(keys.map(async (key) => await s3.exists(key)))
+  ).toEqual(keys.map(() => true));
+
+  await sweepStorage(new Date(Date.now() + 60_000));
+  await drainDeletions();
+
+  expect(
+    await Promise.all(keys.map(async (key) => await s3.exists(key)))
+  ).toEqual(keys.map(() => false));
+});
+
+test("the registry of upload prefixes is empty after a seed that succeeds and after one that is discarded", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+
+  expect(await create(alice, "acme", "Acme Corp")).toMatchObject({
+    status: 201,
+  });
+  expect(await db`select 1 from pending_prefixes`).toHaveLength(0);
+
+  spyOn(issuesWrite, "createIssue").mockImplementation(() =>
+    Effect.die(new Error("seed failed"))
+  );
+
+  expect(await create(alice, "globex", "Globex")).toMatchObject({
+    status: 500,
+  });
+  mock.restore();
+  await drainDeletions();
+
+  expect(await db`select 1 from pending_prefixes`).toHaveLength(0);
 });
