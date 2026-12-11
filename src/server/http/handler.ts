@@ -147,6 +147,8 @@ export const handleApi = async (request: Request): Promise<Response> => {
   if (request.method === "HEAD") {
     const response = await handleApi(new Request(request, { method: "GET" }));
 
+    await response.body?.cancel();
+
     return new Response(null, {
       headers: response.headers,
       status: response.status,
