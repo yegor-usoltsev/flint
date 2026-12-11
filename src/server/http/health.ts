@@ -39,8 +39,14 @@ let latest:
   | { at: number; health: Promise<{ db: Status; s3: Status }> }
   | undefined;
 
+const reusable = (entry: { at: number }) => {
+  const age = Date.now() - entry.at;
+
+  return entry.at === Number.POSITIVE_INFINITY || (age >= 0 && age < cacheMs);
+};
+
 export const checkHealth = async () => {
-  if (latest === undefined || Date.now() - latest.at >= cacheMs) {
+  if (latest === undefined || !reusable(latest)) {
     const entry = {
       at: Number.POSITIVE_INFINITY,
       health: appRuntime().runPromise(probeAll),

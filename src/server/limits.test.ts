@@ -169,6 +169,27 @@ test("the health check reuses its result for two seconds, so a flood of probes c
   }
 });
 
+test("a health result cached before the clock stepped back is not reused", async () => {
+  const realNow = Date.now;
+  const list = spyOn(s3, "list");
+
+  Date.now = () => realNow() + 60_000;
+
+  try {
+    await checkHealth();
+  } finally {
+    Date.now = realNow;
+  }
+
+  try {
+    await checkHealth();
+
+    expect(list).toHaveBeenCalledTimes(2);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("a health probe slower than the cache window is shared until it settles, and gives up after three seconds", async () => {
   const realNow = Date.now;
   let now = realNow() + 60_000;
