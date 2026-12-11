@@ -60,7 +60,10 @@ test("only Chrome on Android gets Back handling, so Escape on desktop keeps its 
 });
 
 test("without CloseWatcher nothing is registered", () => {
-  expect(watchClose(undefined, () => {})).toBeUndefined();
+  stack.length = 0;
+  watchClose(undefined, noop)();
+
+  expect(stack).toEqual([]);
 });
 
 test("Back closes the newest layer first, then its parent, then navigates", () => {
