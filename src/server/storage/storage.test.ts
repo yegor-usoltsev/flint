@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { S3Client } from "bun";
-import { Effect, Stream } from "effect";
+import { Effect } from "effect";
 
 import {
   deleteConcurrency,
@@ -63,7 +63,7 @@ test("delete reports a result per key and never runs more than 8 deletes at once
   }
 });
 
-test("put, get, stream, list, exists and delete work against the bucket", async () => {
+test("put, get, open, list, exists and delete work against the bucket", async () => {
   const prefix = `storage-test-${crypto.randomUUID()}/`;
   const key = `${prefix}note.txt`;
 
@@ -74,7 +74,11 @@ test("put, get, stream, list, exists and delete work against the bucket", async 
       yield* storage.put(key, "hello\n", { type: "text/plain" });
 
       const bytes = yield* storage.get(key);
-      const streamed = yield* Stream.runCollect(storage.stream(key));
+
+      const streamed = yield* Effect.promise(
+        async () => await new Response(storage.open(key)).text()
+      );
+
       const page = yield* storage.list({ prefix });
       const existed = yield* storage.exists(key);
       const results = yield* storage.delete([key]);
@@ -85,7 +89,7 @@ test("put, get, stream, list, exists and delete work against the bucket", async 
         exists,
         keys: page.objects.map((object) => object.key),
         results,
-        streamed: new TextDecoder().decode(Buffer.concat([...streamed])),
+        streamed,
         text: new TextDecoder().decode(bytes),
         truncated: page.truncated,
       };

@@ -1,6 +1,6 @@
 import { S3Client } from "bun";
 import type { S3ListObjectsOptions } from "bun";
-import { Context, Data, Effect, Layer, Stream } from "effect";
+import { Context, Data, Effect, Layer } from "effect";
 
 import { Config } from "~/server/config";
 
@@ -60,7 +60,6 @@ export interface Bucket {
     key: string,
     range?: { readonly end: number; readonly start: number }
   ) => ReadableStream<Uint8Array>;
-  readonly stream: (key: string) => Stream.Stream<Uint8Array, StorageError>;
 }
 
 export class Storage extends Context.Service<Storage, Bucket>()(
@@ -131,11 +130,6 @@ export const makeStorage = (client: S3Client): Bucket => ({
       try: async () => {
         await client.write(key, body, { type: options?.type });
       },
-    }),
-  stream: (key) =>
-    Stream.fromReadableStream({
-      evaluate: () => client.file(key).stream(),
-      onError: storageError("get", key),
     }),
 });
 

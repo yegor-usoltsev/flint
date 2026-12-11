@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { Effect, Layer } from "effect";
 
-import { cronJob } from "~/server/jobs";
+import { cronJob, withCatchUp } from "~/server/jobs";
 
 test("a due job runs once on a cold start without any HTTP traffic", async () => {
   let runs = 0;
@@ -65,4 +65,26 @@ test("a schedule that is not a cron expression fails at startup", async () => {
   );
 
   expect(exit._tag).toBe("Failure");
+});
+
+test("the embedding catch-up runs even when the storage sweep fails, and the sweep's failure still ends the job", async () => {
+  let caughtUp = 0;
+
+  const exit = await Effect.runPromiseExit(
+    withCatchUp(
+      Effect.fail("sweep failed"),
+      Effect.sync(() => {
+        caughtUp += 1;
+      })
+    )
+  );
+
+  expect(caughtUp).toBe(1);
+  expect(exit._tag).toBe("Failure");
+
+  const quiet = await Effect.runPromiseExit(
+    withCatchUp(Effect.succeed("swept"), Effect.fail("backfill failed"))
+  );
+
+  expect(quiet._tag).toBe("Success");
 });

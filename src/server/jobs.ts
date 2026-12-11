@@ -38,13 +38,27 @@ export const cronJob = <R>(
     })
   );
 
+export const withCatchUp = <A, E, R, R2>(
+  job: Effect.Effect<A, E, R>,
+  catchUp: Effect.Effect<unknown, unknown, R2>
+) =>
+  job.pipe(
+    Effect.ensuring(
+      catchUp.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError("Embedding catch-up failed", cause)
+        )
+      )
+    )
+  );
+
 export const JobsLayer = Layer.unwrap(
   Effect.map(Config, (config) =>
     Layer.mergeAll(
       cronJob(
         "Storage sweep",
         config.storageSweepCron,
-        Effect.andThen(
+        withCatchUp(
           sweepStorage(),
           Effect.flatMap(Embeddings, (embeddings) => embeddings.backfill)
         )
