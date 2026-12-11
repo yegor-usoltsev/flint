@@ -865,3 +865,51 @@ test("a malformed signed body answers 400 with its first plain message and recor
     { error: "after: Expected string", event: "push", status: "failed" },
   ]);
 });
+
+const pushTo = async (
+  branch: string,
+  before: string,
+  after: string,
+  commits: { id: string; message: string }[]
+) =>
+  await send(
+    "push",
+    JSON.stringify({
+      after,
+      before,
+      commits: commits.map(({ id, message }) => ({
+        author: { name: "Root", username: "root" },
+        id,
+        message,
+        timestamp: "2026-12-11T12:00:00Z",
+        url: `http://gitea.test/acme/app/commit/${id}`,
+      })),
+      ref: `refs/heads/${branch}`,
+      repository: {
+        full_name: "acme/app",
+        html_url: "http://gitea.test/acme/app",
+      },
+      total_commits: commits.length,
+    })
+  );
+
+test("a branch forced back to an earlier commit shows no head, so no CI, instead of the commit it left", async () => {
+  await setup();
+
+  const [a, b] = ["a".repeat(40), "b".repeat(40)];
+  const zero = "0".repeat(40);
+
+  await pushTo("ENG-1-force", zero, a, [{ id: a, message: "ENG-1 first" }]);
+  await pushTo("ENG-1-force", a, b, [{ id: b, message: "ENG-1 second" }]);
+  await pushTo("ENG-1-force", b, a, []);
+
+  const heads = await db<{ externalId: string; headSha: string | null }[]>`
+    select external_id as "externalId", head_sha as "headSha" from git_links
+    where kind = 'commit' and ref = 'ENG-1-force' order by external_id
+  `;
+
+  expect([...heads]).toEqual([
+    { externalId: a, headSha: null },
+    { externalId: b, headSha: null },
+  ]);
+});

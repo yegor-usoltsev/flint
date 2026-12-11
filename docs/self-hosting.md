@@ -36,7 +36,7 @@ By hand, create a confidential OAuth2 application with the redirect URI `https:/
 
 In Gitea's `app.ini`, raise `[ui] FEED_MAX_COMMIT_NUM` (the local stack uses 50), because a push event carries only that many commits and Flint never sees the rest. If Flint's host resolves to a private address, add it to `[security] ALLOWED_HOST_LIST`, or Gitea refuses to deliver webhooks to it.
 
-Gitea may deliver webhook events out of order or twice, and Flint ends in the same state whatever the order, because it orders a branch's pushes by their `before` and `after` commits. Two cases stay undecidable from the payloads: create and delete events carry no time, so Flint counts deletions against creations (a branch restored in Gitea is live again, and a create or delete redelivered by hand counts once more) and picks between the lives of a recreated branch by commit author date, and a commit pushed to several branches is shown on the branch whose push it headed, otherwise on the alphabetically first.
+Gitea may deliver webhook events out of order or twice, and Flint ends in the same state whatever the order, because it orders a branch's pushes by their `before` and `after` commits. Two cases stay undecidable from the payloads: create and delete events carry no time, so Flint counts deletions against creations (a branch restored in Gitea is live again, and a create or delete redelivered by hand counts once more) and while the recorded pushes do not name exactly one head (a branch forced back to an earlier commit, or created again from another commit) the branch shows no head and no CI, and a commit pushed to several branches is shown on the branch whose push it headed, otherwise on the alphabetically first.
 
 ### Members
 

@@ -21,8 +21,7 @@ export interface BranchCounts {
 
 export const branchState = (
   moves: readonly BranchMove[],
-  { creations, deletions }: BranchCounts,
-  newer: (left: string, right: string) => boolean
+  { creations, deletions }: BranchCounts
 ): BranchState => {
   const starts = new Set(
     moves.flatMap(({ after, before }) => (before === "" ? [after] : []))
@@ -37,15 +36,12 @@ export const branchState = (
   ];
 
   const lives = Math.max(creations, starts.size, moves.length > 0 ? 1 : 0);
-  let head: string | null = null;
+  const [only] = tips;
 
-  for (const tip of tips) {
-    if (head === null || newer(tip, head)) {
-      head = tip;
-    }
-  }
-
-  return { deleted: deletions > 0 && deletions >= lives, head };
+  return {
+    deleted: deletions > 0 && deletions >= lives,
+    head: tips.length === 1 && only !== undefined ? only : null,
+  };
 };
 
 const zero = /^0+$/u;
@@ -100,35 +96,19 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
     where repo_full_name = ${repo.full_name} and branch = ${branch}
   `;
 
-  const times = yield* db<{ at: Date; sha: string }>`
-    select external_id as sha, max(occurred_at) as at from git_links
-    where kind = 'commit' and repo_full_name = ${repo.full_name}
-      and external_id = any(${sql.array(
-        moves.map(({ after }) => after),
-        "text"
-      )})
-    group by external_id
-  `;
-
-  const at = new Map(times.map(({ at: time, sha }) => [sha, time.getTime()]));
-
-  const newer = (left: string, right: string) => {
-    const [leftAt, rightAt] = [at.get(left) ?? 0, at.get(right) ?? 0];
-
-    return leftAt === rightAt ? left > right : leftAt > rightAt;
-  };
-
   const { deleted, head } = branchState(
     moves,
-    counts ?? { creations: 0, deletions: 0 },
-    newer
+    counts ?? { creations: 0, deletions: 0 }
   );
+
+  const known = moves.length > 0;
 
   return yield* db<IssueRef>`
     update git_links g set
       head_sha = case
-        when g.kind = 'commit' or ${deleted} then coalesce(${head}, g.head_sha)
-        else g.head_sha
+        when g.kind <> 'commit' and not ${deleted} then g.head_sha
+        when ${known} then ${head}::text
+        else coalesce(${head}::text, g.head_sha)
       end,
       state = case
         when g.kind = 'branch' then case when ${deleted} then 'deleted' end
@@ -143,8 +123,9 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
       )
       and (
         g.head_sha is distinct from (case
-          when g.kind = 'commit' or ${deleted} then coalesce(${head}, g.head_sha)
-          else g.head_sha
+          when g.kind <> 'commit' and not ${deleted} then g.head_sha
+          when ${known} then ${head}::text
+          else coalesce(${head}::text, g.head_sha)
         end)
         or (g.kind = 'branch'
           and g.state is distinct from (case when ${deleted} then 'deleted' end))

@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 
 import { branchState } from "~/server/integrations/gitea-webhook/branches";
 
-const byName = (left: string, right: string) => left > right;
-
-const xIsNewest = (left: string, right: string) =>
-  (left === "x" ? 2 : 1) > (right === "x" ? 2 : 1);
+const counts = (creations: number, deletions: number) => ({
+  creations,
+  deletions,
+});
 
 test("a branch's head is the end of its chain of moves, whatever order the moves arrived in", () => {
   const moves = [
@@ -14,88 +14,78 @@ test("a branch's head is the end of its chain of moves, whatever order the moves
     { after: "b", before: "a" },
   ];
 
-  expect(
-    branchState(moves, { creations: 0, deletions: 0 }, () => false)
-  ).toEqual({
+  expect(branchState(moves, counts(0, 0))).toEqual({
     deleted: false,
     head: "c",
   });
-  expect(
-    branchState(moves.toReversed(), { creations: 0, deletions: 1 }, () => false)
-  ).toEqual({
+  expect(branchState(moves.toReversed(), counts(0, 1))).toEqual({
     deleted: true,
     head: "c",
   });
 });
 
 test("a deletion that arrives before anything else about the branch still counts", () => {
-  expect(branchState([], { creations: 0, deletions: 1 }, byName)).toEqual({
-    deleted: true,
-    head: null,
-  });
-  expect(
-    branchState(
-      [{ after: "b", before: "a" }],
-      { creations: 0, deletions: 1 },
-      byName
-    )
-  ).toEqual({
+  expect(branchState([], counts(0, 1))).toEqual({ deleted: true, head: null });
+  expect(branchState([{ after: "b", before: "a" }], counts(0, 1))).toEqual({
     deleted: true,
     head: "b",
   });
 });
 
-test("a branch created again after a deletion is live until a second deletion, and the newer tip wins", () => {
+test("a branch forced back to an earlier commit has no proven head", () => {
+  expect(
+    branchState(
+      [
+        { after: "a", before: "" },
+        { after: "b", before: "a" },
+        { after: "a", before: "b" },
+      ],
+      counts(1, 0)
+    )
+  ).toEqual({ deleted: false, head: null });
+});
+
+test("a branch created again after a deletion is live until a second deletion, and its head stays unknown while two lives end apart", () => {
   const lives = [
     { after: "a", before: "" },
     { after: "b", before: "a" },
     { after: "x", before: "" },
   ];
 
-  expect(branchState(lives, { creations: 0, deletions: 1 }, xIsNewest)).toEqual(
-    {
-      deleted: false,
-      head: "x",
-    }
-  );
-  expect(branchState(lives, { creations: 0, deletions: 2 }, xIsNewest)).toEqual(
-    {
-      deleted: true,
-      head: "x",
-    }
-  );
+  expect(branchState(lives, counts(2, 1))).toEqual({
+    deleted: false,
+    head: null,
+  });
+  expect(branchState(lives, counts(2, 2))).toEqual({
+    deleted: true,
+    head: null,
+  });
 });
 
-test("pushes with a gap pick the newer of the loose ends until the gap arrives", () => {
+test("pushes with a gap leave the head unknown until the gap arrives", () => {
   const gap = [
     { after: "a", before: "" },
     { after: "c", before: "b" },
   ];
 
-  expect(branchState(gap, { creations: 0, deletions: 0 }, byName).head).toBe(
-    "c"
-  );
+  expect(branchState(gap, counts(1, 0)).head).toBeNull();
   expect(
-    branchState(
-      [...gap, { after: "b", before: "a" }],
-      { creations: 0, deletions: 0 },
-      () => false
-    ).head
+    branchState([...gap, { after: "b", before: "a" }], counts(1, 0)).head
   ).toBe("c");
 });
 
 test("a branch restored at the commit it was deleted at is live again, and a second deletion ends it", () => {
   const moves = [{ after: "a", before: "" }];
 
-  expect(branchState(moves, { creations: 1, deletions: 1 }, byName)).toEqual({
+  expect(branchState(moves, counts(1, 1))).toEqual({
     deleted: true,
     head: "a",
   });
-  expect(branchState(moves, { creations: 2, deletions: 1 }, byName)).toEqual({
+  expect(branchState(moves, counts(2, 1))).toEqual({
     deleted: false,
     head: "a",
   });
-  expect(branchState(moves, { creations: 2, deletions: 2 }, byName)).toEqual({
+  expect(branchState(moves, counts(2, 2))).toEqual({
     deleted: true,
     head: "a",
   });
