@@ -6,10 +6,9 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { IssueListQuery } from "~/contract/issues";
-import { api, flint, request } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type {
   ApiToken,
-  Comment,
   Issue,
   IssueEvent,
   IssueSummary,
@@ -87,7 +86,7 @@ export const labelCountsQuery = (slug: string) =>
 export const trashQuery = (slug: string) =>
   queryOptions({
     queryFn: async () =>
-      await request("GET /workspaces/:slug/trash", { params: { slug } }),
+      await flint((client) => client.trash.list({ params: { slug } })),
     queryKey: ["workspaces", slug, "trash"],
   });
 
@@ -233,7 +232,9 @@ export const timelineQuery = (issue: Pick<IssueSummary, "id" | "key">) =>
   queryOptions({
     queryFn: async () => {
       const [comments, events] = await Promise.all([
-        api<Comment[]>(`/issues/${issue.key}/comments`),
+        flint((client) =>
+          client.comments.list({ params: { issueKey: issue.key } })
+        ),
         listActivity(issue.key),
       ]);
 

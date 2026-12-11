@@ -5,7 +5,6 @@ import { Argument, Command, CommanderError, Option } from "commander";
 import { isLoopback } from "../src/lib/loopback.ts";
 import {
   action,
-  call,
   flint,
   getMe,
   CliError,
@@ -221,18 +220,21 @@ const registerTools = (program: Command) => {
         ) => {
           const config = await readConfig();
 
-          const results = await call(config, "GET /workspaces/:slug/search", {
-            params: { slug: await workspaceOf(config, options) },
-            query: {
-              limit:
-                options.limit === undefined
-                  ? undefined
-                  : integer(options.limit, "--limit"),
-              mode: options.mode,
-              q: words.join(" "),
-              type: options.type,
-            },
-          });
+          const params = { slug: await workspaceOf(config, options) };
+
+          const query = {
+            limit:
+              options.limit === undefined
+                ? undefined
+                : integer(options.limit, "--limit"),
+            mode: options.mode,
+            q: words.join(" "),
+            type: options.type,
+          };
+
+          const results = await flint(config, (client) =>
+            client.search.search({ params, query })
+          );
 
           return {
             result: results,

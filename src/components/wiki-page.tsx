@@ -87,7 +87,7 @@ import { UserAvatar } from "~/components/user-avatar";
 import { CreateNodeDialog, useNodeActions } from "~/components/wiki-actions";
 import { useWikiDrag, WikiDragDrop } from "~/components/wiki-dnd";
 import { useMediaQuery } from "~/hooks/use-media-query";
-import { ApiError, request } from "~/lib/api";
+import { ApiError, flint } from "~/lib/api";
 import type { WikiNodeKind, WikiPage, WikiPageSummary } from "~/lib/api-types";
 import { copyText } from "~/lib/copy";
 import { newId } from "~/lib/ids";
@@ -140,10 +140,12 @@ const createPage = async (
   content: { body: string; title: string },
   id = newId()
 ) =>
-  await request("PUT /workspaces/:slug/wiki/*", {
-    body: { ...content, baseRevision: 0, id },
-    params: { _splat: path, slug: wiki.slug },
-  });
+  await flint((client) =>
+    client.wiki.put({
+      params: { path, slug: wiki.slug },
+      payload: { ...content, baseRevision: 0, id },
+    })
+  );
 
 const NodeIcon = ({ kind }: { kind?: WikiNodeKind }) => {
   const Icon = kind === "page" ? FileTextIcon : FolderIcon;
@@ -1493,9 +1495,9 @@ const PageEditor = ({
 
   const recreate = useMutation({
     mutationFn: async () =>
-      await request("POST /wiki/:pageId/restore", {
-        params: { pageId: page.id },
-      }),
+      await flint((client) =>
+        client.wiki.restore({ params: { pageId: page.id } })
+      ),
     onError: notifyError(`Could not restore ${page.path}`),
     onSuccess: async (restored) => {
       setPage(queryClient, wiki, restored);
@@ -1728,9 +1730,9 @@ const useMovedPage = (
   const moved = useQuery({
     enabled: missing && id !== "",
     queryFn: async () => {
-      const current = await request("GET /wiki/:pageId", {
-        params: { pageId: id },
-      });
+      const current: WikiPage = await flint((client) =>
+        client.wiki.getById({ params: { pageId: id } })
+      );
 
       queryClient.setQueryData(
         wikiPageQuery(wiki, current.path).queryKey,

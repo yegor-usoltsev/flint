@@ -1,33 +1,32 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Route as purgeIssueRoute } from "~/routes/api/v1/trash/issues/$issueKey";
-import { Route as purgePageRoute } from "~/routes/api/v1/trash/wiki/$pageId";
-import { Route as restorePageRoute } from "~/routes/api/v1/wiki/$pageId/restore";
-import { Route as trashRoute } from "~/routes/api/v1/workspaces/$slug/trash";
-import { ApiError } from "~/server/api.server";
+import { isApiFailure, statusOf as statusByTag } from "~/contract/errors";
 import { db } from "~/server/db.server";
-import { createIssue, deleteIssue } from "~/server/legacy";
-import { addMember, createProject, createWorkspace } from "~/server/promises";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- spyOn needs the module namespace.
 import * as realtime from "~/server/realtime.server";
 import { deleteObjects, s3 } from "~/server/s3.server";
-import { purgeTrash } from "~/server/trash.server";
+
 import {
+  createUser,
+  resetDatabase,
+  sendApi,
+  sessionCookieFor,
+  stubGiteaUsers,
+} from "../../test/helpers";
+import {
+  addMember,
+  createIssue,
+  createProject,
+  createWorkspace,
+  deleteIssue,
   deletePage,
   getPage,
   listPages,
   purgePage,
+  purgeTrash,
   putPage,
   restorePage,
-} from "~/server/wiki.server";
-
-import {
-  callApi,
-  createUser,
-  resetDatabase,
-  sessionCookieFor,
-  stubGiteaUsers,
-} from "../../test/helpers";
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -72,20 +71,14 @@ const newIssue = async (actor: { userId: string }, title: string) =>
   });
 
 const trash = async (cookie: string, slug = "acme") =>
-  await callApi(trashRoute, cookie, "GET", `/api/v1/workspaces/${slug}/trash`, {
+  await sendApi(cookie, "GET", `/api/v1/workspaces/${slug}/trash`, {
     params: { slug },
   });
 
 const purgeIssue = async (cookie: string) =>
-  await callApi(
-    purgeIssueRoute,
-    cookie,
-    "DELETE",
-    "/api/v1/trash/issues/ENG-1",
-    {
-      params: { issueKey: "ENG-1" },
-    }
-  );
+  await sendApi(cookie, "DELETE", "/api/v1/trash/issues/ENG-1", {
+    params: { issueKey: "ENG-1" },
+  });
 
 test("deleted issues wait in the trash until an admin purges them", async () => {
   const { alice, aliceCookie, bobCookie, rootCookie, workspace } =
@@ -164,8 +157,7 @@ test("a deleted subtree frees its path and comes back beside what took it", asyn
 
   const folderId = folder[0]?.id ?? "";
 
-  const restored = await callApi(
-    restorePageRoute,
+  const restored = await sendApi(
     aliceCookie,
     "POST",
     `/api/v1/wiki/${folderId}/restore`,
@@ -191,13 +183,9 @@ test("a deleted subtree frees its path and comes back beside what took it", asyn
     body: { pages: [{ path: "guides/faq" }] },
   });
   expect(
-    await callApi(
-      restorePageRoute,
-      aliceCookie,
-      "POST",
-      `/api/v1/wiki/${folderId}/restore`,
-      { params: { pageId: folderId } }
-    )
+    await sendApi(aliceCookie, "POST", `/api/v1/wiki/${folderId}/restore`, {
+      params: { pageId: folderId },
+    })
   ).toMatchObject({ status: 404 });
 
   const [faq] = await db<{ id: string }[]>`
@@ -207,15 +195,9 @@ test("a deleted subtree frees its path and comes back beside what took it", asyn
   const faqId = faq?.id ?? "";
 
   const purge = async (cookie: string) =>
-    await callApi(
-      purgePageRoute,
-      cookie,
-      "DELETE",
-      `/api/v1/trash/wiki/${faqId}`,
-      {
-        params: { pageId: faqId },
-      }
-    );
+    await sendApi(cookie, "DELETE", `/api/v1/trash/wiki/${faqId}`, {
+      params: { pageId: faqId },
+    });
 
   expect(await purge(aliceCookie)).toMatchObject({ status: 403 });
   expect(await purge(rootCookie)).toMatchObject({ status: 204 });
@@ -261,7 +243,7 @@ const statusOf = async (run: Promise<void>) => {
 
     return 204;
   } catch (error) {
-    return error instanceof ApiError ? error.status : 500;
+    return isApiFailure(error) ? statusByTag[error._tag] : 500;
   }
 };
 

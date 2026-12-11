@@ -6,21 +6,8 @@ import * as v from "valibot";
 import type { Comment, IssueEvent } from "~/lib/api-types";
 import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
-import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { db } from "~/server/db.server";
-import {
-  addMember,
-  createLabel,
-  createProject,
-  createToken,
-  createWorkspace,
-  getProject,
-  removeMember,
-  revokeToken,
-} from "~/server/promises";
 
 import {
   appRequest,
@@ -33,6 +20,16 @@ import {
   stubGiteaUsers,
   sessionCookieFor,
 } from "../../test/helpers";
+import {
+  addMember,
+  createLabel,
+  createProject,
+  createToken,
+  createWorkspace,
+  getProject,
+  removeMember,
+  revokeToken,
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -775,13 +772,9 @@ test("working set pages keep every status and report the full count", async () =
 });
 
 const searchFor = async (auth: string, slug: string, query: string) =>
-  await callApi(
-    searchRoute,
-    auth,
-    "GET",
-    `/api/v1/workspaces/${slug}/search?${query}`,
-    { params: { slug } }
-  );
+  await sendApi(auth, "GET", `/api/v1/workspaces/${slug}/search?${query}`, {
+    params: { slug },
+  });
 
 test("search finds issues by key, title and text, and wiki pages", async () => {
   const { alice, aliceId, bob } = await setup();
@@ -823,8 +816,7 @@ test("comments: anyone in the workspace comments, only the author edits or delet
   const { alice, root } = await setup();
   const { issue } = await createIssue(alice, { title: "Discuss" });
 
-  const posted = await callApi(
-    commentsRoute,
+  const posted = await sendApi(
     alice,
     "POST",
     `/api/v1/issues/${issue.key}/comments`,
@@ -844,29 +836,20 @@ test("comments: anyone in the workspace comments, only the author edits or delet
     status: 201,
   });
   expect(
-    await callApi(
-      commentsRoute,
-      alice,
-      "POST",
-      `/api/v1/issues/${issue.key}/comments`,
-      { body: { body: " \n\t" }, params: { issueKey: issue.key } }
-    )
+    await sendApi(alice, "POST", `/api/v1/issues/${issue.key}/comments`, {
+      body: { body: " \n\t" },
+      params: { issueKey: issue.key },
+    })
   ).toMatchObject({
     body: { error: { code: "invalid_request" } },
     status: 400,
   });
 
   const commentCall = async (auth: string, method: string, body?: Body) =>
-    await callApi(
-      commentRoute,
-      auth,
-      method,
-      `/api/v1/comments/${comment.id}`,
-      {
-        body,
-        params: { commentId: comment.id },
-      }
-    );
+    await sendApi(auth, method, `/api/v1/comments/${comment.id}`, {
+      body,
+      params: { commentId: comment.id },
+    });
 
   expect(await commentCall(root, "GET")).toMatchObject({
     body: { author: { username: "alice" }, body: "    indented code\n" },
@@ -894,13 +877,9 @@ test("comments: anyone in the workspace comments, only the author edits or delet
   expect(await commentCall(alice, "DELETE")).toMatchObject({ status: 404 });
   expect(await commentCall(alice, "GET")).toMatchObject({ status: 404 });
   expect(
-    await callApi(
-      commentsRoute,
-      alice,
-      "GET",
-      `/api/v1/issues/${issue.key}/comments`,
-      { params: { issueKey: issue.key } }
-    )
+    await sendApi(alice, "GET", `/api/v1/issues/${issue.key}/comments`, {
+      params: { issueKey: issue.key },
+    })
   ).toMatchObject({ body: [], status: 200 });
   const kinds = await activity(alice, issue.key);
 
@@ -919,27 +898,17 @@ const commentWrite = async (
   method: string
 ) =>
   method === "POST"
-    ? await callApi(
-        commentsRoute,
-        auth,
-        method,
-        `/api/v1/issues/${issueKey}/comments`,
-        { body: { body: "New" }, params: { issueKey } }
-      )
-    : await callApi(
-        commentRoute,
-        auth,
-        method,
-        `/api/v1/comments/${commentId}`,
-        {
-          body: method === "PATCH" ? { body: "Edited", version: 1 } : undefined,
-          params: { commentId },
-        }
-      );
+    ? await sendApi(auth, method, `/api/v1/issues/${issueKey}/comments`, {
+        body: { body: "New" },
+        params: { issueKey },
+      })
+    : await sendApi(auth, method, `/api/v1/comments/${commentId}`, {
+        body: method === "PATCH" ? { body: "Edited", version: 1 } : undefined,
+        params: { commentId },
+      });
 
 const postComment = async (auth: string, issueKey: string) => {
-  const response = await callApi(
-    commentsRoute,
+  const response = await sendApi(
     auth,
     "POST",
     `/api/v1/issues/${issueKey}/comments`,
@@ -1099,16 +1068,10 @@ test("more stale comment edits than pool connections all get 409", async () => {
     Array.from(
       { length: 20 },
       async () =>
-        await callApi(
-          commentRoute,
-          alice,
-          "PATCH",
-          `/api/v1/comments/${comment.id}`,
-          {
-            body: { body: "Stale tab", version: 1 },
-            params: { commentId: comment.id },
-          }
-        )
+        await sendApi(alice, "PATCH", `/api/v1/comments/${comment.id}`, {
+          body: { body: "Stale tab", version: 1 },
+          params: { commentId: comment.id },
+        })
     )
   );
 
@@ -1126,13 +1089,10 @@ test("non-members cannot reach issues, comments, lists or the stream", async () 
     await sendApi(bob, "GET", `/api/v1/issues/${issue.key}/activity`, {
       params: { issueKey: issue.key },
     }),
-    await callApi(
-      commentsRoute,
-      bob,
-      "POST",
-      `/api/v1/issues/${issue.key}/comments`,
-      { body: { body: "Hi" }, params: { issueKey: issue.key } }
-    ),
+    await sendApi(bob, "POST", `/api/v1/issues/${issue.key}/comments`, {
+      body: { body: "Hi" },
+      params: { issueKey: issue.key },
+    }),
     await listIssues(bob),
     await postIssue(bob, { title: "Intruder" }),
     await sendApi(bob, "GET", "/api/v1/workspaces/acme/issues", {

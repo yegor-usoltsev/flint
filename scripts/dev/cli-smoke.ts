@@ -8,7 +8,8 @@ import * as v from "valibot";
 
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { createToken, revokeToken } from "~/server/promises";
+
+import { createToken, revokeToken } from "../../test/promises";
 
 const url = process.env["FLINT_URL"] ?? env.APP_URL;
 const binary = process.env["FLINT_BIN"] ?? "";

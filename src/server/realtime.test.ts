@@ -1,48 +1,42 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { deleteAttachment, uploadFile } from "~/server/attachments.server";
-import {
-  createComment,
-  deleteComment,
-  updateComment,
-} from "~/server/comments.server";
 import { db } from "~/server/db.server";
-import {
-  createIssue,
-  deleteIssue,
-  restoreIssue,
-  updateIssue,
-} from "~/server/legacy";
+// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
+import * as realtime from "~/server/realtime.server";
+
+import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 import {
   addMember,
+  createComment,
+  createIssue,
   createLabel,
   createProject,
   createWorkspace,
+  deleteComment,
+  deleteIssue,
   deleteLabel,
+  deletePageById,
   deleteProject,
   deleteWorkspace,
+  movePage,
+  patchPage,
+  purgeIssue,
+  purgePage,
+  putPage,
   removeLogo,
   removeMember,
+  restoreIssue,
+  restorePage,
+  restoreRevision,
   setLogo,
+  updateComment,
+  updateIssue,
   updateLabel,
   updateMember,
   updateProject,
   updateWorkspace,
-} from "~/server/promises";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
-import * as realtime from "~/server/realtime.server";
-import { purgeIssue } from "~/server/trash.server";
-import {
-  deletePageById,
-  movePage,
-  patchPage,
-  purgePage,
-  putPage,
-  restorePage,
-  restoreRevision,
-} from "~/server/wiki.server";
-
-import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -268,7 +262,7 @@ test("every change publishes its event only after its transaction commits", asyn
   await change(
     "restore revision",
     "wiki",
-    async () => await restoreRevision(root, page.id, "1")
+    async () => await restoreRevision(root, page.id, 1)
   );
   await change(
     "move page",

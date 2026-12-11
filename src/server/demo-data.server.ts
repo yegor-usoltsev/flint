@@ -1,15 +1,16 @@
 import { Effect } from "effect";
 import { generateNKeysBetween } from "fractional-indexing";
 
+import type { Actor } from "~/contract/auth";
 import { branchName } from "~/lib/branch";
 import { suggestKey } from "~/lib/workspace";
-import type { Actor } from "~/server/api.server";
 import { uploadFile } from "~/server/attachments.server";
-import { db } from "~/server/db.server";
+import { legacyCall } from "~/server/bridge";
+import { Db } from "~/server/db/db";
 import { env } from "~/server/env.server";
-import { createIssue } from "~/server/legacy";
+import { createIssue } from "~/server/issues/write";
 import { insertProject } from "~/server/projects";
-import { putPage } from "~/server/wiki.server";
+import { putPage } from "~/server/wiki/write";
 
 const screenshots = {
   board: "Project board",
@@ -159,32 +160,42 @@ More in ${guideLink}.`,
   },
 ];
 
-export const addDemoData = async (actor: Actor, slug: string, key: string) => {
-  const [user] = await db<{ username: string }[]>`
+export const addDemoData = Effect.fn("addDemoData")(function* (
+  actor: Actor,
+  slug: string,
+  key: string
+) {
+  const db = yield* Db;
+
+  const [user] = yield* db<{ username: string }>`
     select username from users where id = ${actor.userId}
   `;
 
   const branch = branchName(user?.username ?? "", `${key}-4`, prTitle);
   const target = { path: "getting-started", slug };
   const title = "Getting started with Flint";
-  const page = await putPage(actor, target, { title });
+  const page = yield* putPage(actor, target, { title });
 
   const images = new Map<string, string>();
 
   for (const [name, alt] of Object.entries(screenshots)) {
-    // oxlint-disable-next-line no-await-in-loop, react-doctor/async-await-in-loop -- A failed upload must leave none in flight for the workspace cleanup.
-    const attachment = await uploadFile(
-      actor,
-      { pageId: page.id },
-      new File([Bun.file(`assets/screenshots/${name}.webp`)], `${name}.webp`, {
-        type: "image/webp",
-      })
+    const attachment = yield* legacyCall(
+      async () =>
+        await uploadFile(
+          actor,
+          { pageId: page.id },
+          new File(
+            [Bun.file(`assets/screenshots/${name}.webp`)],
+            `${name}.webp`,
+            { type: "image/webp" }
+          )
+        )
     );
 
     images.set(name, `![${alt}](${attachment.url})`);
   }
 
-  await putPage(actor, target, {
+  yield* putPage(actor, target, {
     body: guide(key, branch, (name) => images.get(name) ?? ""),
   });
 
@@ -192,19 +203,18 @@ export const addDemoData = async (actor: Actor, slug: string, key: string) => {
   const sortKeys = generateNKeysBetween(null, null, issues.length);
 
   for (const [index, issue] of issues.entries()) {
-    // oxlint-disable-next-line no-await-in-loop, react-doctor/async-await-in-loop -- Issue numbers follow the steps' order.
-    await createIssue(actor, key, {
+    yield* createIssue(actor, key, {
       ...issue,
       assigneeId: actor.userId,
       labelIds: [],
       priority: 0,
-      sortKey: sortKeys[index],
+      sortKey: sortKeys[index] ?? "",
     });
   }
 
-  await db`
+  yield* db`
     update issues i set updated_at = i.updated_at - i.number * interval '1 second'
     from projects p
     where p.id = i.project_id and p.key = ${key}
   `;
-};
+});

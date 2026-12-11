@@ -10,7 +10,7 @@ import { Db } from "~/server/db/db";
 import { embeddingsEnabled } from "~/server/embeddings.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
-import { jevEnabled } from "~/server/jev.server";
+import { jevEnabled } from "~/server/triage";
 import { listWorkspaces } from "~/server/workspaces";
 
 type Profile = Omit<
@@ -36,7 +36,7 @@ export const getMe = Effect.fn("getMe")(function* (actor: Actor) {
   return {
     ...user,
     giteaUrl: config.gitea.publicUrl,
-    jev: jevEnabled(),
+    jev: yield* jevEnabled,
     semanticSearch: embeddingsEnabled(),
     trashDays: config.trashRetentionDays,
     workspaces: yield* listWorkspaces(actor),

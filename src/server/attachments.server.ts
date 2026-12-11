@@ -21,11 +21,15 @@ import {
   normalizedTypes,
   thumbnailOf,
 } from "~/server/images.server";
-import { findIssue, findProject, selectIssue } from "~/server/legacy";
+import {
+  findIssue,
+  findPageById,
+  findProject,
+  selectIssue,
+} from "~/server/legacy";
 import { perKey, roundRobin } from "~/server/limits.server";
 import { publish } from "~/server/realtime.server";
 import { deleteObjects, s3 } from "~/server/s3.server";
-import { findPageById } from "~/server/wiki.server";
 
 const multipartOverhead = 64 * 1024;
 const cacheControl = "private, max-age=3600";

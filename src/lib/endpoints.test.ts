@@ -5,31 +5,24 @@ import { HttpApiClient } from "effect/http-api";
 import { FlintApi } from "~/contract/api";
 import { api, apiUrl, flint, isNotFound } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
-import { endpointPath } from "~/lib/endpoints";
-import type { RequestOptions } from "~/lib/endpoints";
 
 import { flint as cliFlint } from "../../cli/client.ts";
 
 test("typed queries reach the URL", () => {
-  const search: RequestOptions<"GET /workspaces/:slug/search"> = {
-    params: { slug: "acme" },
-    query: { mode: "fts", q: "login" },
-  };
-
-  const issues = HttpApiClient.urlBuilder(FlintApi).issues.listProject({
-    params: { key: "ENG" },
-    query: { label: ["bug", "ui"], status: ["todo"] },
-  });
+  const urls = HttpApiClient.urlBuilder(FlintApi);
 
   expect(
-    endpointPath("GET /workspaces/:slug/search", search.params, search.query)
-  ).toEqual({
-    method: "GET",
-    path: "/workspaces/acme/search?mode=fts&q=login",
-  });
-  expect(issues).toBe(
-    "/api/v1/projects/ENG/issues?label=bug&label=ui&status=todo"
-  );
+    urls.search.search({
+      params: { slug: "acme" },
+      query: { mode: "fts", q: "login" },
+    })
+  ).toBe("/api/v1/workspaces/acme/search?mode=fts&q=login");
+  expect(
+    urls.issues.listProject({
+      params: { key: "ENG" },
+      query: { label: ["bug", "ui"], status: ["todo"] },
+    })
+  ).toBe("/api/v1/projects/ENG/issues?label=bug&label=ui&status=todo");
 });
 
 test("dot segments never reach a request path", async () => {
@@ -53,11 +46,13 @@ test("dot segments never reach a request path", async () => {
   fetches.mockRestore();
 
   expect(() =>
-    endpointPath("GET /workspaces/:slug/wiki/*", {
-      _splat: "docs/../../../me/tokens",
-      slug: "acme",
+    apiUrl().wiki.get({ params: { path: "..", slug: "acme" } })
+  ).toThrow("Invalid path parameter");
+  expect(
+    apiUrl().wiki.get({
+      params: { path: "docs/../../../me/tokens", slug: "acme" },
     })
-  ).toThrow("cannot be part of a request path");
+  ).toBe("/api/v1/workspaces/acme/wiki/docs%2F..%2F..%2F..%2Fme%2Ftokens");
   expect(
     apiUrl().members.remove({ params: { slug: "acme", username: "a..b" } })
   ).toBe("/api/v1/workspaces/acme/members/a..b");

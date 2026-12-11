@@ -788,12 +788,14 @@ const registerAttachments = (program: Command) => {
           };
         }
 
-        const page = await call(config, "GET /workspaces/:slug/wiki/*", {
-          params: {
-            _splat: options.page ?? "",
-            slug: await workspaceOf(config, options),
-          },
-        });
+        const params = {
+          path: options.page ?? "",
+          slug: await workspaceOf(config, options),
+        };
+
+        const page = await flint(config, (client) =>
+          client.wiki.get({ params })
+        );
 
         const attachments = await call(
           config,

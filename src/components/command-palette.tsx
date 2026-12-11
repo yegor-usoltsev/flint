@@ -70,7 +70,7 @@ import {
 import { useSidebar } from "~/components/ui/sidebar";
 import { WikiCreateCommands } from "~/components/wiki-actions";
 import { useMediaQuery } from "~/hooks/use-media-query";
-import { api, signOut, useMe } from "~/lib/api";
+import { flint, signOut, useMe } from "~/lib/api";
 import type {
   IssueSummary,
   SearchResults,
@@ -283,9 +283,9 @@ const useDebounced = (value: string, delay: number) => {
 
 const searchQuery = (slug: string, q: string, mode: "fts" | "hybrid") => ({
   enabled: q.length >= 2,
-  queryFn: async () =>
-    await api<SearchResults>(
-      `/workspaces/${slug}/search?${new URLSearchParams({ mode, q }).toString()}`
+  queryFn: async (): Promise<SearchResults> =>
+    await flint((client) =>
+      client.search.search({ params: { slug }, query: { mode, q } })
     ),
   queryKey: ["search", slug, mode, q],
   staleTime: 30_000,

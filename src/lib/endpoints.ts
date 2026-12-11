@@ -1,29 +1,4 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import type * as v from "valibot";
-
-import type {
-  Attachment,
-  Comment,
-  JevTriage,
-  SearchResults,
-  Trash,
-  WikiPage,
-  WikiPageSummary,
-  WikiRevision,
-  WikiRevisionSummary,
-} from "~/lib/api-types";
-import type {
-  CreateCommentSchema,
-  UpdateCommentSchema,
-} from "~/server/comments.server";
-import type { TriageSchema } from "~/server/jev.server";
-import type {
-  MovePageSchema,
-  PatchPageSchema,
-  PutPageSchema,
-} from "~/server/wiki.server";
-
-type In<Schema extends v.GenericSchema> = v.InferInput<Schema>;
+import type { Attachment } from "~/lib/api-types";
 
 type QueryValue = boolean | number | string | (number | string)[] | undefined;
 
@@ -31,69 +6,16 @@ type QueryMap = Partial<Record<string, QueryValue>>;
 
 export { maxIssueLimit, totalCountHeader } from "~/contract/issues";
 
-export interface SearchQuery {
-  limit?: number;
-  mode?: "fts" | "hybrid";
-  q: string;
-  type?: "all" | "issues" | "wiki";
-}
-
 export interface Endpoints {
   "DELETE /attachments/:attachmentId": { response: undefined };
-  "DELETE /comments/:commentId": { response: undefined };
-  "DELETE /trash/issues/:issueKey": { response: undefined };
-  "DELETE /trash/wiki/:pageId": { response: undefined };
-  "DELETE /wiki/:pageId": { response: undefined };
-  "DELETE /workspaces/:slug/wiki/*": { response: undefined };
-  "GET /comments/:commentId": { response: Comment };
   "GET /issues/:issueKey/attachments": { response: Attachment[] };
-  "GET /issues/:issueKey/comments": { response: Comment[] };
-  "GET /wiki/:pageId": { response: WikiPage };
   "GET /wiki/:pageId/attachments": { response: Attachment[] };
-  "GET /wiki/:pageId/revisions": { response: WikiRevisionSummary[] };
-  "GET /wiki/:pageId/revisions/:revision": { response: WikiRevision };
-  "GET /workspaces/:slug/search": {
-    query: SearchQuery;
-    response: SearchResults;
-  };
-  "GET /workspaces/:slug/trash": { response: Trash };
-  "GET /workspaces/:slug/wiki": {
-    query: { prefix?: string };
-    response: WikiPageSummary[];
-  };
-  "GET /workspaces/:slug/wiki/*": { response: WikiPage };
-  "PATCH /comments/:commentId": {
-    body: In<typeof UpdateCommentSchema>;
-    response: Comment;
-  };
-  "PATCH /workspaces/:slug/wiki/*": {
-    body: In<typeof PatchPageSchema>;
-    response: WikiPage;
-  };
   "POST /issues/:issueKey/attachments": {
     body: FormData;
     response: Attachment;
   };
-  "POST /issues/:issueKey/comments": {
-    body: In<typeof CreateCommentSchema>;
-    response: Comment;
-  };
   "POST /projects/:key/attachments": { body: FormData; response: Attachment };
-  "POST /projects/:key/triage": {
-    body: In<typeof TriageSchema>;
-    response: JevTriage;
-  };
   "POST /wiki/:pageId/attachments": { body: FormData; response: Attachment };
-  "POST /wiki/:pageId/move": {
-    body: In<typeof MovePageSchema>;
-    response: WikiPage;
-  };
-  "POST /wiki/:pageId/restore": { response: WikiPage };
-  "POST /wiki/:pageId/revisions/:revision/restore": { response: WikiPage };
-  "PUT /workspaces/:slug/wiki/*": {
-    body: In<typeof PutPageSchema>;
-    response: WikiPage;
-  };
 }
 
 export type Endpoint = keyof Endpoints;

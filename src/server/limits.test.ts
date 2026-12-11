@@ -2,7 +2,6 @@ import { expect, mock, spyOn, test } from "bun:test";
 
 import { checkHealth } from "~/server/health.server";
 import { perMinute, roundRobin } from "~/server/limits.server";
-import { createProject, createWorkspace } from "~/server/promises";
 import { s3 } from "~/server/s3.server";
 
 import {
@@ -12,6 +11,7 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import { createProject, createWorkspace } from "../../test/promises";
 
 test("the image queue takes turns between users, so one user's backlog does not hold up another", async () => {
   const queue = roundRobin();

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 import { LinkResolver } from "~/components/link-resolver";
-import { api } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type { WikiPage } from "~/lib/api-types";
 import { pageHead } from "~/lib/site";
 
@@ -10,8 +10,8 @@ const ResolveDoc = () => {
   const { pageId } = Route.useParams();
 
   const page = useQuery({
-    queryFn: async () =>
-      await api<WikiPage & { workspaceSlug: string }>(`/wiki/${pageId}`),
+    queryFn: async (): Promise<WikiPage> =>
+      await flint((client) => client.wiki.getById({ params: { pageId } })),
     queryKey: ["doc", pageId],
     refetchOnMount: "always",
   });

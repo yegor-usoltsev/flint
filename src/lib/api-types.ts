@@ -1,5 +1,6 @@
 import type { Types } from "effect";
 
+import type { Comment as ContractComment } from "~/contract/comments";
 import type {
   Issue as ContractIssue,
   IssueEvent as ContractIssueEvent,
@@ -22,108 +23,33 @@ import type {
 } from "~/contract/projects";
 import type { UserRef } from "~/contract/schemas";
 import type {
+  IssueHit as ContractIssueHit,
+  SearchResults as ContractSearchResults,
+  WikiPageHit as ContractWikiPageHit,
+} from "~/contract/search";
+import type {
   ApiToken as ContractApiToken,
   CreatedApiToken as ContractCreatedApiToken,
 } from "~/contract/tokens";
 import type {
+  Trash as ContractTrash,
+  TrashedIssue as ContractTrashedIssue,
+  TrashedPage as ContractTrashedPage,
+} from "~/contract/trash";
+import type { JevTriage as ContractJevTriage } from "~/contract/triage";
+import type {
+  WikiPage as ContractWikiPage,
+  WikiPageSummary as ContractWikiPageSummary,
+  WikiRevision as ContractWikiRevision,
+  WikiRevisionSummary as ContractWikiRevisionSummary,
+} from "~/contract/wiki";
+import type {
   Workspace as ContractWorkspace,
   WorkspaceRef as ContractWorkspaceRef,
 } from "~/contract/workspaces";
-import type { Priority } from "~/lib/priorities";
 
 export interface ApiErrorBody {
   error: { code: string; current?: unknown; message: string };
-}
-
-export interface JevTriage {
-  issue: Issue | null;
-  labelIds: string[];
-  priority: Priority | null;
-}
-
-export interface Comment {
-  author: UserRef;
-  body: string;
-  createdAt: string;
-  editedAt: string | null;
-  id: string;
-  issueId: string;
-  version: number;
-  viaApi: boolean;
-}
-
-export type WikiNodeKind = "folder" | "page";
-
-export interface WikiPageSummary {
-  id: string;
-  kind: WikiNodeKind;
-  path: string;
-  revision: number;
-  sortKey: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: UserRef;
-}
-
-export interface TrashedIssue {
-  deletedAt: string;
-  deletedBy: UserRef | null;
-  id: string;
-  key: string;
-  projectId: string;
-  purgeAt: string;
-  title: string;
-}
-
-export interface TrashedPage {
-  deletedAt: string;
-  deletedBy: UserRef | null;
-  descendants: number;
-  id: string;
-  kind: WikiNodeKind;
-  path: string;
-  purgeAt: string;
-  title: string;
-}
-
-export interface Trash {
-  issues: TrashedIssue[];
-  pages: TrashedPage[];
-}
-
-export interface WikiPage extends WikiPageSummary {
-  body: string;
-  createdAt: string;
-  workspaceSlug: string;
-}
-
-export interface WikiRevisionSummary {
-  author: UserRef;
-  createdAt: string;
-  revision: number;
-  title: string;
-  updatedAt: string;
-  viaApi: boolean;
-}
-
-export interface WikiRevision extends WikiRevisionSummary {
-  body: string;
-}
-
-export interface WikiPageHit {
-  id: string;
-  path: string;
-  score: number;
-  title: string;
-  updatedAt: string;
-}
-
-export type IssueHit = IssueSummary & { score: number };
-
-export interface SearchResults {
-  issues: IssueHit[];
-  pages: WikiPageHit[];
-  semantic: boolean;
 }
 
 export interface Attachment {
@@ -208,3 +134,29 @@ export type ApiToken = Types.Mutable<ContractApiToken>;
 export type CreatedApiToken = Types.Mutable<ContractCreatedApiToken>;
 
 export type Presence = Types.Mutable<ContractPresence>;
+
+export type Comment = Types.Mutable<ContractComment>;
+
+export type JevTriage = Types.Mutable<ContractJevTriage>;
+
+export type { WikiNodeKind } from "~/contract/wiki";
+
+export type WikiPageSummary = Types.Mutable<ContractWikiPageSummary>;
+
+export type WikiPage = Types.Mutable<ContractWikiPage>;
+
+export type WikiRevisionSummary = Types.Mutable<ContractWikiRevisionSummary>;
+
+export type WikiRevision = Types.Mutable<ContractWikiRevision>;
+
+export type TrashedIssue = Types.Mutable<ContractTrashedIssue>;
+
+export type TrashedPage = Types.Mutable<ContractTrashedPage>;
+
+export type Trash = Types.Mutable<ContractTrash>;
+
+export type IssueHit = Types.Mutable<ContractIssueHit>;
+
+export type WikiPageHit = Types.Mutable<ContractWikiPageHit>;
+
+export type SearchResults = Types.Mutable<ContractSearchResults>;

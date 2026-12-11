@@ -4,6 +4,7 @@ import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http";
 import { HttpApi, HttpApiBuilder } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
+import { CommentsHandlers } from "~/server/comments";
 import { AuthenticationLive } from "~/server/http/auth";
 import { finishResponse } from "~/server/http/compress";
 import { IssuesHandlers } from "~/server/issues/http";
@@ -14,7 +15,11 @@ import { PresenceHandlers } from "~/server/presence";
 import { ProjectsHandlers } from "~/server/projects";
 import { startServerRuntime } from "~/server/runtime";
 import type { ServerRuntime } from "~/server/runtime";
+import { SearchHandlers } from "~/server/search";
 import { TokensHandlers } from "~/server/tokens";
+import { TrashHandlers } from "~/server/trash";
+import { TriageHandlers } from "~/server/triage";
+import { WikiHandlers } from "~/server/wiki/http";
 import { WorkspacesHandlers } from "~/server/workspaces";
 
 const routes: { method: string; pattern: RegExp }[] = [];
@@ -56,13 +61,18 @@ const ApiRoutes = Layer.mergeAll(
 ).pipe(
   Layer.provide(
     Layer.mergeAll(
+      CommentsHandlers,
       IssuesHandlers,
       LabelsHandlers,
       MeHandlers,
       MembersHandlers,
       PresenceHandlers,
       ProjectsHandlers,
+      SearchHandlers,
       TokensHandlers,
+      TrashHandlers,
+      TriageHandlers,
+      WikiHandlers,
       WorkspacesHandlers
     )
   ),
@@ -103,8 +113,29 @@ const webHandler = async () => {
   return web;
 };
 
+const withWikiPath = (request: Request) => {
+  const url = new URL(request.url);
+  const segments = url.pathname.split("/");
+  const page = segments.slice(0, 6).join("/");
+
+  if (
+    segments.length <= 7 ||
+    !page.startsWith("/api/v1/workspaces/") ||
+    segments[5] !== "wiki"
+  ) {
+    return request;
+  }
+
+  url.pathname = `${page}/${segments.slice(6).join("%2F")}`;
+
+  return new Request(url, request);
+};
+
 export const handleApi = async (request: Request) => {
   const web = await webHandler();
 
-  return await finishResponse(request, await web.handler(request));
+  return await finishResponse(
+    request,
+    await web.handler(withWikiPath(request))
+  );
 };

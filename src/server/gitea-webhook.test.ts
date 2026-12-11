@@ -9,8 +9,6 @@ import { branchName } from "~/lib/branch";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
 import { db } from "~/server/db.server";
-import { createIssue } from "~/server/legacy";
-import { createProject, createWorkspace } from "~/server/promises";
 
 import {
   appRequest,
@@ -21,6 +19,11 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();

@@ -49,7 +49,7 @@ import {
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { WikiHistoryDialog } from "~/components/wiki-history";
-import { ApiError, request, useMe } from "~/lib/api";
+import { ApiError, flint, useMe } from "~/lib/api";
 import type { WikiNodeKind, WikiPageSummary } from "~/lib/api-types";
 import { copyText } from "~/lib/copy";
 import { newId } from "~/lib/ids";
@@ -181,10 +181,12 @@ const CreateForm = ({
 
   const create = useMutation({
     mutationFn: async () =>
-      await request("PUT /workspaces/:slug/wiki/*", {
-        body: { baseRevision: 0, id: newId(), kind, title: title.trim() },
-        params: { _splat: path, slug: wiki.slug },
-      }),
+      await flint((client) =>
+        client.wiki.put({
+          params: { path, slug: wiki.slug },
+          payload: { baseRevision: 0, id: newId(), kind, title: title.trim() },
+        })
+      ),
     onSuccess: async (page) => {
       setPage(queryClient, wiki, page);
       onDone();
@@ -298,14 +300,16 @@ const RenameForm = ({
         setPage(
           queryClient,
           wiki,
-          await request("PATCH /workspaces/:slug/wiki/*", {
-            body: {
-              baseRevision: moved.revision,
-              id: node.id,
-              title: title.trim(),
-            },
-            params: { _splat: moved.path, slug: wiki.slug },
-          })
+          await flint((client) =>
+            client.wiki.patch({
+              params: { path: moved.path, slug: wiki.slug },
+              payload: {
+                baseRevision: moved.revision,
+                id: node.id,
+                title: title.trim(),
+              },
+            })
+          )
         );
       }
 
@@ -428,9 +432,9 @@ const DeleteDialog = ({
   );
 
   const restore = async () => {
-    const page = await request("POST /wiki/:pageId/restore", {
-      params: { pageId: node.id },
-    });
+    const page = await flint((client) =>
+      client.wiki.restore({ params: { pageId: node.id } })
+    );
 
     await queryClient.invalidateQueries({
       queryKey: wikiPagesQuery(wiki).queryKey,
@@ -442,7 +446,9 @@ const DeleteDialog = ({
     mutationFn: async () => {
       const ids = subtreeIds(pages.data ?? [], node);
 
-      await request("DELETE /wiki/:pageId", { params: { pageId: node.id } });
+      await flint((client) =>
+        client.wiki.deleteById({ params: { pageId: node.id } })
+      );
 
       return ids;
     },
@@ -525,7 +531,9 @@ const copy = (text: string, what: string) => () => {
 };
 
 const savedBody = async (pageId: string) => {
-  const page = await request("GET /wiki/:pageId", { params: { pageId } });
+  const page = await flint((client) =>
+    client.wiki.getById({ params: { pageId } })
+  );
 
   return page.body;
 };

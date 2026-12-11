@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { db } from "~/server/db.server";
 import {
   backfillEmbeddings,
@@ -11,17 +10,21 @@ import {
   settleEmbeddings,
 } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { createIssue, updateIssue } from "~/server/legacy";
-import { createProject, createWorkspace } from "~/server/promises";
-import { putPage } from "~/server/wiki.server";
 
 import {
-  callApi,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+  putPage,
+  updateIssue,
+} from "../../test/promises";
 
 const live = process.env["LIVE_EMBEDDINGS"] === "1";
 const savedKey = env.EMBEDDING_API_KEY;
@@ -122,8 +125,7 @@ const SearchSchema = v.object({
 });
 
 const search = async (auth: string, query: string) => {
-  const response = await callApi(
-    searchRoute,
+  const response = await sendApi(
     auth,
     "GET",
     `/api/v1/workspaces/acme/search?${query}`,
@@ -338,8 +340,7 @@ test.skipIf(live)("scores rank issues and pages on one scale", async () => {
   );
   await settleEmbeddings();
 
-  const response = await callApi(
-    searchRoute,
+  const response = await sendApi(
     auth,
     "GET",
     "/api/v1/workspaces/acme/search?q=payment%20webhooks",

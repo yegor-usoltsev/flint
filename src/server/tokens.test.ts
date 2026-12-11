@@ -3,20 +3,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as pageRoute } from "~/routes/api/v1/wiki/$pageId/index";
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { createComment } from "~/server/comments.server";
-import { createIssue } from "~/server/legacy";
-import {
-  addMember,
-  createProject,
-  createToken,
-  createWorkspace,
-  deleteWorkspace,
-} from "~/server/promises";
-import { putPage } from "~/server/wiki.server";
 
 import {
   callApi,
@@ -26,6 +13,16 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  addMember,
+  createComment,
+  createIssue,
+  createProject,
+  createToken,
+  createWorkspace,
+  deleteWorkspace,
+  putPage,
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -93,19 +90,9 @@ test("a workspace token sees only its workspace, even for an instance admin", as
       sendApi(auth, "GET", "/api/v1/projects/OPS"),
       sendApi(auth, "GET", "/api/v1/issues/OPS-1"),
       sendApi(auth, "PATCH", "/api/v1/issues/OPS-1", { body: { title: "x" } }),
-      callApi(commentRoute, auth, "DELETE", "/", {
-        params: { commentId: comment.id },
-      }),
-      callApi(pageRoute, auth, "GET", "/", { params: { pageId: page.id } }),
-      callApi(
-        searchRoute,
-        auth,
-        "GET",
-        "/api/v1/workspaces/globex/search?q=x",
-        {
-          params: { slug: "globex" },
-        }
-      ),
+      sendApi(auth, "DELETE", `/api/v1/comments/${comment.id}`),
+      sendApi(auth, "GET", `/api/v1/wiki/${page.id}`),
+      sendApi(auth, "GET", "/api/v1/workspaces/globex/search?q=x"),
       callApi(streamRoute, auth, "GET", "/", { params: { slug: "globex" } }),
     ]);
 
@@ -196,13 +183,7 @@ test("a token for several workspaces reaches exactly those", async () => {
 
   expect(reached.map(({ status }) => status)).toEqual([200, 200, 404]);
   expect(
-    await callApi(
-      searchRoute,
-      auth,
-      "GET",
-      "/api/v1/workspaces/initech/search?q=x",
-      { params: { slug: "initech" } }
-    )
+    await sendApi(auth, "GET", "/api/v1/workspaces/initech/search?q=x")
   ).toMatchObject({ status: 404 });
   expect(
     await callApi(streamRoute, auth, "GET", "/", {

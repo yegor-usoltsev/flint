@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
@@ -155,11 +155,12 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
   );
 
   if (demoKey !== null) {
-    yield* Effect.tryPromise(async () => {
-      await addDemoData(actor, slug, demoKey);
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.andThen(deleteWorkspace(actor, slug), Effect.die(error))
+    yield* addDemoData(actor, slug, demoKey).pipe(
+      Effect.catchCause((cause) =>
+        Effect.andThen(
+          Effect.ignore(deleteWorkspace(actor, slug)),
+          Effect.die(Cause.squash(cause))
+        )
       )
     );
   }

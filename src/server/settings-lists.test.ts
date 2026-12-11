@@ -1,21 +1,23 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { isApiFailure, statusOf } from "~/contract/errors";
-import { createIssue, deleteIssue, updateIssue } from "~/server/legacy";
+
+import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 import {
   addMember,
+  createIssue,
   createLabel,
   createProject,
   createWorkspace,
+  deleteIssue,
   getProject,
   listLabels,
   listMembers,
   listProjects,
+  updateIssue,
   updateLabel,
   updateProject,
-} from "~/server/promises";
-
-import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();

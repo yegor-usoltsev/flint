@@ -12,22 +12,25 @@ import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
 import type { Actor } from "~/server/api.server";
 import { uploadFile } from "~/server/attachments.server";
-import { createComment } from "~/server/comments.server";
 import { db } from "~/server/db.server";
 import { settleEmbeddings } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { createIssue, deleteIssue, updateIssue } from "~/server/legacy";
+import { signIn } from "~/server/users.server";
+
 import {
   addMember,
+  createComment,
+  createIssue,
   createLabel,
   createProject,
   createWorkspace,
+  deleteIssue,
+  deletePage,
   deleteWorkspace,
   listLabels,
-} from "~/server/promises";
-import { signIn } from "~/server/users.server";
-import { deletePage, putPage } from "~/server/wiki.server";
-
+  putPage,
+  updateIssue,
+} from "../../test/promises";
 import { GiteaEnvSchema, giteaClient } from "../gitea-client";
 import { setExternalTracker } from "../gitea-external-tracker";
 

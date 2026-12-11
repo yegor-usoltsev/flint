@@ -12,10 +12,7 @@ import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
 import { env } from "~/server/env.server";
-import { createIssue, deleteIssue } from "~/server/legacy";
-import { addMember, createProject, createWorkspace } from "~/server/promises";
 import { deleteObjects, s3 } from "~/server/s3.server";
-import { deletePage, purgePage, putPage } from "~/server/wiki.server";
 import { replaceLogo } from "~/server/workspaces";
 
 import {
@@ -29,6 +26,16 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  addMember,
+  createIssue,
+  createProject,
+  createWorkspace,
+  deleteIssue,
+  deletePage,
+  purgePage,
+  putPage,
+} from "../../test/promises";
 import { runTest } from "../../test/runtime";
 
 const storedKeys = async () => {

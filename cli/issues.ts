@@ -581,10 +581,11 @@ const createIssue = async (options: CreateOptions): Promise<Output> => {
     (body.priority === undefined || body.labelIds.length === 0)
   ) {
     try {
-      const suggestion = await call(
-        lookup.config,
-        "POST /projects/:key/triage",
-        { body: { description, title: options.title }, params: { key } }
+      const suggestion = await flint(lookup.config, (client) =>
+        client.triage.triage({
+          params: { key },
+          payload: present({ description, title: options.title }),
+        })
       );
 
       body.priority ??= suggestion.priority ?? undefined;
@@ -626,9 +627,9 @@ const viewIssue = async (
     return issueOutput(lookup, issue);
   }
 
-  const comments = await call(lookup.config, "GET /issues/:issueKey/comments", {
-    params,
-  });
+  const comments = await flint(lookup.config, (client) =>
+    client.comments.list({ params })
+  );
 
   return {
     result: { ...issue, comments },
@@ -966,10 +967,11 @@ export const registerIssues = (program: Command) => {
       action(async (key: string) => {
         const lookup = lookups(await readConfig());
 
-        const { issue: triaged } = await call(
-          lookup.config,
-          "POST /projects/:key/triage",
-          { body: { issueKey: key }, params: { key: projectKeyOf(key) } }
+        const { issue: triaged } = await flint(lookup.config, (client) =>
+          client.triage.triage({
+            params: { key: projectKeyOf(key) },
+            payload: { issueKey: key },
+          })
         );
 
         return issueOutput(
@@ -1035,12 +1037,8 @@ export const registerIssues = (program: Command) => {
     .argument(...keyArgument)
     .action(
       action(async (key: string) => {
-        const comments = await call(
-          await readConfig(),
-          "GET /issues/:issueKey/comments",
-          {
-            params: { issueKey: key },
-          }
+        const comments = await flint(await readConfig(), (client) =>
+          client.comments.list({ params: { issueKey: key } })
         );
 
         return { result: comments, text: () => commentText(comments) };
@@ -1055,13 +1053,13 @@ export const registerIssues = (program: Command) => {
       .argument("[text...]", "comment text (Markdown)")
   ).action(
     action(async (key: string, words: string[], options: PropertyOptions) => {
-      const created = await call(
-        await readConfig(),
-        "POST /issues/:issueKey/comments",
-        {
-          body: { body: await requireText(options, words) },
+      const body = await requireText(options, words);
+
+      const created = await flint(await readConfig(), (client) =>
+        client.comments.create({
           params: { issueKey: key },
-        }
+          payload: { body },
+        })
       );
 
       return {
@@ -1079,13 +1077,10 @@ export const registerIssues = (program: Command) => {
       .argument("[text...]", "new text (Markdown)")
   ).action(
     action(async (id: string, words: string[], options: PropertyOptions) => {
-      const edited = await call(
-        await readConfig(),
-        "PATCH /comments/:commentId",
-        {
-          body: { body: await requireText(options, words) },
-          params: { commentId: id },
-        }
+      const body = await requireText(options, words);
+
+      const edited = await flint(await readConfig(), (client) =>
+        client.comments.update({ params: { commentId: id }, payload: { body } })
       );
 
       return { result: edited, text: () => `Edited comment ${id}` };
@@ -1100,9 +1095,9 @@ export const registerIssues = (program: Command) => {
     .action(
       action(async (id: string, options: { yes?: boolean }) => {
         await confirm(`Delete comment ${id}?`, options.yes);
-        await call(await readConfig(), "DELETE /comments/:commentId", {
-          params: { commentId: id },
-        });
+        await flint(await readConfig(), (client) =>
+          client.comments.delete({ params: { commentId: id } })
+        );
 
         return { result: { deleted: id }, text: () => `Deleted comment ${id}` };
       })

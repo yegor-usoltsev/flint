@@ -43,7 +43,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { toast } from "~/components/ui/toast";
 import { UserAvatar } from "~/components/user-avatar";
-import { flint, request, useMe } from "~/lib/api";
+import { flint, useMe } from "~/lib/api";
 import type { TrashedIssue, TrashedPage, UserRef } from "~/lib/api-types";
 import { formatDate } from "~/lib/issue-view";
 import { notifyError } from "~/lib/notify";
@@ -316,9 +316,9 @@ const IssueRow = ({
   const purge = useTrashAction(
     slug,
     async () => {
-      await request("DELETE /trash/issues/:issueKey", {
-        params: { issueKey: issue.key },
-      });
+      await flint((client) =>
+        client.trash.purgeIssue({ params: { issueKey: issue.key } })
+      );
     },
     {
       failure: `Could not delete ${issue.key}`,
@@ -386,9 +386,9 @@ const PageRow = ({
   const restore = useTrashAction(
     slug,
     async () => {
-      await request("POST /wiki/:pageId/restore", {
-        params: { pageId: page.id },
-      });
+      await flint((client) =>
+        client.wiki.restore({ params: { pageId: page.id } })
+      );
     },
     {
       failure: `Could not restore ${page.title}`,
@@ -400,9 +400,9 @@ const PageRow = ({
   const purge = useTrashAction(
     slug,
     async () => {
-      await request("DELETE /trash/wiki/:pageId", {
-        params: { pageId: page.id },
-      });
+      await flint((client) =>
+        client.trash.purgePage({ params: { pageId: page.id } })
+      );
     },
     {
       failure: `Could not delete ${page.title}`,

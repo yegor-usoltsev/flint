@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { createIssue } from "~/server/legacy";
-import { createProject, createWorkspace } from "~/server/promises";
-
 import {
   appRequest,
   createUser,
@@ -12,6 +9,11 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+} from "../../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();

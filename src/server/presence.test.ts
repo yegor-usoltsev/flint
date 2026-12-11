@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { isApiFailure, statusOf } from "~/contract/errors";
+// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
+import * as realtime from "~/server/realtime.server";
+
+import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 import {
   addMember,
   createWorkspace,
@@ -8,11 +12,7 @@ import {
   presenceTtlMs,
   sweepPresence,
   updatePresence,
-} from "~/server/promises";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
-import * as realtime from "~/server/realtime.server";
-
-import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
+} from "../../test/promises";
 
 const issueId = "01a1abf7-471a-72d0-9d84-03cee588953d";
 const projectId = "01a1761a-d79c-72ae-aa56-1c8b5eeb281c";

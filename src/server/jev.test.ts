@@ -3,25 +3,25 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import type { Body } from "~/lib/endpoints";
-import { Route as triageRoute } from "~/routes/api/v1/projects/$key/triage";
+import type { TriageSchema } from "~/contract/triage";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import {
-  createIssue,
-  deleteIssue,
-  listIssueEvents,
-  updateIssue,
-} from "~/server/legacy";
-import { createProject, createWorkspace } from "~/server/promises";
 
 import {
   createUser,
-  callApi,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+  deleteIssue,
+  listIssueEvents,
+  updateIssue,
+} from "../../test/promises";
 
 const live = process.env["LIVE_JEV"] === "1";
 const savedKey = env.JEV_API_KEY;
@@ -126,11 +126,8 @@ const setup = async () => {
   return { auth: await sessionCookieFor(rootId), labelId, root };
 };
 
-const triage = async (auth: string, body: Body<"POST /projects/:key/triage">) =>
-  await callApi(triageRoute, auth, "POST", "/api/v1/projects/eng/triage", {
-    body,
-    params: { key: "eng" },
-  });
+const triage = async (auth: string, body: typeof TriageSchema.Type) =>
+  await sendApi(auth, "POST", "/api/v1/projects/eng/triage", { body });
 
 test.skipIf(live)(
   "Jev suggests the confident priority and labels for a draft",

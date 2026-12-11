@@ -57,7 +57,7 @@ import {
 import { UserAvatar } from "~/components/user-avatar";
 import { activityFeed } from "~/lib/activity";
 import type { ActivityItem } from "~/lib/activity";
-import { ApiError, api, useMe } from "~/lib/api";
+import { ApiError, flint, useMe } from "~/lib/api";
 import type {
   Comment,
   Issue,
@@ -387,10 +387,12 @@ const CommentItem = ({
 
   const save = useMutation({
     mutationFn: async ({ body, version }: { body: string; version: number }) =>
-      await api<Comment>(`/comments/${comment.id}`, {
-        body: { body, version },
-        method: "PATCH",
-      }),
+      await flint((client) =>
+        client.comments.update({
+          params: { commentId: comment.id },
+          payload: { body, version },
+        })
+      ),
     onMutate: ({ body, version }) => {
       cache.update((comments) =>
         comments.map((item) =>
@@ -449,7 +451,9 @@ const CommentItem = ({
 
   const remove = useMutation({
     mutationFn: async () => {
-      await api(`/comments/${comment.id}`, { method: "DELETE" });
+      await flint((client) =>
+        client.comments.delete({ params: { commentId: comment.id } })
+      );
     },
     onError: async (error) => {
       notifyError("Could not delete the comment")(error);
@@ -634,10 +638,12 @@ const CommentBox = ({ issue }: { issue: Issue }) => {
 
   const create = useMutation({
     mutationFn: async (comment: Comment) =>
-      await api<Comment>(`/issues/${issue.key}/comments`, {
-        body: { body: comment.body, id: comment.id },
-        method: "POST",
-      }),
+      await flint((client) =>
+        client.comments.create({
+          params: { issueKey: issue.key },
+          payload: { body: comment.body, id: comment.id },
+        })
+      ),
     onMutate: (comment) => {
       cache.update((comments) => [...comments, comment]);
       setBody(null);

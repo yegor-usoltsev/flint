@@ -7,37 +7,13 @@ import { HttpApi } from "effect/http-api";
 import { FlintApi } from "~/contract/api";
 import type { Endpoint } from "~/lib/endpoints";
 import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmentId";
-import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
 import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
-import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
 import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
-import { Route as projectTriageRoute } from "~/routes/api/v1/projects/$key/triage";
-import { Route as trashIssueRoute } from "~/routes/api/v1/trash/issues/$issueKey";
-import { Route as trashPageRoute } from "~/routes/api/v1/trash/wiki/$pageId";
 import { Route as pageAttachmentsRoute } from "~/routes/api/v1/wiki/$pageId/attachments";
-import { Route as pageRoute } from "~/routes/api/v1/wiki/$pageId/index";
-import { Route as moveRoute } from "~/routes/api/v1/wiki/$pageId/move";
-import { Route as pageRestoreRoute } from "~/routes/api/v1/wiki/$pageId/restore";
-import { Route as revisionRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/index";
-import { Route as revisionRestoreRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/restore";
-import { Route as revisionsRoute } from "~/routes/api/v1/wiki/$pageId/revisions/index";
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { Route as trashRoute } from "~/routes/api/v1/workspaces/$slug/trash";
-import { Route as wikiPathRoute } from "~/routes/api/v1/workspaces/$slug/wiki/$";
-import { Route as wikiRoute } from "~/routes/api/v1/workspaces/$slug/wiki/index";
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { uploadAttachment } from "~/server/attachments.server";
-import { createComment } from "~/server/comments.server";
 import { db } from "~/server/db.server";
-import { createIssue, deleteIssue } from "~/server/legacy";
-import {
-  addMember,
-  createProject,
-  createToken,
-  createWorkspace,
-} from "~/server/promises";
-import { deletePage, putPage } from "~/server/wiki.server";
 
 import {
   appRequest,
@@ -48,6 +24,17 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  addMember,
+  createComment,
+  createIssue,
+  createProject,
+  createToken,
+  createWorkspace,
+  deleteIssue,
+  deletePage,
+  putPage,
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -64,7 +51,6 @@ interface RouteCall {
   body?: object;
   file?: true;
   params: Record<string, string>;
-  query?: string;
   route: Route;
 }
 
@@ -197,6 +183,9 @@ const contractCalls = (
   const label = `/api/v1/labels/${ids.labelId}`;
   const member = `${workspace}/members/alice`;
   const token = `/api/v1/me/tokens/${ids.tokenId}`;
+  const comment = `/api/v1/comments/${ids.commentId}`;
+  const page = `/api/v1/wiki/${ids.pageId}`;
+  const wikiPath = `${workspace}/wiki/plans`;
 
   return {
     "DELETE /api/v1/labels/:labelId": { path: label },
@@ -263,121 +252,92 @@ const contractCalls = (
       body: issueBody,
       path: "/api/v1/projects/ENG/issues",
     },
+    "DELETE /api/v1/comments/:commentId": { path: comment },
+    "GET /api/v1/comments/:commentId": { path: comment },
+    "PATCH /api/v1/comments/:commentId": {
+      body: { body: "edited" },
+      path: comment,
+    },
+    "GET /api/v1/issues/:issueKey/comments": { path: `${issue}/comments` },
+    "POST /api/v1/issues/:issueKey/comments": {
+      body: { body: "spam" },
+      path: `${issue}/comments`,
+    },
+    "POST /api/v1/projects/:key/triage": {
+      body: { title: "Sort me" },
+      path: `${project}/triage`,
+    },
+    "GET /api/v1/workspaces/:slug/search": {
+      path: `${workspace}/search?q=secret`,
+    },
+    "GET /api/v1/workspaces/:slug/trash": { path: `${workspace}/trash` },
+    "DELETE /api/v1/trash/issues/:issueKey": {
+      path: `/api/v1/trash/issues/${ids.trashedKey}`,
+    },
+    "DELETE /api/v1/trash/wiki/:pageId": {
+      path: `/api/v1/trash/wiki/${ids.oldPageId}`,
+    },
+    "GET /api/v1/workspaces/:slug/wiki": { path: `${workspace}/wiki` },
+    "DELETE /api/v1/workspaces/:slug/wiki/:path": { path: wikiPath },
+    "GET /api/v1/workspaces/:slug/wiki/:path": { path: wikiPath },
+    "PATCH /api/v1/workspaces/:slug/wiki/:path": {
+      body: { append: "taken" },
+      path: wikiPath,
+    },
+    "PUT /api/v1/workspaces/:slug/wiki/:path": {
+      body: { body: "taken" },
+      path: wikiPath,
+    },
+    "DELETE /api/v1/wiki/:pageId": { path: page },
+    "GET /api/v1/wiki/:pageId": { path: page },
+    "GET /api/v1/wiki/:pageId/revisions": { path: `${page}/revisions` },
+    "GET /api/v1/wiki/:pageId/revisions/:revision": {
+      path: `${page}/revisions/1`,
+    },
+    "POST /api/v1/wiki/:pageId/move": {
+      body: { path: "moved" },
+      path: `${page}/move`,
+    },
+    "POST /api/v1/wiki/:pageId/restore": {
+      path: `/api/v1/wiki/${ids.oldPageId}/restore`,
+    },
+    "POST /api/v1/wiki/:pageId/revisions/:revision/restore": {
+      path: `${page}/revisions/1/restore`,
+    },
   };
 };
 
 const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
-  const slug = { slug: "acme" };
-  const key = { key: "ENG" };
   const issueKey = { issueKey: ids.issueKey };
   const pageId = { pageId: ids.pageId };
-  const revision = { ...pageId, revision: "1" };
-  const wikiPath = { _splat: "plans", slug: "acme" };
 
   return {
     "DELETE /attachments/:attachmentId": {
       params: { attachmentId: ids.attachmentId },
       route: attachmentRoute,
     },
-    "DELETE /comments/:commentId": {
-      params: { commentId: ids.commentId },
-      route: commentRoute,
-    },
-    "DELETE /trash/issues/:issueKey": {
-      params: { issueKey: ids.trashedKey },
-      route: trashIssueRoute,
-    },
-    "DELETE /trash/wiki/:pageId": {
-      params: { pageId: ids.oldPageId },
-      route: trashPageRoute,
-    },
-    "DELETE /wiki/:pageId": { params: pageId, route: pageRoute },
-    "DELETE /workspaces/:slug/wiki/*": {
-      params: wikiPath,
-      route: wikiPathRoute,
-    },
-    "GET /comments/:commentId": {
-      params: { commentId: ids.commentId },
-      route: commentRoute,
-    },
     "GET /issues/:issueKey/attachments": {
       params: issueKey,
       route: issueAttachmentsRoute,
     },
-    "GET /issues/:issueKey/comments": {
-      params: issueKey,
-      route: commentsRoute,
-    },
-    "GET /wiki/:pageId": { params: pageId, route: pageRoute },
     "GET /wiki/:pageId/attachments": {
       params: pageId,
       route: pageAttachmentsRoute,
-    },
-    "GET /wiki/:pageId/revisions": { params: pageId, route: revisionsRoute },
-    "GET /wiki/:pageId/revisions/:revision": {
-      params: revision,
-      route: revisionRoute,
-    },
-    "GET /workspaces/:slug/search": {
-      params: slug,
-      query: "?q=secret",
-      route: searchRoute,
-    },
-    "GET /workspaces/:slug/trash": { params: slug, route: trashRoute },
-    "GET /workspaces/:slug/wiki": { params: slug, route: wikiRoute },
-    "GET /workspaces/:slug/wiki/*": { params: wikiPath, route: wikiPathRoute },
-    "PATCH /comments/:commentId": {
-      body: { body: "edited" },
-      params: { commentId: ids.commentId },
-      route: commentRoute,
-    },
-    "PATCH /workspaces/:slug/wiki/*": {
-      body: { append: "taken" },
-      params: wikiPath,
-      route: wikiPathRoute,
     },
     "POST /issues/:issueKey/attachments": {
       file: true,
       params: issueKey,
       route: issueAttachmentsRoute,
     },
-    "POST /issues/:issueKey/comments": {
-      body: { body: "spam" },
-      params: issueKey,
-      route: commentsRoute,
-    },
     "POST /projects/:key/attachments": {
       file: true,
-      params: key,
+      params: { key: "ENG" },
       route: projectAttachmentsRoute,
-    },
-    "POST /projects/:key/triage": {
-      body: { title: "Sort me" },
-      params: key,
-      route: projectTriageRoute,
     },
     "POST /wiki/:pageId/attachments": {
       file: true,
       params: pageId,
       route: pageAttachmentsRoute,
-    },
-    "POST /wiki/:pageId/move": {
-      body: { path: "moved" },
-      params: pageId,
-      route: moveRoute,
-    },
-    "POST /wiki/:pageId/restore": {
-      params: { pageId: ids.oldPageId },
-      route: pageRestoreRoute,
-    },
-    "POST /wiki/:pageId/revisions/:revision/restore": {
-      params: revision,
-      route: revisionRestoreRoute,
-    },
-    "PUT /workspaces/:slug/wiki/*": {
-      body: { body: "taken" },
-      params: wikiPath,
-      route: wikiPathRoute,
     },
   };
 };
@@ -428,7 +388,7 @@ const send = async (auth: string, endpoint: string, call: Call) => {
       ? await fetchApi(appRequest(call.path, init))
       : await callRoute(
           call.route,
-          appRequest(`/api/v1/access${call.query ?? ""}`, init),
+          appRequest("/api/v1/access", init),
           call.params
         );
 

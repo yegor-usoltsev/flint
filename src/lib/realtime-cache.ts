@@ -8,7 +8,7 @@ import type {
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { ApiError, flint, request } from "~/lib/api";
+import { ApiError, flint } from "~/lib/api";
 import type {
   Comment,
   Issue,
@@ -406,9 +406,9 @@ const withComment = (
 
 const loadComment = async (id: string) => {
   try {
-    return await request("GET /comments/:commentId", {
-      params: { commentId: id },
-    });
+    return await flint((client) =>
+      client.comments.get({ params: { commentId: id } })
+    );
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       return null;

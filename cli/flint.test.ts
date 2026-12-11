@@ -36,7 +36,7 @@ let errors: string[] = [];
 const stubApi = (answers: Record<string, Answer>) => {
   const fake = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    const route = `${request.method} ${new URL(request.url).pathname.replace("/api/v1", "")}`;
+    const route = `${request.method} ${decodeURIComponent(new URL(request.url).pathname).replace("/api/v1", "")}`;
 
     requests.push(`${route} ${await request.clone().text()}`.trim());
 
@@ -113,6 +113,7 @@ const bugId = "01a10000-0000-7000-8000-00000000000a";
 const docsId = "01a10000-0000-7000-8000-00000000000b";
 const todoId = "01a10000-0000-7000-8000-00000000000c";
 const aliceId = "01a10000-0000-7000-8000-00000000000d";
+const pageOneId = "01a10000-0000-7000-8000-00000000000e";
 
 const summary = (key: string, fields: Fields = {}) => ({
   assigneeId: null,
@@ -149,6 +150,36 @@ const reply =
   (body: Json, status = 200): Answer =>
   () =>
     Response.json(body, { status });
+
+const userRef = (username: string) => ({
+  avatarUrl: "",
+  displayName: username,
+  id: username,
+  username,
+});
+
+const wikiPage = (
+  fields: {
+    body?: string;
+    id?: string;
+    path?: string;
+    revision?: number;
+    title?: string;
+  } = {}
+) => ({
+  body: "",
+  createdAt: "2026-01-01T00:00:00Z",
+  id: pageOneId,
+  kind: "page" as const,
+  path: "guides/old",
+  revision: 1,
+  sortKey: "a0",
+  title: "Old",
+  updatedAt: "2026-01-01T00:00:00Z",
+  updatedBy: userRef("alice"),
+  workspaceSlug: "acme",
+  ...fields,
+});
 
 const echo =
   (key: string): Answer =>
@@ -606,7 +637,7 @@ test("text from the server cannot steer the terminal", async () => {
     "GET /projects/ENG": project,
     "GET /workspaces/acme/labels": labels,
     "GET /workspaces/acme/members": reply([]),
-    "GET /workspaces/acme/wiki/guides/old": reply({ body, id: "p1" }),
+    "GET /workspaces/acme/wiki/guides/old": reply(wikiPage({ body })),
   });
 
   const { argv } = process;
@@ -892,12 +923,8 @@ test("uploads check every path first and a failure lists the finished uploads", 
   });
 });
 
-const moved = (revision: number) => ({
-  id: "p1",
-  path: "guides/moved",
-  revision,
-  workspaceSlug: "acme",
-});
+const moved = (revision: number) =>
+  wikiPage({ path: "guides/moved", revision });
 
 test("wiki attach --inline appends to the page by id, wherever it moved", async () => {
   await withFiles(async (directory) => {
@@ -905,12 +932,12 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
     let patches = 0;
 
     stubApi({
-      "GET /wiki/p1": () => {
+      [`GET /wiki/${pageOneId}`]: () => {
         reads += 1;
 
         return Response.json(moved(reads + 1));
       },
-      "GET /workspaces/acme/wiki/guides/old": reply({ id: "p1" }),
+      "GET /workspaces/acme/wiki/guides/old": reply(wikiPage()),
       "PATCH /workspaces/acme/wiki/guides/moved": () => {
         patches += 1;
 
@@ -921,7 +948,7 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
             )
           : Response.json(moved(4));
       },
-      "POST /wiki/p1/attachments": reply(attachment("one"), 201),
+      [`POST /wiki/${pageOneId}/attachments`]: reply(attachment("one"), 201),
     });
 
     expect(
@@ -936,8 +963,8 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
       )
     ).toBe(0);
     expect(requests.filter((line) => line.startsWith("PATCH"))).toEqual([
-      'PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":2,"id":"p1"}',
-      'PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":3,"id":"p1"}',
+      `PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":2,"id":"${pageOneId}"}`,
+      `PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":3,"id":"${pageOneId}"}`,
     ]);
     expect(JSON.parse(printed.join(""))).toMatchObject({
       attachments: [attachment("one")],
@@ -1012,11 +1039,11 @@ test("a network failure during uploads still lists the finished uploads", async 
     let uploads = 0;
 
     stubApi({
-      "GET /workspaces/acme/wiki/guides/old": reply({ id: "p1" }),
+      "GET /workspaces/acme/wiki/guides/old": reply(wikiPage()),
       "PATCH /workspaces/acme/wiki/guides/moved": () => {
         throw new TypeError("fetch failed");
       },
-      "GET /wiki/p1": reply(moved(2)),
+      [`GET /wiki/${pageOneId}`]: reply(moved(2)),
       "POST /issues/ENG-1/attachments": () => {
         uploads += 1;
 
@@ -1026,7 +1053,7 @@ test("a network failure during uploads still lists the finished uploads", async 
 
         return Response.json(attachment("one"), { status: 201 });
       },
-      "POST /wiki/p1/attachments": reply(attachment("one"), 201),
+      [`POST /wiki/${pageOneId}/attachments`]: reply(attachment("one"), 201),
     });
 
     const a = path.join(directory, "a.txt");
@@ -1051,8 +1078,8 @@ test("a network failure during uploads still lists the finished uploads", async 
 test("a failed wiki append still reports the uploaded attachments", async () => {
   await withFiles(async (directory) => {
     stubApi({
-      "GET /workspaces/acme/wiki/guides/old": reply({ id: "p1" }),
-      "POST /wiki/p1/attachments": reply(attachment("one"), 201),
+      "GET /workspaces/acme/wiki/guides/old": reply(wikiPage()),
+      [`POST /wiki/${pageOneId}/attachments`]: reply(attachment("one"), 201),
     });
 
     expect(
@@ -1213,7 +1240,7 @@ test("trash commands tell an issue key from a page id and list both kinds", asyn
       issues: [
         {
           deletedAt: at,
-          deletedBy: { username: "alice" },
+          deletedBy: userRef("alice"),
           id: "i",
           key: "ENG-3",
           projectId: "p",
@@ -1235,7 +1262,7 @@ test("trash commands tell an issue key from a page id and list both kinds", asyn
       ],
     }),
     "POST /issues/ENG-3/restore": reply(issue("ENG-3")),
-    [`POST /wiki/${pageId}/restore`]: reply({ path: "guides" }),
+    [`POST /wiki/${pageId}/restore`]: reply(wikiPage({ path: "guides" })),
   });
 
   const { argv } = process;
@@ -1277,23 +1304,28 @@ test("trash commands tell an issue key from a page id and list both kinds", asyn
 });
 
 test("wiki commands normalize the path, act on the page id and pass a conflict through", async () => {
-  const setup = {
+  const setup = wikiPage({
     body: "old",
-    id: "p1",
     path: "guides/setup",
     revision: 3,
     title: "Setup",
-  };
+  });
 
   const conflict = {
-    current: setup,
-    error: { code: "conflict", message: "The page changed since revision 2" },
+    error: {
+      code: "conflict",
+      current: setup,
+      message: "The page changed since revision 2",
+    },
   };
 
   stubApi({
     "GET /workspaces/acme/wiki/guides/setup": reply(setup),
-    "POST /wiki/p1/move": reply({ ...setup, path: "howto" }),
-    "POST /wiki/p1/revisions/2/restore": reply({ ...setup, revision: 4 }),
+    [`POST /wiki/${pageOneId}/move`]: reply({ ...setup, path: "howto" }),
+    [`POST /wiki/${pageOneId}/revisions/2/restore`]: reply({
+      ...setup,
+      revision: 4,
+    }),
     "PUT /workspaces/acme/wiki/guides/setup": reply(conflict, 409),
   });
 
@@ -1320,9 +1352,9 @@ test("wiki commands normalize the path, act on the page id and pass a conflict t
   expect(requests).toEqual([
     'PUT /workspaces/acme/wiki/guides/setup {"baseRevision":2,"body":"new"}',
     "GET /workspaces/acme/wiki/guides/setup",
-    'POST /wiki/p1/move {"path":"howto"}',
+    `POST /wiki/${pageOneId}/move {"path":"howto"}`,
     "GET /workspaces/acme/wiki/guides/setup",
-    "POST /wiki/p1/revisions/2/restore",
+    `POST /wiki/${pageOneId}/revisions/2/restore`,
   ]);
   expect(
     await flint("wiki", "restore", "guides/setup", "two", "-w", "acme")

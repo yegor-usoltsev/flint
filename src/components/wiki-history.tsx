@@ -9,7 +9,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { toast } from "~/components/ui/toast";
 import { UserAvatar } from "~/components/user-avatar";
-import { request } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type { WikiRevision, WikiRevisionSummary } from "~/lib/api-types";
 import { diff, wordDiff } from "~/lib/line-diff";
 import type { DiffPart } from "~/lib/line-diff";
@@ -215,9 +215,11 @@ const RevisionPane = ({
 
   const restore = useMutation({
     mutationFn: async () =>
-      await request("POST /wiki/:pageId/revisions/:revision/restore", {
-        params: { pageId, revision: String(selected.revision) },
-      }),
+      await flint((client) =>
+        client.wiki.restoreRevision({
+          params: { pageId, revision: selected.revision },
+        })
+      ),
     onError: notifyError("Could not restore this version"),
     onSuccess: async (page) => {
       setPage(queryClient, wiki, page);
