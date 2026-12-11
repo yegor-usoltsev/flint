@@ -2,184 +2,29 @@ import { Effect } from "effect";
 import { generateKeyBetween } from "fractional-indexing";
 
 import type { Actor } from "~/contract/auth";
-import { conflict, invalid, notFound } from "~/contract/errors";
-import type {
-  CreateIssue,
-  Issue,
-  IssueEventKind,
-  IssueField,
-  IssueSummary,
-  UpdateIssue,
-} from "~/contract/issues";
-import type { StatusCategory } from "~/contract/schemas";
+import { conflict, notFound } from "~/contract/errors";
+import type { CreateIssue, UpdateIssue } from "~/contract/issues";
 import { countChecklist } from "~/lib/checklist";
-import { findProject, isInstanceAdmin } from "~/server/access";
+import { findProject } from "~/server/access";
 import { Db, sql } from "~/server/db/db";
 import { Embeddings } from "~/server/integrations/openrouter";
+import {
+  changedColumns,
+  changedFields,
+  changeEvents,
+  closedDates,
+  summaryOf,
+} from "~/server/issues/changes";
+import type { IssueRow, Next } from "~/server/issues/changes";
+import { recordEvents, touchDescriptionEvent } from "~/server/issues/events";
 import { findIssue, selectIssue } from "~/server/issues/read";
+import {
+  checkAssignee,
+  checkLabels,
+  findStatus,
+  nextLabels,
+} from "~/server/issues/validate";
 import { Realtime } from "~/server/realtime/hub";
-
-const findStatus = Effect.fn("findStatus")(function* (
-  projectId: string,
-  statusId: string | undefined
-) {
-  const db = yield* Db;
-
-  const [status] = yield* db<{ category: StatusCategory; id: string }>`
-    select id, category from statuses
-    where project_id = ${projectId}
-      and (${statusId ?? null}::uuid is null or id = ${statusId ?? null})
-    order by case category when 'backlog' then 0 when 'unstarted' then 1 else 2 end,
-      position
-    limit 1
-  `;
-
-  if (status === undefined) {
-    return yield* invalid("Status not found in this project");
-  }
-
-  return status;
-});
-
-const checkAssignee = Effect.fn("checkAssignee")(function* (
-  workspaceId: string,
-  assigneeId: string | null
-) {
-  const db = yield* Db;
-  const admin = yield* isInstanceAdmin;
-
-  const rows =
-    assigneeId === null
-      ? [{ id: "" }]
-      : yield* db<{ id: string }>`
-          select u.id from users u
-          where u.id = ${assigneeId}
-            and (${admin} or exists (
-              select 1 from workspace_members m
-              where m.user_id = u.id and m.workspace_id = ${workspaceId}
-            ))
-        `;
-
-  if (rows.length === 0) {
-    yield* invalid("Assignee is not a workspace member");
-  }
-});
-
-const checkLabels = Effect.fn("checkLabels")(function* (
-  workspaceId: string,
-  labelIds: readonly string[]
-) {
-  const unique = [...new Set(labelIds)];
-
-  if (unique.length === 0) {
-    return unique;
-  }
-
-  const db = yield* Db;
-
-  const [row] = yield* db<{ count: number }>`
-    select count(*)::int as count from labels
-    where workspace_id = ${workspaceId}
-      and id = any(${sql.array(unique, "uuid")})
-  `;
-
-  if (row?.count !== unique.length) {
-    return yield* invalid("Label not found in this workspace");
-  }
-
-  return unique;
-});
-
-const nextLabels = Effect.fn("nextLabels")(function* (
-  workspaceId: string,
-  current: readonly string[],
-  changes: UpdateIssue
-) {
-  const { addLabelIds = [], labelIds, removeLabelIds = [] } = changes;
-
-  if (labelIds !== undefined) {
-    if (addLabelIds.length > 0 || removeLabelIds.length > 0) {
-      return yield* invalid(
-        "Send labelIds or addLabelIds and removeLabelIds, not both"
-      );
-    }
-
-    return yield* checkLabels(workspaceId, labelIds);
-  }
-
-  const removed = new Set(removeLabelIds);
-
-  if (addLabelIds.some((id) => removed.has(id))) {
-    return yield* invalid("A label cannot be both added and removed");
-  }
-
-  const added = yield* checkLabels(workspaceId, addLabelIds);
-  const kept = new Set(current.filter((id) => !removed.has(id)));
-
-  return [...kept.union(new Set(added))];
-});
-
-const closedDates = (category: StatusCategory) => ({
-  canceled_at: category === "canceled" ? new Date() : null,
-  completed_at: category === "completed" ? new Date() : null,
-});
-
-export interface EventInput {
-  from?: unknown;
-  kind: IssueEventKind;
-  to?: unknown;
-}
-
-export const recordEvents = Effect.fn("recordEvents")(function* (
-  actor: Actor,
-  issueId: string,
-  events: readonly EventInput[]
-) {
-  if (events.length === 0) {
-    return;
-  }
-
-  const db = yield* Db;
-
-  const rows = events.map(({ from, kind, to }) => ({
-    from_value: from,
-    id: Bun.randomUUIDv7(),
-    kind,
-    to_value: to,
-  }));
-
-  yield* db`
-    insert into issue_events (
-      id, issue_id, actor_id, via_token_id, via_jev, kind, from_value, to_value
-    )
-    select e.id, ${issueId}, ${actor.userId}, ${actor.tokenId ?? null},
-      ${actor.viaJev === true}, e.kind, e.from_value, e.to_value
-    from jsonb_to_recordset(${rows}::jsonb)
-      as e(id uuid, kind text, from_value jsonb, to_value jsonb)
-  `;
-});
-
-const touchDescriptionEvent = Effect.fn("touchDescriptionEvent")(function* (
-  actor: Actor,
-  issueId: string
-) {
-  const db = yield* Db;
-
-  const touched = yield* db<{ id: string }>`
-    update issue_events set created_at = now()
-    where id = (
-      select id from issue_events where issue_id = ${issueId}
-      order by created_at desc, id desc limit 1
-    )
-      and kind = 'description'
-      and actor_id = ${actor.userId}
-      and via_token_id is not distinct from ${actor.tokenId ?? null}::uuid
-      and created_at > now() - interval '10 minutes'
-    returning id
-  `;
-
-  return touched.length > 0;
-});
 
 const filePath =
   /\/files\/(?<id>[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})\b/giu;
@@ -191,13 +36,6 @@ const fileIds = (markdown: string) => [
     )
   ),
 ];
-
-const summaryOf = ({
-  deletedAt: _deletedAt,
-  description: _description,
-  links: _links,
-  ...summary
-}: Issue): IssueSummary => summary;
 
 export const createIssue = Effect.fn("createIssue")(function* (
   actor: Actor,
@@ -294,20 +132,6 @@ export const createIssue = Effect.fn("createIssue")(function* (
   );
 });
 
-interface IssueRow {
-  assigneeId: string | null;
-  deletedAt: Date | null;
-  description: string;
-  labelIds: string[];
-  priority: number;
-  sortKey: string;
-  statusId: string;
-  title: string;
-  version: number;
-}
-
-type Next = Omit<IssueRow, "deletedAt" | "version">;
-
 export const lockIssue = Effect.fn("lockIssue")(function* (id: string) {
   const db = yield* Db;
 
@@ -329,105 +153,6 @@ export const lockIssue = Effect.fn("lockIssue")(function* (id: string) {
 
   return row;
 });
-
-const changeEvents = (row: IssueRow, next: Next) => {
-  const events: EventInput[] = [];
-
-  for (const kind of ["title", "priority"] as const) {
-    if (row[kind] !== next[kind]) {
-      events.push({ from: row[kind], kind, to: next[kind] });
-    }
-  }
-
-  if (row.statusId !== next.statusId) {
-    events.push({ from: row.statusId, kind: "status", to: next.statusId });
-  }
-
-  if (row.assigneeId !== next.assigneeId) {
-    events.push({
-      from: row.assigneeId,
-      kind: "assignee",
-      to: next.assigneeId,
-    });
-  }
-
-  const before = new Set(row.labelIds);
-  const after = new Set(next.labelIds);
-
-  for (const labelId of after.difference(before)) {
-    events.push({ kind: "label_added", to: labelId });
-  }
-
-  for (const labelId of before.difference(after)) {
-    events.push({ from: labelId, kind: "label_removed" });
-  }
-
-  return events;
-};
-
-const changedFields = (row: IssueRow, next: Next): IssueField[] => [
-  ...(row.title === next.title ? [] : (["title"] as const)),
-  ...(row.priority === next.priority ? [] : (["priority"] as const)),
-  ...(row.statusId === next.statusId ? [] : (["status"] as const)),
-  ...(row.assigneeId === next.assigneeId ? [] : (["assignee"] as const)),
-  ...(new Set(row.labelIds).symmetricDifference(new Set(next.labelIds)).size ===
-  0
-    ? []
-    : (["labels"] as const)),
-  ...(row.description === next.description ? [] : (["description"] as const)),
-];
-
-interface IssueColumns {
-  assignee_id: string | null;
-  canceled_at: Date | null;
-  checklist_done: number;
-  checklist_total: number;
-  completed_at: Date | null;
-  description_md: string;
-  priority: number;
-  sort_key: string;
-  status_id: string;
-  title: string;
-}
-
-const changedColumns = (
-  row: IssueRow,
-  next: Next,
-  status: { category: StatusCategory; id: string } | null
-) => {
-  const columns: Partial<IssueColumns> = {};
-
-  if (row.title !== next.title) {
-    columns.title = next.title;
-  }
-
-  if (row.description !== next.description) {
-    const checklist = countChecklist(next.description);
-
-    columns.description_md = next.description;
-    columns.checklist_done = checklist.done;
-    columns.checklist_total = checklist.total;
-  }
-
-  if (status !== null) {
-    Object.assign(columns, closedDates(status.category));
-    columns.status_id = status.id;
-  }
-
-  if (row.priority !== next.priority) {
-    columns.priority = next.priority;
-  }
-
-  if (row.assigneeId !== next.assigneeId) {
-    columns.assignee_id = next.assigneeId;
-  }
-
-  if (row.sortKey !== next.sortKey) {
-    columns.sort_key = next.sortKey;
-  }
-
-  return columns;
-};
 
 const writeLabels = Effect.fn("writeLabels")(function* (
   issueId: string,
