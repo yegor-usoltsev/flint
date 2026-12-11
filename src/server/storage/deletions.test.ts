@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { Effect, Layer, ManagedRuntime } from "effect";
 
@@ -665,4 +665,203 @@ test("a key leased by a drain that crashed is skipped until its lease expires, t
   } finally {
     await worker.dispose();
   }
+});
+
+const holdKeyLock = async (key: string) => {
+  const locked = Promise.withResolvers<undefined>();
+  const proceed = Promise.withResolvers<undefined>();
+
+  const transaction = db.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    locked.resolve(undefined);
+    await proceed.promise;
+    await tx`
+      insert into object_deletions (storage_key) values (${key})
+      on conflict (storage_key) do nothing
+    `;
+  });
+
+  await locked.promise;
+
+  return {
+    finish: async () => {
+      proceed.resolve(undefined);
+      await transaction;
+    },
+  };
+};
+
+test("an enqueue that holds a key's lock while a drain waits for it does not deadlock with the drain", async () => {
+  const [key = ""] = await queueFake(1);
+  const worker = await outbox((batch) => succeeded(batch));
+
+  try {
+    const holder = await holdKeyLock(key);
+    const draining = worker.drain(true);
+
+    await Promise.race([draining, waitForBlocked(1)]);
+
+    const finishing = holder.finish();
+    const [enqueued, drained] = await Promise.allSettled([finishing, draining]);
+
+    expect(enqueued).toMatchObject({ status: "fulfilled" });
+    expect(drained).toMatchObject({ status: "fulfilled" });
+    expect(await queued()).toEqual([]);
+  } finally {
+    await worker.dispose();
+  }
+}, 15_000);
+
+test("drains, repeated enqueues of the same key, row deletes and inserts under it never deadlock", async () => {
+  const { issue, keys, workspace } = await setup();
+  const worker = await outbox((batch) => succeeded(batch));
+  const other = await outbox((batch) => succeeded(batch));
+  const failures: string[] = [];
+
+  const note = async (run: () => Promise<number | object | undefined>) => {
+    try {
+      await run();
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  try {
+    for (let round = 0; round < 40; round += 1) {
+      const key = lateKey(workspace.id);
+
+      // oxlint-disable-next-line no-await-in-loop -- Each round starts from a queued key.
+      await enqueue([key]);
+
+      // oxlint-disable-next-line no-await-in-loop -- Each round races its own operations.
+      await Promise.all([
+        note(async () => await worker.drain(true)),
+        note(async () => await other.drain(true)),
+        note(async () => {
+          await enqueue([key]);
+        }),
+        note(async () => {
+          await enqueue([key, `${key}-b`]);
+        }),
+        note(async () => {
+          await db`
+            insert into attachments (
+              id, workspace_id, issue_id, uploader_id, storage_key, filename,
+              content_type, size_bytes
+            ) values (
+              ${Bun.randomUUIDv7()}, ${workspace.id}, ${issue.id},
+              (select id from users limit 1), ${key}, 'x.txt', 'text/plain', 1
+            )
+          `;
+        }),
+      ]);
+
+      // oxlint-disable-next-line no-await-in-loop -- Clears what the round left behind.
+      await db`delete from attachments where storage_key = ${key}`;
+    }
+
+    await worker.drain(true);
+
+    expect(
+      failures.filter((message) => !message.includes("is queued"))
+    ).toEqual([]);
+  } finally {
+    await Promise.all([worker.dispose(), other.dispose()]);
+    await deleteObjects(keys);
+  }
+}, 60_000);
+
+test("a drain and the delete of an attachment row whose key is queued never deadlock", async () => {
+  const { keys } = await setup();
+  const [first = "", second = ""] = keys;
+  const worker = await outbox((batch) => succeeded(batch));
+
+  try {
+    await enqueue([first, second]);
+
+    await Promise.all([
+      worker.drain(true),
+      db`delete from attachments where storage_key = ${first}`,
+      db`delete from attachments where storage_key = ${second}`,
+    ]);
+    await worker.drain(true);
+
+    expect(await queued()).toEqual([]);
+  } finally {
+    await worker.dispose();
+    await deleteObjects(keys);
+  }
+}, 15_000);
+
+const pendingFor = async (workspaceId: string, daysOld: number) => {
+  await db`
+    insert into pending_prefixes (workspace_id, created_at)
+    values (${workspaceId}, now() - make_interval(days => ${daysOld}))
+  `;
+};
+
+const markers = async () => {
+  const rows = await db<{ id: string }[]>`
+    select workspace_id as id from pending_prefixes order by 1
+  `;
+
+  return rows.map(({ id }) => id);
+};
+
+test("a pending prefix stays registered while the sweep skips one of its objects as too young, and goes once it is listed in full", async () => {
+  const workspaceId = Bun.randomUUIDv7();
+  const key = `${workspaceId}/${Bun.randomUUIDv7()}`;
+
+  try {
+    await pendingFor(workspaceId, 3);
+    await s3.write(key, "young");
+
+    await sweepStorage(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
+    await drainDeletions();
+
+    expect(await markers()).toEqual([workspaceId]);
+    expect(await queued()).toEqual([]);
+    expect(await s3.exists(key)).toBe(true);
+
+    await sweepStorage(new Date(Date.now() + 60_000));
+    await drainDeletions();
+
+    expect(await markers()).toEqual([]);
+    expect(await s3.exists(key)).toBe(false);
+  } finally {
+    await deleteObjects([key]);
+  }
+});
+
+test("a pending prefix with nothing deferred is dropped once it is old, a young one stays, and a workspace that now exists needs none", async () => {
+  const { workspace } = await setup();
+  const emptyOld = Bun.randomUUIDv7();
+  const emptyYoung = Bun.randomUUIDv7();
+
+  await pendingFor(emptyOld, 3);
+  await pendingFor(emptyYoung, 0);
+  await pendingFor(workspace.id, 0);
+
+  await sweepStorage();
+
+  expect(await markers()).toEqual([emptyYoung]);
+});
+
+test("a sweep that cannot list the bucket keeps every pending prefix", async () => {
+  const workspaceId = Bun.randomUUIDv7();
+
+  await pendingFor(workspaceId, 3);
+  spyOn(s3, "list").mockRejectedValue(new Error("bucket unreachable"));
+
+  try {
+    expect(
+      await rejected(async () => {
+        await sweepStorage();
+      })
+    ).toBe(true);
+  } finally {
+    mock.restore();
+  }
+
+  expect(await markers()).toEqual([workspaceId]);
 });

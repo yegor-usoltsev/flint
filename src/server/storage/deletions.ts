@@ -51,29 +51,33 @@ const leaseSeconds = 300;
 
 const keyLocks = (keys: readonly string[]) => sql.array([...keys], "text");
 
-const claim = (tx: Database, retry: boolean, after: Cursor | null) =>
+const candidates = (tx: Database, retry: boolean, after: Cursor | null) =>
   tx<Claimed>`
+    select o.storage_key as key, o.created_at::text as "createdAt"
+    from object_deletions o
+    where (${retry} or o.attempts = 0)
+      and (o.claimed_until is null or o.claimed_until < now())
+      and (${after === null}
+        or (o.created_at, o.storage_key)
+          > (${after?.createdAt ?? null}::timestamptz, ${after?.key ?? null}::text))
+    order by o.created_at, o.storage_key
+    limit ${batchSize}
+  `;
+
+const leaseRows = (tx: Database, retry: boolean, keys: readonly string[]) =>
+  tx<{ key: string }>`
     with batch as (
       select o.storage_key from object_deletions o
-      where (${retry} or o.attempts = 0)
+      where o.storage_key = any(${keyLocks(keys)})
+        and (${retry} or o.attempts = 0)
         and (o.claimed_until is null or o.claimed_until < now())
-        and (${after === null}
-          or (o.created_at, o.storage_key)
-            > (${after?.createdAt ?? null}::timestamptz, ${after?.key ?? null}::text))
-      order by o.created_at, o.storage_key
-      limit ${batchSize}
       for update of o skip locked
-    ),
-    leased as (
-      update object_deletions o
-      set claimed_until = now() + make_interval(secs => ${leaseSeconds})
-      from batch b
-      where o.storage_key = b.storage_key
-      returning o.storage_key, o.created_at
     )
-    select storage_key as key, created_at::text as "createdAt"
-    from leased
-    order by created_at, storage_key
+    update object_deletions o
+    set claimed_until = now() + make_interval(secs => ${leaseSeconds})
+    from batch b
+    where o.storage_key = b.storage_key
+    returning o.storage_key as key
   `;
 
 const lockKeys = (tx: Database, keys: readonly string[]) =>
@@ -139,18 +143,37 @@ export const ObjectDeletionsLayer = Layer.effect(
         db.transaction(
           Effect.gen(function* () {
             const tx = yield* Db;
-            const rows = yield* claim(tx, retry, after);
+            const rows = yield* candidates(tx, retry, after);
 
             if (rows.length === 0) {
               return { keep: [], remove: [], rows };
             }
 
-            const keys = rows.map((row) => row.key);
+            yield* lockKeys(
+              tx,
+              rows.map((row) => row.key)
+            );
 
-            yield* lockKeys(tx, keys);
+            const leased = new Set(
+              (yield* leaseRows(
+                tx,
+                retry,
+                rows.map((row) => row.key)
+              )).map(({ key }) => key)
+            );
+
+            const keys: string[] = [];
+
+            for (const { key } of rows) {
+              if (leased.has(key)) {
+                keys.push(key);
+              }
+            }
 
             const referenced = new Set(
-              (yield* referencedKeys(tx, keys)).map(({ key }) => key)
+              keys.length === 0
+                ? []
+                : (yield* referencedKeys(tx, keys)).map(({ key }) => key)
             );
 
             yield* dequeue(tx, [...referenced]);

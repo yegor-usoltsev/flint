@@ -16,6 +16,7 @@ const sweepPrefix = Effect.fn("sweepPrefix")(function* (
   const storage = yield* Storage;
   const deletions = yield* ObjectDeletions;
   let objects = 0;
+  let deferred = 0;
   let startAfter: string | undefined;
 
   for (;;) {
@@ -24,6 +25,8 @@ const sweepPrefix = Effect.fn("sweepPrefix")(function* (
     const old = page.objects.flatMap(({ key, lastModified }) =>
       lastModified !== undefined && lastModified < before ? [key] : []
     );
+
+    deferred += page.objects.length - old.length;
 
     if (old.length > 0) {
       const known = yield* db<{ key: string }>`
@@ -44,7 +47,7 @@ const sweepPrefix = Effect.fn("sweepPrefix")(function* (
     startAfter = page.objects.at(-1)?.key;
 
     if (!page.truncated || startAfter === undefined) {
-      return objects;
+      return { deferred, objects };
     }
   }
 });
@@ -80,12 +83,19 @@ export const sweepStorage = Effect.fn("sweepStorage")(function* (
   const listed = yield* Effect.exit(
     Effect.gen(function* () {
       let objects = 0;
+      const unfinished = new Set<string>();
 
       for (const { id } of workspaces) {
-        objects += yield* sweepPrefix(`${id}/`, orphansBefore);
+        const swept = yield* sweepPrefix(`${id}/`, orphansBefore);
+
+        objects += swept.objects;
+
+        if (swept.deferred > 0) {
+          unfinished.add(id);
+        }
       }
 
-      return objects;
+      return { objects, unfinished };
     })
   );
 
@@ -101,11 +111,14 @@ export const sweepStorage = Effect.fn("sweepStorage")(function* (
 
   yield* db`
     delete from pending_prefixes p
-    where p.created_at < ${new Date(orphansBefore.getTime() - hour)}
-      or exists (select 1 from workspaces w where w.id = p.workspace_id)
+    where exists (select 1 from workspaces w where w.id = p.workspace_id)
+      or (
+        p.created_at < ${new Date(orphansBefore.getTime() - hour)}
+        and not p.workspace_id = any(${sql.array([...listed.value.unfinished], "uuid")})
+      )
   `;
 
-  const result = { objects: listed.value, rows: rows.length };
+  const result = { objects: listed.value.objects, rows: rows.length };
 
   yield* Effect.logInfo("Storage sweep finished", { ...result, ...drained });
 
