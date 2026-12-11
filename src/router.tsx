@@ -13,6 +13,9 @@ import { routeTree } from "~/routeTree.gen";
 
 const NotFound = () => <RouteNotFound />;
 
+const mobileSidebarShown = () =>
+  document.querySelector("[data-slot=sidebar][data-mobile=true]") !== null;
+
 export const getRouter = () => {
   if (typeof window !== "undefined") {
     window.addEventListener("vite:preloadError", rememberImportFailure);
@@ -42,7 +45,8 @@ export const getRouter = () => {
     defaultPreloadStaleTime: 0,
     defaultViewTransition: typeof CSS !== "undefined" &&
       CSS.supports("selector(:active-view-transition-type(a))") && {
-        types: ({ pathChanged }) => (pathChanged ? ["page"] : false),
+        types: ({ pathChanged }) =>
+          pathChanged && !mobileSidebarShown() ? ["page"] : false,
       },
     routeTree,
     scrollRestoration: true,
