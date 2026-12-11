@@ -4,6 +4,7 @@ import { Schema } from "effect";
 
 import { createSession } from "~/server/auth/sessions";
 import { signIn } from "~/server/auth/users";
+import { handleApi } from "~/server/http/handler";
 
 import { db } from "./db";
 import { runTest } from "./runtime";
@@ -196,6 +197,10 @@ const matchPath = (segments: string[], parts: string[]) => {
 };
 
 export const fetchApi = async (request: Request) => {
+  if (new URL(request.url).pathname.startsWith("/api/v1/")) {
+    return await handleApi(request);
+  }
+
   apiRoutes ??= loadApiRoutes();
 
   const parts = new URL(request.url).pathname.split("/").slice(1);

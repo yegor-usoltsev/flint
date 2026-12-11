@@ -30,7 +30,6 @@ import { Route as SlugWikiSplatRouteImport } from './routes/$slug/wiki/$'
 import { Route as ApiAuthCallbackRouteImport } from './routes/api/auth/callback'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
-import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiWebhooksGiteaRouteImport } from './routes/api/webhooks/gitea'
 import { Route as SlugSettingsAccountPreferencesRouteImport } from './routes/$slug/settings/account/preferences'
 import { Route as SlugSettingsAccountProfileRouteImport } from './routes/$slug/settings/account/profile'
@@ -143,11 +142,6 @@ const ApiAuthLogoutRoute = ApiAuthLogoutRouteImport.update({
   path: '/api/auth/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
-  id: '/api/v1/$',
-  path: '/api/v1/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiWebhooksGiteaRoute = ApiWebhooksGiteaRouteImport.update({
   id: '/api/webhooks/gitea',
   path: '/api/webhooks/gitea',
@@ -209,7 +203,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
-  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/webhooks/gitea': typeof ApiWebhooksGiteaRoute
   '/$slug/settings/': typeof SlugSettingsIndexRoute
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
@@ -237,7 +230,6 @@ export interface FileRoutesByTo {
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
-  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/webhooks/gitea': typeof ApiWebhooksGiteaRoute
   '/$slug/settings': typeof SlugSettingsIndexRoute
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
@@ -269,7 +261,6 @@ export interface FileRoutesById {
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
-  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/webhooks/gitea': typeof ApiWebhooksGiteaRoute
   '/$slug/settings/': typeof SlugSettingsIndexRoute
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
@@ -301,7 +292,6 @@ export interface FileRouteTypes {
     | '/api/auth/callback'
     | '/api/auth/login'
     | '/api/auth/logout'
-    | '/api/v1/$'
     | '/api/webhooks/gitea'
     | '/$slug/settings/'
     | '/$slug/settings/account/preferences'
@@ -329,7 +319,6 @@ export interface FileRouteTypes {
     | '/api/auth/callback'
     | '/api/auth/login'
     | '/api/auth/logout'
-    | '/api/v1/$'
     | '/api/webhooks/gitea'
     | '/$slug/settings'
     | '/$slug/settings/account/preferences'
@@ -360,7 +349,6 @@ export interface FileRouteTypes {
     | '/api/auth/callback'
     | '/api/auth/login'
     | '/api/auth/logout'
-    | '/api/v1/$'
     | '/api/webhooks/gitea'
     | '/$slug/settings/'
     | '/$slug/settings/account/preferences'
@@ -381,7 +369,6 @@ export interface RootRouteChildren {
   ApiAuthCallbackRoute: typeof ApiAuthCallbackRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
-  ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiWebhooksGiteaRoute: typeof ApiWebhooksGiteaRoute
 }
 
@@ -534,13 +521,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/v1/$': {
-      id: '/api/v1/$'
-      path: '/api/v1/$'
-      fullPath: '/api/v1/$'
-      preLoaderRoute: typeof ApiV1SplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/webhooks/gitea': {
       id: '/api/webhooks/gitea'
       path: '/api/webhooks/gitea'
@@ -665,7 +645,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthCallbackRoute: ApiAuthCallbackRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
-  ApiV1SplatRoute: ApiV1SplatRoute,
   ApiWebhooksGiteaRoute: ApiWebhooksGiteaRoute,
 }
 export const routeTree = rootRouteImport

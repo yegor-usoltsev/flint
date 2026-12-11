@@ -2,13 +2,11 @@ import { beforeEach, expect, test } from "bun:test";
 
 import { Schema, Effect } from "effect";
 
-import { Route as unknownRoute } from "~/routes/api/v1/$";
 import { plainRoute } from "~/server/http/plain";
 
 import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
   fetchApi,
   resetDatabase,
@@ -252,7 +250,7 @@ test("unexpected errors and unknown endpoints keep the envelope", async () => {
     request: appRequest("/api/v1/x", { headers: { cookie } }),
   });
 
-  const unknown = await callRoute(unknownRoute, appRequest("/api/v1/nope"));
+  const unknown = await fetchApi(appRequest("/api/v1/nope"));
 
   const wrongMethod = await fetchApi(
     appRequest("/api/v1/me", { method: "PUT" })

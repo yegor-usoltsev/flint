@@ -80,6 +80,7 @@ export default defineConfig(({ mode }) => ({
         "./src/server/plugins/runtime.ts",
         "./src/server/plugins/security-headers.ts",
       ],
+      routes: { "/api/v1/**": "./src/server/routes/api-v1.ts" },
       preset: "bun",
       routeRules: {
         ...Object.fromEntries(
