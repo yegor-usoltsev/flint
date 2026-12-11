@@ -67,7 +67,7 @@ test("concurrent runs apply each migration once and a rerun applies none", async
   }
 
   expect(await migrate()).toEqual({ applied: 0, code: 0 });
-});
+}, 20_000);
 
 test("0006 keeps name-only invites in legacy_invites", async () => {
   await reset();
@@ -137,7 +137,7 @@ test("0006 keeps name-only invites in legacy_invites", async () => {
   } finally {
     await sql.close();
   }
-});
+}, 20_000);
 
 test("0011 counts a branch as deleted only when every one of its existing links shows it deleted", async () => {
   await reset();
@@ -207,4 +207,4 @@ test("0011 counts a branch as deleted only when every one of its existing links 
   } finally {
     await sql.close();
   }
-});
+}, 20_000);

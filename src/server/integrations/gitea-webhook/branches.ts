@@ -19,6 +19,68 @@ export interface BranchCounts {
   readonly deletions: number;
 }
 
+const acyclic = (moves: readonly BranchMove[]) => {
+  const next = Map.groupBy(
+    moves.filter(({ before }) => before !== ""),
+    ({ before }) => before
+  );
+
+  const done = new Set<string>();
+  const open = new Set<string>();
+
+  const visit = (sha: string): boolean => {
+    if (done.has(sha)) {
+      return true;
+    }
+
+    if (open.has(sha)) {
+      return false;
+    }
+
+    open.add(sha);
+
+    const ok = (next.get(sha) ?? []).every(({ after }) => visit(after));
+
+    open.delete(sha);
+    done.add(sha);
+
+    return ok;
+  };
+
+  return [...next.keys()].every(visit);
+};
+
+const provenHead = (
+  moves: readonly BranchMove[],
+  starts: ReadonlySet<string>,
+  lives: number
+) => {
+  const edges = moves.filter(({ before }) => before !== "");
+  const moved = new Set(edges.map(({ before }) => before));
+
+  const tips = [
+    ...new Set(moves.flatMap(({ after }) => (moved.has(after) ? [] : [after]))),
+  ];
+
+  const [tip] = tips;
+
+  if (tip === undefined || tips.length > 1) {
+    return null;
+  }
+
+  if (edges.length === 0) {
+    return starts.size === 1 ? tip : null;
+  }
+
+  if (lives === 1) {
+    return tip;
+  }
+
+  const restored = lives === 2 && starts.size === 2 && starts.has(tip);
+
+  return restored && acyclic(moves) ? tip : null;
+};
+
 export const branchState = (
   moves: readonly BranchMove[],
   { creations, deletions }: BranchCounts
@@ -27,20 +89,11 @@ export const branchState = (
     moves.flatMap(({ after, before }) => (before === "" ? [after] : []))
   );
 
-  const moved = new Set(
-    moves.flatMap(({ before }) => (before === "" ? [] : [before]))
-  );
-
-  const tips = [
-    ...new Set(moves.flatMap(({ after }) => (moved.has(after) ? [] : [after]))),
-  ];
-
   const lives = Math.max(creations, starts.size, moves.length > 0 ? 1 : 0);
-  const [only] = tips;
 
   return {
     deleted: deletions > 0 && deletions >= lives,
-    head: tips.length === 1 && only !== undefined ? only : null,
+    head: provenHead(moves, starts, lives),
   };
 };
 
@@ -106,7 +159,6 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
   return yield* db<IssueRef>`
     update git_links g set
       head_sha = case
-        when g.kind <> 'commit' and not ${deleted} then g.head_sha
         when ${known} then ${head}::text
         else coalesce(${head}::text, g.head_sha)
       end,
@@ -123,7 +175,6 @@ export const settleBranch = Effect.fn("settleBranch")(function* (
       )
       and (
         g.head_sha is distinct from (case
-          when g.kind <> 'commit' and not ${deleted} then g.head_sha
           when ${known} then ${head}::text
           else coalesce(${head}::text, g.head_sha)
         end)

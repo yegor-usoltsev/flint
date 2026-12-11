@@ -321,14 +321,58 @@ test("a repeated delivery is a duplicate and a redelivery under a new id changes
   );
 
   const redelivered = await replayAll(
-    recorded.map((delivery) => ({
-      ...delivery,
-      headers: { ...delivery.headers, "x-gitea-delivery": Bun.randomUUIDv7() },
-    }))
+    recorded
+      .filter(({ name }) => !/-(?:create|delete)-/u.test(name))
+      .map((delivery) => ({
+        ...delivery,
+        headers: {
+          ...delivery.headers,
+          "x-gitea-delivery": Bun.randomUUIDv7(),
+        },
+      }))
   );
 
   expect(redelivered.every(({ status }) => status === 200)).toBe(true);
   expect(await storedState()).toEqual(inOrder);
+});
+
+const branchOf = (link: {
+  externalId: string;
+  kind: string;
+  ref: string | null;
+}) => {
+  if (link.kind === "branch") {
+    return link.externalId;
+  }
+
+  return link.ref ?? "";
+};
+
+test("a create or delete redelivered under a new id counts as another life: a branch pushed past its first commit loses its proven head, one that never moved keeps it", async () => {
+  await setup();
+  await replayAll(recorded);
+
+  const redelivered = await replayAll(
+    recorded
+      .filter(({ name }) => /-(?:create|delete)-branch/u.test(name))
+      .map((delivery) => ({
+        ...delivery,
+        headers: {
+          ...delivery.headers,
+          "x-gitea-delivery": Bun.randomUUIDv7(),
+        },
+      }))
+  );
+
+  const ambiguous = new Set<string>([featureBranch, "release"]);
+
+  expect(redelivered.every(({ status }) => status === 200)).toBe(true);
+  expect(await storedState()).toEqual({
+    ...inOrder,
+    links: inOrder.links.map((link) =>
+      ambiguous.has(branchOf(link)) ? { ...link, headSha: null } : link
+    ),
+  });
 });
 
 const orders = (count: number) => [

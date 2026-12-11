@@ -90,3 +90,28 @@ test("a branch restored at the commit it was deleted at is live again, and a sec
     head: "a",
   });
 });
+
+test("a branch recreated at its first commit after a push has no proven head, since the push may belong to either life", () => {
+  expect(
+    branchState(
+      [
+        { after: "a", before: "" },
+        { after: "b", before: "a" },
+      ],
+      counts(2, 1)
+    )
+  ).toEqual({ deleted: false, head: null });
+});
+
+test("a branch restored at the commit it ended on keeps that head, whichever life the earlier pushes belong to", () => {
+  expect(
+    branchState(
+      [
+        { after: "a", before: "" },
+        { after: "b", before: "a" },
+        { after: "b", before: "" },
+      ],
+      counts(2, 1)
+    )
+  ).toEqual({ deleted: false, head: "b" });
+});

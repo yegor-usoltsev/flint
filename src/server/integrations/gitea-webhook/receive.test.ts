@@ -935,3 +935,91 @@ test("a branch forced back to an earlier commit shows no head, so no CI, instead
 
   expect(issue.body).toMatchObject({ ciState: null });
 });
+
+const createdBranch = (ref: string, sha: string) =>
+  JSON.stringify({
+    ref,
+    ref_type: "branch",
+    repository: {
+      full_name: "acme/app",
+      html_url: "http://gitea.test/acme/app",
+    },
+    sha,
+  });
+
+const deletedBranch = (ref: string) =>
+  JSON.stringify({
+    ref,
+    ref_type: "branch",
+    repository: {
+      full_name: "acme/app",
+      html_url: "http://gitea.test/acme/app",
+    },
+  });
+
+test.each([
+  ["the push before the deletion", ["create", "push", "delete", "recreate"]],
+  ["the push after the recreation", ["create", "delete", "recreate", "push"]],
+] as const)(
+  "a branch recreated at its first commit shows no head or CI whether %s",
+  async (_, steps) => {
+    const { root } = await setup();
+    const [a, b] = ["c".repeat(40), "d".repeat(40)];
+    const zero = "0".repeat(40);
+    const branch = "ENG-1-again";
+
+    const run = {
+      create: async () => {
+        await send("create", createdBranch(branch, a));
+        await pushTo(branch, zero, a, [{ id: a, message: "ENG-1 first" }]);
+      },
+      delete: async () => {
+        await send("delete", deletedBranch(branch));
+      },
+      push: async () => {
+        await pushTo(branch, a, b, [{ id: b, message: "ENG-1 second" }]);
+      },
+      recreate: async () => {
+        await send("create", createdBranch(branch, a));
+      },
+    };
+
+    for (const step of steps) {
+      // oxlint-disable-next-line no-await-in-loop -- Deliveries arrive one after another.
+      await run[step]();
+    }
+
+    for (const [index, [sha, state]] of [
+      [a, "success"],
+      [b, "failure"],
+    ].entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- Statuses arrive one after another.
+      await send(
+        "status",
+        JSON.stringify({
+          context: "ci/test",
+          id: index + 1,
+          repository: {
+            full_name: "acme/app",
+            html_url: "http://gitea.test/acme/app",
+          },
+          sha,
+          state,
+          updated_at: "2026-12-11T12:01:00Z",
+        })
+      );
+    }
+
+    const heads = await db<{ headSha: string | null; kind: string }[]>`
+      select kind, head_sha as "headSha" from git_links
+      where (kind = 'commit' and ref = ${branch})
+        or (kind = 'branch' and external_id = ${branch})
+      order by kind, external_id
+    `;
+
+    const issue = await sendApi(root, "GET", "/api/v1/issues/ENG-1");
+
+    expect(new Set(heads.map((row) => row.headSha))).toEqual(new Set([null]));
+    expect(issue.body).toMatchObject({ ciState: null });
+  }
+);

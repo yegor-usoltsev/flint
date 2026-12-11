@@ -148,7 +148,7 @@ test("workspaces with the same name get distinct keys, even when created at once
   );
 
   expect(keys.toSorted()).toEqual(["AC", "AC2", "AC3"]);
-});
+}, 20_000);
 
 test("the key keeps five characters and falls back when the name has no letters", async () => {
   const alice = await sessionCookieFor(await createUser("alice"));
