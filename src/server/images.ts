@@ -1,7 +1,6 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect } from "effect";
 
-import { ApiError } from "~/server/api.server";
+import { invalid, InvalidRequest, TooLarge } from "~/contract/errors";
 
 export const maxImagePixels = 50_000_000;
 
@@ -89,57 +88,60 @@ const keepsOriginal = (bytes: Uint8Array, format: Encoded) => {
 };
 
 const tooManyPixels = () =>
-  new ApiError(
-    413,
-    "too_large",
-    `Images are limited to ${maxImagePixels / 1_000_000} megapixels`
-  );
+  new TooLarge({
+    code: "too_large",
+    message: `Images are limited to ${maxImagePixels / 1_000_000} megapixels`,
+  });
 
-const TooManyPixelsSchema = v.object({
-  code: v.literal("ERR_IMAGE_TOO_MANY_PIXELS"),
-});
+const hasTooManyPixels = (error: Error) =>
+  "code" in error && error.code === "ERR_IMAGE_TOO_MANY_PIXELS";
 
-export const normalizeImage = async (bytes: Uint8Array, maxSide: number) => {
+const encode = async (bytes: Uint8Array, maxSide: number) => {
   const image = () => new Bun.Image(bytes, { maxPixels: maxImagePixels });
+  const { format, height, width } = await image().metadata();
 
-  try {
-    const { format, height, width } = await image().metadata();
-
-    if (width * height > maxImagePixels) {
-      throw tooManyPixels();
-    }
-
-    if (!isEncoded(format) || isAnimated(bytes, format)) {
-      return null;
-    }
-
-    const { encode, extensions } = encoders[format];
-
-    const data = await encode(
-      image().resize(maxSide, maxSide, {
-        fit: "inside",
-        withoutEnlargement: true,
-      })
-    ).bytes();
-
-    const keep =
-      Math.max(width, height) <= maxSide &&
-      data.byteLength >= bytes.byteLength &&
-      keepsOriginal(bytes, format);
-
-    return { data: keep ? bytes : data, extensions, type: `image/${format}` };
-  } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
-    }
-
-    if (v.is(TooManyPixelsSchema, error)) {
-      throw tooManyPixels();
-    }
-
-    throw new ApiError(400, "invalid_request", "The image cannot be decoded");
+  if (width * height > maxImagePixels) {
+    throw tooManyPixels();
   }
+
+  if (!isEncoded(format) || isAnimated(bytes, format)) {
+    return null;
+  }
+
+  const { encode: encodeAs, extensions } = encoders[format];
+
+  const data = await encodeAs(
+    image().resize(maxSide, maxSide, {
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+  ).bytes();
+
+  const keep =
+    Math.max(width, height) <= maxSide &&
+    data.byteLength >= bytes.byteLength &&
+    keepsOriginal(bytes, format);
+
+  return { data: keep ? bytes : data, extensions, type: `image/${format}` };
 };
+
+export const normalizeImage = (bytes: Uint8Array, maxSide: number) =>
+  Effect.promise(async () => {
+    try {
+      return await encode(bytes, maxSide);
+    } catch (error) {
+      return error instanceof TooLarge ||
+        (error instanceof Error && hasTooManyPixels(error))
+        ? tooManyPixels()
+        : invalid("The image cannot be decoded");
+    }
+  }).pipe(
+    Effect.flatMap((result) =>
+      result instanceof TooLarge || result instanceof InvalidRequest
+        ? Effect.fail(result)
+        : Effect.succeed(result)
+    )
+  );
 
 export const thumbnailOf = async (bytes: Uint8Array) =>
   await new Bun.Image(bytes, { maxPixels: maxImagePixels })

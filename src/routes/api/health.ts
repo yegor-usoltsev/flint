@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { build } from "~/lib/build";
-import { methodNotAllowed } from "~/server/api.server";
 import { checkHealth } from "~/server/health.server";
+import { methodNotAllowed } from "~/server/http/plain";
 
 const noCache = { "Cache-Control": "no-store" };
 

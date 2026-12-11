@@ -33,6 +33,11 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
   current: Schema.optionalKey(Schema.Unknown),
 }) {}
 
+export class LengthRequired extends Schema.TaggedError<LengthRequired>()(
+  "LengthRequired",
+  fields
+) {}
+
 export class TooLarge extends Schema.TaggedError<TooLarge>()(
   "TooLarge",
   fields
@@ -102,6 +107,7 @@ export const errors = {
   Forbidden: onWire(Forbidden, "Forbidden", 403),
   Internal: onWire(Internal, "Internal", 500),
   InvalidRequest: onWire(InvalidRequest, "InvalidRequest", 400),
+  LengthRequired: onWire(LengthRequired, "LengthRequired", 411),
   MethodNotAllowed: onWire(MethodNotAllowed, "MethodNotAllowed", 405),
   NotFound: onWire(NotFound, "NotFound", 404),
   RateLimited: onWire(RateLimited, "RateLimited", 429),
@@ -116,6 +122,7 @@ export type ApiFailure =
   | Forbidden
   | Internal
   | InvalidRequest
+  | LengthRequired
   | MethodNotAllowed
   | NotFound
   | RateLimited
@@ -129,6 +136,7 @@ export const statusOf: Record<ApiFailure["_tag"], number> = {
   Forbidden: 403,
   Internal: 500,
   InvalidRequest: 400,
+  LengthRequired: 411,
   MethodNotAllowed: 405,
   NotFound: 404,
   RateLimited: 429,

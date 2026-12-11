@@ -866,8 +866,18 @@ test("an update body with a field its endpoint does not know fails the compile",
 
 const attachment = (id: string) => ({
   contentType: "text/plain",
+  createdAt: "2026-01-01T00:00:00.000Z",
   filename: `${id}.txt`,
   id,
+  issueId: null,
+  pageId: null,
+  size: 1,
+  uploader: {
+    avatarUrl: "",
+    displayName: "Alice",
+    id: "01a10000-0000-7000-8000-0000000000a1",
+    username: "alice",
+  },
   url: `/files/${id}`,
 });
 
@@ -976,31 +986,15 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
 test("issue attach --inline embeds images, video and audio as the editor does", async () => {
   await withFiles(async (directory) => {
     const uploaded = [
-      {
-        contentType: "image/webp",
-        filename: "shot.webp",
-        id: "i",
-        url: "/files/i",
-      },
-      {
-        contentType: "video/webm",
-        filename: "rec.webm",
-        id: "v",
-        url: "/files/v",
-      },
-      {
-        contentType: "audio/ogg",
-        filename: "voice.ogg",
-        id: "a",
-        url: "/files/a",
-      },
-      {
-        contentType: "text/plain",
-        filename: "a.txt",
-        id: "t",
-        url: "/files/t",
-      },
-    ];
+      { contentType: "image/webp", filename: "shot.webp", id: "i" },
+      { contentType: "video/webm", filename: "rec.webm", id: "v" },
+      { contentType: "audio/ogg", filename: "voice.ogg", id: "a" },
+      { contentType: "text/plain", filename: "a.txt", id: "t" },
+    ].map((file) => ({
+      ...attachment(file.id),
+      ...file,
+      url: `/files/${file.id}`,
+    }));
 
     let uploads = 0;
 

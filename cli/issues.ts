@@ -3,6 +3,7 @@ import type { Command } from "commander";
 
 import { present } from "../src/contract/client.ts";
 import type { CreateIssue, UpdateIssue } from "../src/contract/issues.ts";
+import { maxIssueLimit } from "../src/contract/issues.ts";
 import type {
   Comment,
   GitLink,
@@ -15,13 +16,11 @@ import type {
 } from "../src/lib/api-types.ts";
 import { branchName } from "../src/lib/branch.ts";
 import { setChecklistItem } from "../src/lib/checklist.ts";
-import { maxIssueLimit } from "../src/lib/endpoints.ts";
 import { attachmentMarkdown } from "../src/lib/media-html.ts";
 import { priorities } from "../src/lib/priorities.ts";
 import type { Priority } from "../src/lib/priorities.ts";
 import {
   action,
-  call,
   CliError,
   collect,
   confirm,
@@ -767,10 +766,9 @@ const attachFiles = async (
   const attachments = await uploadAll(
     files,
     async (body) =>
-      await call(lookup.config, "POST /issues/:issueKey/attachments", {
-        body,
-        params,
-      })
+      await flint(lookup.config, (client) =>
+        client.attachments.uploadIssue({ params, payload: body })
+      )
   );
 
   const text = () =>

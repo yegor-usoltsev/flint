@@ -1,9 +1,13 @@
+import { Effect } from "effect";
+
+import type { Actor } from "~/contract/auth";
+import { notFound, RateLimited } from "~/contract/errors";
 import type { RealtimeEvent } from "~/lib/api-types";
-import { notFound, requireWorkspace } from "~/server/access.server";
-import { ApiError, resolveActor } from "~/server/api.server";
-import type { Actor } from "~/server/api.server";
+import { requireWorkspace } from "~/server/access";
 import { env } from "~/server/env.server";
-import { perKey } from "~/server/limits.server";
+import { resolveActor } from "~/server/http/plain";
+import { keyedSlots } from "~/server/limits";
+import { appRuntime } from "~/server/runtime";
 
 interface Listener {
   close: () => void;
@@ -15,7 +19,7 @@ interface Listener {
 const pingMs = 5000;
 const pingsPerCheck = 6;
 const listeners = new Map<string, Set<Listener>>();
-const streams = perKey(() => env.STREAMS_PER_USER);
+const streams = keyedSlots();
 const encoder = new TextEncoder();
 const pingChunk = encoder.encode("event: ping\ndata:\n\n");
 
@@ -64,11 +68,12 @@ const openStream = (
   signal: AbortSignal,
   isAllowed: () => Promise<boolean>
 ) => {
-  if (!streams.acquire(userId)) {
-    throw new ApiError(
-      429,
-      "rate_limited",
-      `Up to ${env.STREAMS_PER_USER} live-update streams stay open per account; close a tab to free one`
+  if (!streams.acquire(userId, env.STREAMS_PER_USER)) {
+    return Effect.fail(
+      new RateLimited({
+        code: "rate_limited",
+        message: `Up to ${env.STREAMS_PER_USER} live-update streams stay open per account; close a tab to free one`,
+      })
     );
   }
 
@@ -129,33 +134,35 @@ const openStream = (
     listener.close();
   }
 
-  return new Response(body, {
-    headers: {
-      "Cache-Control": "no-store",
-      "Content-Type": "text/event-stream",
-      "X-Accel-Buffering": "no",
-    },
-  });
+  return Effect.succeed(
+    new Response(body, {
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/event-stream",
+        "X-Accel-Buffering": "no",
+      },
+    })
+  );
 };
 
-export const streamWorkspace = async (
+export const streamWorkspace = Effect.fn("streamWorkspace")(function* (
   actor: Actor,
   slug: string,
   request: Request
-) => {
+) {
   const userId = new URL(request.url).searchParams.get("userId");
 
   if (userId !== null && userId !== actor.userId) {
-    throw notFound("Workspace");
+    return yield* notFound("Workspace");
   }
 
-  const workspace = await requireWorkspace(actor, slug);
+  const workspace = yield* requireWorkspace(actor, slug);
 
   const isAllowed = async () => {
     try {
       const current = await resolveActor(request);
 
-      await requireWorkspace(current, slug);
+      await appRuntime().runPromise(requireWorkspace(current, slug));
 
       return current.userId === actor.userId;
     } catch {
@@ -163,5 +170,10 @@ export const streamWorkspace = async (
     }
   };
 
-  return openStream(workspace.id, actor.userId, request.signal, isAllowed);
-};
+  return yield* openStream(
+    workspace.id,
+    actor.userId,
+    request.signal,
+    isAllowed
+  );
+});

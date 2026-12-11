@@ -13,7 +13,6 @@ import { projectIcons } from "../src/lib/project-icons.ts";
 import type { ProjectIcon } from "../src/lib/project-icons.ts";
 import {
   action,
-  call,
   changes,
   CliError,
   collect,
@@ -776,10 +775,8 @@ const registerAttachments = (program: Command) => {
         const config = await readConfig();
 
         if (issueKey !== undefined) {
-          const attachments = await call(
-            config,
-            "GET /issues/:issueKey/attachments",
-            { params: { issueKey } }
+          const attachments = await flint(config, (client) =>
+            client.attachments.listIssue({ params: { issueKey } })
           );
 
           return {
@@ -797,12 +794,8 @@ const registerAttachments = (program: Command) => {
           client.wiki.get({ params })
         );
 
-        const attachments = await call(
-          config,
-          "GET /wiki/:pageId/attachments",
-          {
-            params: { pageId: page.id },
-          }
+        const attachments = await flint(config, (client) =>
+          client.attachments.listPage({ params: { pageId: page.id } })
         );
 
         return { result: attachments, text: () => attachmentRows(attachments) };
@@ -859,9 +852,9 @@ const registerAttachments = (program: Command) => {
     .action(
       action(async (id: string, options: { yes?: boolean }) => {
         await confirm(`Delete attachment ${id}?`, options.yes);
-        await call(await readConfig(), "DELETE /attachments/:attachmentId", {
-          params: { attachmentId: id },
-        });
+        await flint(await readConfig(), (client) =>
+          client.attachments.delete({ params: { attachmentId: id } })
+        );
 
         return { result: { deleted: id }, text: () => `Deleted ${id}` };
       })

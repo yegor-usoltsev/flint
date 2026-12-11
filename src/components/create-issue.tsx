@@ -31,6 +31,7 @@ import { Switch } from "~/components/ui/switch";
 import { present } from "~/contract/client";
 import { ApiError, flint } from "~/lib/api";
 import type { Issue, IssueSummary, ProjectDetail } from "~/lib/api-types";
+import { projectFiles } from "~/lib/attachment-owner";
 import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
 import { sortKeyBetween } from "~/lib/issue-view";
@@ -486,7 +487,7 @@ const CreateForm = ({
           placeholder="Add a description…"
           draft={descriptionDraft}
           ref={editor}
-          uploadTo={`/projects/${project.key}/attachments`}
+          uploadTo={projectFiles(project.key)}
           value={description}
         />
       </div>

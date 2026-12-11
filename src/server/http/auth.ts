@@ -105,7 +105,7 @@ const sessionActor = Effect.fn("sessionActor")(function* (
   return row === undefined ? null : { sessionId, userId: row.userId };
 });
 
-const authenticate = Effect.fn("authenticate")(function* (
+export const authenticate = Effect.fn("authenticate")(function* (
   request: HttpServerRequest.HttpServerRequest
 ) {
   const config = yield* Config;

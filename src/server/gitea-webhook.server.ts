@@ -5,13 +5,27 @@ import type { TransactionSQL } from "bun";
 import * as v from "valibot";
 
 import type { GitLink } from "~/lib/api-types";
-import { errorResponse, issuesMessage, readLimited } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
+import { errorResponse, readLimited } from "~/server/http/plain";
 import { log } from "~/server/log.server";
 import { publish } from "~/server/realtime.server";
 
 const maxPayloadBytes = 5 * 1024 * 1024;
+
+const issuesMessage = (issues: readonly v.BaseIssue<unknown>[]) => {
+  const [issue] = issues;
+
+  if (issue === undefined) {
+    return "Invalid request";
+  }
+
+  const path = v.getDotPath(issue);
+
+  return path === null || !issue.message.startsWith("Invalid ")
+    ? issue.message
+    : `${path}: ${issue.message}`;
+};
 
 const RepositorySchema = v.object({
   full_name: v.string(),

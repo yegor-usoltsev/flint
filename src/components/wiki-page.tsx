@@ -89,6 +89,7 @@ import { useWikiDrag, WikiDragDrop } from "~/components/wiki-dnd";
 import { useMediaQuery } from "~/hooks/use-media-query";
 import { ApiError, flint } from "~/lib/api";
 import type { WikiNodeKind, WikiPage, WikiPageSummary } from "~/lib/api-types";
+import { pageFiles } from "~/lib/attachment-owner";
 import { copyText } from "~/lib/copy";
 import { newId } from "~/lib/ids";
 import { formatDate, formatRelative } from "~/lib/issue-view";
@@ -1642,9 +1643,7 @@ const PageEditor = ({
               ref={editor}
               source={source}
               uploadTo={
-                deleted || copy.isPending
-                  ? undefined
-                  : `/wiki/${page.id}/attachments`
+                deleted || copy.isPending ? undefined : pageFiles(page.id)
               }
               value={body.value}
             />
@@ -1655,7 +1654,7 @@ const PageEditor = ({
               compact
               editable={!deleted}
               id={page.id}
-              path={`/wiki/${page.id}/attachments`}
+              owner={pageFiles(page.id)}
             />
           </div>
         </article>

@@ -3,6 +3,8 @@ import * as v from "valibot";
 
 import { ApiError } from "~/lib/api";
 import type { Attachment } from "~/lib/api-types";
+import { uploadUrl } from "~/lib/attachment-owner";
+import type { AttachmentOwner } from "~/lib/attachment-owner";
 import { createLimit } from "~/lib/limit";
 
 const ErrorBodySchema = v.object({
@@ -21,7 +23,7 @@ const failure = (request: XMLHttpRequest) => {
 };
 
 const send = async (
-  path: string,
+  owner: AttachmentOwner,
   file: File,
   onProgress?: (fraction: number) => void
 ) =>
@@ -31,7 +33,7 @@ const send = async (
     const form = new FormData();
 
     form.append("file", file);
-    request.open("POST", `/api/v1${path}`);
+    request.open("POST", uploadUrl(owner));
     request.responseType = "json";
 
     request.upload.addEventListener("progress", (event) => {
@@ -62,10 +64,10 @@ const send = async (
 const uploads = createLimit(4);
 
 export const uploadFile = async (
-  path: string,
+  owner: AttachmentOwner,
   file: File,
   onProgress?: (fraction: number) => void
-) => await uploads(async () => await send(path, file, onProgress));
+) => await uploads(async () => await send(owner, file, onProgress));
 
 const sizeFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 

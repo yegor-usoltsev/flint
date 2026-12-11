@@ -1,6 +1,7 @@
 import { Schema, SchemaTransformation } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
+import { UploadPayloadSchema } from "~/contract/attachments";
 import { errors } from "~/contract/errors";
 import {
   ColorSchema,
@@ -91,9 +92,15 @@ export const WorkspacesApi = HttpApiGroup.make("workspaces").add(
     params: slug,
   }),
   HttpApiEndpoint.put("setLogo", `${workspacePath}/logo`, {
-    error: [errors.NotFound, errors.Conflict, errors.RateLimited],
+    error: [
+      errors.NotFound,
+      errors.Conflict,
+      errors.TooLarge,
+      errors.LengthRequired,
+      errors.RateLimited,
+    ],
     params: slug,
-    payload: Schema.Unknown.pipe(HttpApiSchema.asMultipart()),
+    payload: UploadPayloadSchema,
     success: WorkspaceSchema,
   }),
   HttpApiEndpoint.delete("removeLogo", `${workspacePath}/logo`, {

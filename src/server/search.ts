@@ -16,7 +16,7 @@ import { embed, embeddingsEnabled, toVector } from "~/server/embeddings.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { escapeLike, keyPattern, summaryColumns } from "~/server/issues/read";
-import { perMinute } from "~/server/limits.server";
+import { perMinute } from "~/server/limits";
 
 const pageHitColumns = sql`
   w.id, w.path, w.title, w.updated_at as "updatedAt"

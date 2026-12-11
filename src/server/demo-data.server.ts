@@ -4,8 +4,7 @@ import { generateNKeysBetween } from "fractional-indexing";
 import type { Actor } from "~/contract/auth";
 import { branchName } from "~/lib/branch";
 import { suggestKey } from "~/lib/workspace";
-import { uploadFile } from "~/server/attachments.server";
-import { legacyCall } from "~/server/bridge";
+import { uploadFile } from "~/server/attachments";
 import { Db } from "~/server/db/db";
 import { env } from "~/server/env.server";
 import { createIssue } from "~/server/issues/write";
@@ -179,17 +178,12 @@ export const addDemoData = Effect.fn("addDemoData")(function* (
   const images = new Map<string, string>();
 
   for (const [name, alt] of Object.entries(screenshots)) {
-    const attachment = yield* legacyCall(
-      async () =>
-        await uploadFile(
-          actor,
-          { pageId: page.id },
-          new File(
-            [Bun.file(`assets/screenshots/${name}.webp`)],
-            `${name}.webp`,
-            { type: "image/webp" }
-          )
-        )
+    const attachment = yield* uploadFile(
+      actor,
+      { pageId: page.id },
+      new File([Bun.file(`assets/screenshots/${name}.webp`)], `${name}.webp`, {
+        type: "image/webp",
+      })
     );
 
     images.set(name, `![${alt}](${attachment.url})`);

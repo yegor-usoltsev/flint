@@ -38,7 +38,7 @@ export type DeleteResult =
   | { readonly key: string; readonly ok: true }
   | { readonly error: StorageError; readonly key: string; readonly ok: false };
 
-type Body = ArrayBuffer | Blob | string | Uint8Array<ArrayBuffer>;
+type Body = ArrayBuffer | Blob | string | Uint8Array;
 
 export const deleteConcurrency = 8;
 
@@ -56,6 +56,10 @@ export interface Bucket {
     body: Body,
     options?: { readonly type?: string }
   ) => Effect.Effect<void, StorageError>;
+  readonly open: (
+    key: string,
+    range?: { readonly end: number; readonly start: number }
+  ) => ReadableStream<Uint8Array>;
   readonly stream: (key: string) => Stream.Stream<Uint8Array, StorageError>;
 }
 
@@ -114,6 +118,13 @@ export const makeStorage = (client: S3Client): Bucket => ({
         };
       },
     }),
+  open: (key, range) => {
+    const file = client.file(key);
+
+    return (
+      range === undefined ? file : file.slice(range.start, range.end + 1)
+    ).stream();
+  },
   put: (key, body, options) =>
     Effect.tryPromise({
       catch: storageError("put", key),

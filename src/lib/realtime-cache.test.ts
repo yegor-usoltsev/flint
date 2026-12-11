@@ -3,6 +3,7 @@ import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
+import { maxIssueLimit } from "~/contract/issues";
 import type {
   Comment,
   Issue,
@@ -13,7 +14,6 @@ import type {
   WikiPage,
   WikiPageSummary,
 } from "~/lib/api-types";
-import { maxIssueLimit } from "~/lib/endpoints";
 import { applyEvents } from "~/lib/realtime-cache";
 
 const bob = { avatarUrl: "", displayName: "Bob", id: "b", username: "bob" };

@@ -36,12 +36,8 @@ import { Route as SlugSettingsAccountPreferencesRouteImport } from './routes/$sl
 import { Route as SlugSettingsAccountProfileRouteImport } from './routes/$slug/settings/account/profile'
 import { Route as SlugSettingsProjectsIndexRouteImport } from './routes/$slug/settings/projects/index'
 import { Route as SlugSettingsProjectsKeyRouteImport } from './routes/$slug/settings/projects/$key'
-import { Route as ApiV1AttachmentsAttachmentIdRouteImport } from './routes/api/v1/attachments/$attachmentId'
 import { Route as SlugSettingsAccountApiKeysIndexRouteImport } from './routes/$slug/settings/account/api-keys/index'
 import { Route as SlugSettingsAccountApiKeysNewRouteImport } from './routes/$slug/settings/account/api-keys/new'
-import { Route as ApiV1IssuesIssueKeyAttachmentsRouteImport } from './routes/api/v1/issues/$issueKey/attachments'
-import { Route as ApiV1ProjectsKeyAttachmentsRouteImport } from './routes/api/v1/projects/$key/attachments'
-import { Route as ApiV1WikiPageIdAttachmentsRouteImport } from './routes/api/v1/wiki/$pageId/attachments'
 import { Route as ApiV1WorkspacesSlugStreamRouteImport } from './routes/api/v1/workspaces/$slug/stream'
 
 const SlugRoute = SlugRouteImport.update({
@@ -181,12 +177,6 @@ const SlugSettingsProjectsKeyRoute = SlugSettingsProjectsKeyRouteImport.update({
   path: '/projects/$key',
   getParentRoute: () => SlugSettingsRoute,
 } as any)
-const ApiV1AttachmentsAttachmentIdRoute =
-  ApiV1AttachmentsAttachmentIdRouteImport.update({
-    id: '/api/v1/attachments/$attachmentId',
-    path: '/api/v1/attachments/$attachmentId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const SlugSettingsAccountApiKeysIndexRoute =
   SlugSettingsAccountApiKeysIndexRouteImport.update({
     id: '/account/api-keys/',
@@ -198,24 +188,6 @@ const SlugSettingsAccountApiKeysNewRoute =
     id: '/account/api-keys/new',
     path: '/account/api-keys/new',
     getParentRoute: () => SlugSettingsRoute,
-  } as any)
-const ApiV1IssuesIssueKeyAttachmentsRoute =
-  ApiV1IssuesIssueKeyAttachmentsRouteImport.update({
-    id: '/api/v1/issues/$issueKey/attachments',
-    path: '/api/v1/issues/$issueKey/attachments',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiV1ProjectsKeyAttachmentsRoute =
-  ApiV1ProjectsKeyAttachmentsRouteImport.update({
-    id: '/api/v1/projects/$key/attachments',
-    path: '/api/v1/projects/$key/attachments',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiV1WikiPageIdAttachmentsRoute =
-  ApiV1WikiPageIdAttachmentsRouteImport.update({
-    id: '/api/v1/wiki/$pageId/attachments',
-    path: '/api/v1/wiki/$pageId/attachments',
-    getParentRoute: () => rootRouteImport,
   } as any)
 const ApiV1WorkspacesSlugStreamRoute =
   ApiV1WorkspacesSlugStreamRouteImport.update({
@@ -250,12 +222,8 @@ export interface FileRoutesByFullPath {
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
   '/$slug/settings/account/profile': typeof SlugSettingsAccountProfileRoute
   '/$slug/settings/projects/$key': typeof SlugSettingsProjectsKeyRoute
-  '/api/v1/attachments/$attachmentId': typeof ApiV1AttachmentsAttachmentIdRoute
   '/$slug/settings/projects/': typeof SlugSettingsProjectsIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/issues/$issueKey/attachments': typeof ApiV1IssuesIssueKeyAttachmentsRoute
-  '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
-  '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
   '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/$slug/settings/account/api-keys/': typeof SlugSettingsAccountApiKeysIndexRoute
 }
@@ -283,12 +251,8 @@ export interface FileRoutesByTo {
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
   '/$slug/settings/account/profile': typeof SlugSettingsAccountProfileRoute
   '/$slug/settings/projects/$key': typeof SlugSettingsProjectsKeyRoute
-  '/api/v1/attachments/$attachmentId': typeof ApiV1AttachmentsAttachmentIdRoute
   '/$slug/settings/projects': typeof SlugSettingsProjectsIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/issues/$issueKey/attachments': typeof ApiV1IssuesIssueKeyAttachmentsRoute
-  '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
-  '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
   '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/$slug/settings/account/api-keys': typeof SlugSettingsAccountApiKeysIndexRoute
 }
@@ -320,12 +284,8 @@ export interface FileRoutesById {
   '/$slug/settings/account/preferences': typeof SlugSettingsAccountPreferencesRoute
   '/$slug/settings/account/profile': typeof SlugSettingsAccountProfileRoute
   '/$slug/settings/projects/$key': typeof SlugSettingsProjectsKeyRoute
-  '/api/v1/attachments/$attachmentId': typeof ApiV1AttachmentsAttachmentIdRoute
   '/$slug/settings/projects/': typeof SlugSettingsProjectsIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/issues/$issueKey/attachments': typeof ApiV1IssuesIssueKeyAttachmentsRoute
-  '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
-  '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
   '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/$slug/settings/account/api-keys/': typeof SlugSettingsAccountApiKeysIndexRoute
 }
@@ -357,12 +317,8 @@ export interface FileRouteTypes {
     | '/$slug/settings/account/preferences'
     | '/$slug/settings/account/profile'
     | '/$slug/settings/projects/$key'
-    | '/api/v1/attachments/$attachmentId'
     | '/$slug/settings/projects/'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/issues/$issueKey/attachments'
-    | '/api/v1/projects/$key/attachments'
-    | '/api/v1/wiki/$pageId/attachments'
     | '/api/v1/workspaces/$slug/stream'
     | '/$slug/settings/account/api-keys/'
   fileRoutesByTo: FileRoutesByTo
@@ -390,12 +346,8 @@ export interface FileRouteTypes {
     | '/$slug/settings/account/preferences'
     | '/$slug/settings/account/profile'
     | '/$slug/settings/projects/$key'
-    | '/api/v1/attachments/$attachmentId'
     | '/$slug/settings/projects'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/issues/$issueKey/attachments'
-    | '/api/v1/projects/$key/attachments'
-    | '/api/v1/wiki/$pageId/attachments'
     | '/api/v1/workspaces/$slug/stream'
     | '/$slug/settings/account/api-keys'
   id:
@@ -426,12 +378,8 @@ export interface FileRouteTypes {
     | '/$slug/settings/account/preferences'
     | '/$slug/settings/account/profile'
     | '/$slug/settings/projects/$key'
-    | '/api/v1/attachments/$attachmentId'
     | '/$slug/settings/projects/'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/issues/$issueKey/attachments'
-    | '/api/v1/projects/$key/attachments'
-    | '/api/v1/wiki/$pageId/attachments'
     | '/api/v1/workspaces/$slug/stream'
     | '/$slug/settings/account/api-keys/'
   fileRoutesById: FileRoutesById
@@ -448,10 +396,6 @@ export interface RootRouteChildren {
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiWebhooksGiteaRoute: typeof ApiWebhooksGiteaRoute
-  ApiV1AttachmentsAttachmentIdRoute: typeof ApiV1AttachmentsAttachmentIdRoute
-  ApiV1IssuesIssueKeyAttachmentsRoute: typeof ApiV1IssuesIssueKeyAttachmentsRoute
-  ApiV1ProjectsKeyAttachmentsRoute: typeof ApiV1ProjectsKeyAttachmentsRoute
-  ApiV1WikiPageIdAttachmentsRoute: typeof ApiV1WikiPageIdAttachmentsRoute
   ApiV1WorkspacesSlugStreamRoute: typeof ApiV1WorkspacesSlugStreamRoute
 }
 
@@ -646,13 +590,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SlugSettingsProjectsKeyRouteImport
       parentRoute: typeof SlugSettingsRoute
     }
-    '/api/v1/attachments/$attachmentId': {
-      id: '/api/v1/attachments/$attachmentId'
-      path: '/api/v1/attachments/$attachmentId'
-      fullPath: '/api/v1/attachments/$attachmentId'
-      preLoaderRoute: typeof ApiV1AttachmentsAttachmentIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/$slug/settings/account/api-keys/': {
       id: '/$slug/settings/account/api-keys/'
       path: '/account/api-keys'
@@ -666,27 +603,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/$slug/settings/account/api-keys/new'
       preLoaderRoute: typeof SlugSettingsAccountApiKeysNewRouteImport
       parentRoute: typeof SlugSettingsRoute
-    }
-    '/api/v1/issues/$issueKey/attachments': {
-      id: '/api/v1/issues/$issueKey/attachments'
-      path: '/api/v1/issues/$issueKey/attachments'
-      fullPath: '/api/v1/issues/$issueKey/attachments'
-      preLoaderRoute: typeof ApiV1IssuesIssueKeyAttachmentsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/projects/$key/attachments': {
-      id: '/api/v1/projects/$key/attachments'
-      path: '/api/v1/projects/$key/attachments'
-      fullPath: '/api/v1/projects/$key/attachments'
-      preLoaderRoute: typeof ApiV1ProjectsKeyAttachmentsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/wiki/$pageId/attachments': {
-      id: '/api/v1/wiki/$pageId/attachments'
-      path: '/api/v1/wiki/$pageId/attachments'
-      fullPath: '/api/v1/wiki/$pageId/attachments'
-      preLoaderRoute: typeof ApiV1WikiPageIdAttachmentsRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/api/v1/workspaces/$slug/stream': {
       id: '/api/v1/workspaces/$slug/stream'
@@ -772,10 +688,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiWebhooksGiteaRoute: ApiWebhooksGiteaRoute,
-  ApiV1AttachmentsAttachmentIdRoute: ApiV1AttachmentsAttachmentIdRoute,
-  ApiV1IssuesIssueKeyAttachmentsRoute: ApiV1IssuesIssueKeyAttachmentsRoute,
-  ApiV1ProjectsKeyAttachmentsRoute: ApiV1ProjectsKeyAttachmentsRoute,
-  ApiV1WikiPageIdAttachmentsRoute: ApiV1WikiPageIdAttachmentsRoute,
   ApiV1WorkspacesSlugStreamRoute: ApiV1WorkspacesSlugStreamRoute,
 }
 export const routeTree = rootRouteImport

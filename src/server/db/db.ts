@@ -301,14 +301,3 @@ export const jsonDates = <Row extends object>(row: Row) => {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
   return copy as JsonDates<Row>;
 };
-
-const failInLegacyTransaction = () =>
-  Effect.die(
-    new Error("A legacy Bun transaction has no afterCommit or nesting")
-  );
-
-export const legacyDb = (client: SQL): Database =>
-  Object.assign(query(client, undefined), {
-    afterCommit: failInLegacyTransaction,
-    transaction: failInLegacyTransaction,
-  });

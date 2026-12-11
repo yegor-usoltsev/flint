@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { Route as callbackRoute } from "~/routes/api/auth/callback";
 import { Route as loginRoute } from "~/routes/api/auth/login";
 import { Route as logoutRoute } from "~/routes/api/auth/logout";
-import { workspaceRole } from "~/server/access.server";
+import { workspaceRole } from "~/server/access";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 
@@ -16,6 +16,7 @@ import {
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
+import { runTest } from "../../test/runtime";
 
 interface FakeUser {
   name: string;
@@ -224,8 +225,12 @@ test("FLINT_INSTANCE_ADMINS names the instance admins and turns off the first-us
 
     await db`update users set is_instance_admin = true where id = ${alice}`;
 
-    expect(await workspaceRole({ userId: alice }, workspaceId)).toBeNull();
-    expect(await workspaceRole({ userId: carol }, workspaceId)).toBe("admin");
+    expect(
+      await runTest(workspaceRole({ userId: alice }, workspaceId))
+    ).toBeNull();
+    expect(await runTest(workspaceRole({ userId: carol }, workspaceId))).toBe(
+      "admin"
+    );
   } finally {
     env.INSTANCE_ADMINS = saved;
   }

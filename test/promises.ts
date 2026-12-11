@@ -1,6 +1,10 @@
 import type { Effect } from "effect";
 
 import {
+  deleteAttachment as deleteAttachmentEffect,
+  uploadFile as uploadFileEffect,
+} from "~/server/attachments";
+import {
   createComment as createCommentEffect,
   deleteComment as deleteCommentEffect,
   getComment as getCommentEffect,
@@ -90,6 +94,9 @@ const promised =
     await appRuntime().runPromise(effect(...args));
 
 export const getMe = promised(getMeEffect);
+
+export const uploadFile = promised(uploadFileEffect);
+export const deleteAttachment = promised(deleteAttachmentEffect);
 
 export const createIssue = promised(createIssueEffect);
 export const updateIssue = promised(updateIssueEffect);

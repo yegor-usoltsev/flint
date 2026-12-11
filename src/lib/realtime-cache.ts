@@ -8,6 +8,7 @@ import type {
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
+import { maxIssueLimit } from "~/contract/issues";
 import { ApiError, flint } from "~/lib/api";
 import type {
   Comment,
@@ -19,7 +20,6 @@ import type {
   WikiPage,
   WikiPageSummary,
 } from "~/lib/api-types";
-import { maxIssueLimit } from "~/lib/endpoints";
 import { filterKeys } from "~/lib/issue-view";
 
 type IssueData = Issue | IssueSummary[] | InfiniteData<IssueSummary[]>;

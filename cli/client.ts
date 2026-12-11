@@ -26,12 +26,6 @@ import {
 } from "../src/contract/client.ts";
 import type { Failure, FlintClient } from "../src/contract/client.ts";
 import type { Me, ProjectDetail } from "../src/lib/api-types.ts";
-import { endpointPath } from "../src/lib/endpoints.ts";
-import type {
-  Endpoint,
-  RequestOptions,
-  ResponseOf,
-} from "../src/lib/endpoints.ts";
 
 export type Json =
   | boolean
@@ -292,35 +286,6 @@ export const request = async (
     headers: { "content-type": "application/json" },
     method: method.toUpperCase(),
   });
-
-export const call = async <E extends Endpoint>(
-  config: Config,
-  endpoint: E,
-  ...[options]: object extends RequestOptions<E>
-    ? [RequestOptions<E>?]
-    : [RequestOptions<E>]
-) => {
-  const { method, path: apiPath } = endpointPath(
-    endpoint,
-    options?.params,
-    options?.query
-  );
-
-  const body = options?.body;
-
-  // SAFETY: the endpoint map types every body but FormData as JSON.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
-  const json = body as Json | undefined;
-
-  const answer: unknown =
-    body instanceof FormData
-      ? await send(config, apiPath, { body, method })
-      : await request(config, method, apiPath, json);
-
-  // SAFETY: the server answers each endpoint with its mapped response type.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
-  return answer as ResponseOf<E>;
-};
 
 const clients = new Map<string, FlintClient>();
 

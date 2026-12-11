@@ -11,7 +11,6 @@ import type {
 import { attachmentMarkdown } from "../src/lib/media-html.ts";
 import {
   action,
-  call,
   flint,
   CliError,
   confirm,
@@ -310,10 +309,12 @@ const attachFiles = async (
   const attachments = await uploadAll(
     files,
     async (body) =>
-      await call(config, "POST /wiki/:pageId/attachments", {
-        body,
-        params: { pageId: page.id },
-      })
+      await flint(config, (client) =>
+        client.attachments.uploadPage({
+          params: { pageId: page.id },
+          payload: body,
+        })
+      )
   );
 
   const text = () =>

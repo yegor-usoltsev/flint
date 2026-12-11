@@ -3,8 +3,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { errorResponse, isSameOrigin } from "~/server/api.server";
 import { env } from "~/server/env.server";
+import { errorResponse, isSameOrigin } from "~/server/http/plain";
 import { log } from "~/server/log.server";
 import { newSecret } from "~/server/secrets";
 import {

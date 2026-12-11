@@ -1,6 +1,8 @@
 import type { Types } from "effect";
 
+import type { Attachment as ContractAttachment } from "~/contract/attachments";
 import type { Comment as ContractComment } from "~/contract/comments";
+import type { Envelope } from "~/contract/errors";
 import type {
   Issue as ContractIssue,
   IssueEvent as ContractIssueEvent,
@@ -21,7 +23,6 @@ import type {
   ProjectSummary as ContractProjectSummary,
   Status as ContractStatus,
 } from "~/contract/projects";
-import type { UserRef } from "~/contract/schemas";
 import type {
   IssueHit as ContractIssueHit,
   SearchResults as ContractSearchResults,
@@ -48,21 +49,9 @@ import type {
   WorkspaceRef as ContractWorkspaceRef,
 } from "~/contract/workspaces";
 
-export interface ApiErrorBody {
-  error: { code: string; current?: unknown; message: string };
-}
+export type ApiErrorBody = Types.Mutable<Envelope>;
 
-export interface Attachment {
-  contentType: string;
-  createdAt: string;
-  filename: string;
-  id: string;
-  issueId: string | null;
-  pageId: string | null;
-  size: number;
-  uploader: UserRef;
-  url: string;
-}
+export type Attachment = Types.Mutable<ContractAttachment>;
 
 export type RealtimeEntity =
   | "attachment"

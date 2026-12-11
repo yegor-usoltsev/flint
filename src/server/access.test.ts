@@ -5,14 +5,8 @@ import type { HttpApiGroup } from "effect/http-api";
 import { HttpApi } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import type { Endpoint } from "~/lib/endpoints";
-import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmentId";
-import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
-import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
-import { Route as pageAttachmentsRoute } from "~/routes/api/v1/wiki/$pageId/attachments";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as fileRoute } from "~/routes/files/$fileId";
-import { uploadAttachment } from "~/server/attachments.server";
 import { db } from "~/server/db.server";
 
 import {
@@ -34,6 +28,7 @@ import {
   deleteIssue,
   deletePage,
   putPage,
+  uploadFile,
 } from "../../test/promises";
 
 beforeEach(async () => {
@@ -72,8 +67,6 @@ type ContractEndpoint =
       ? `${Method} ${Path & string}`
       : never
     : never;
-
-type ScopedEndpoint = Endpoint;
 
 const unscoped = [
   "GET /api/v1/me",
@@ -134,13 +127,10 @@ const setup = async () => {
 
   await deletePage(root, "acme", "old");
 
-  const attachment = await uploadAttachment(
+  const attachment = await uploadFile(
     root,
     { issueKey: issue.key },
-    new Request("http://flint.test/upload", {
-      ...(await multipart()),
-      method: "POST",
-    })
+    new File(["hello"], "notes.txt", { type: "text/plain" })
   );
 
   const [label] = await db<{ id: string }[]>`
@@ -188,6 +178,25 @@ const contractCalls = (
   const wikiPath = `${workspace}/wiki/plans`;
 
   return {
+    "DELETE /api/v1/attachments/:attachmentId": {
+      path: `/api/v1/attachments/${ids.attachmentId}`,
+    },
+    "GET /api/v1/issues/:issueKey/attachments": {
+      path: `${issue}/attachments`,
+    },
+    "GET /api/v1/wiki/:pageId/attachments": { path: `${page}/attachments` },
+    "POST /api/v1/issues/:issueKey/attachments": {
+      file: true,
+      path: `${issue}/attachments`,
+    },
+    "POST /api/v1/projects/:key/attachments": {
+      file: true,
+      path: `${project}/attachments`,
+    },
+    "POST /api/v1/wiki/:pageId/attachments": {
+      file: true,
+      path: `${page}/attachments`,
+    },
     "DELETE /api/v1/labels/:labelId": { path: label },
     "DELETE /api/v1/me/tokens/:tokenId": { path: token },
     "DELETE /api/v1/projects/:key": { path: project },
@@ -307,44 +316,8 @@ const contractCalls = (
   };
 };
 
-const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
-  const issueKey = { issueKey: ids.issueKey };
-  const pageId = { pageId: ids.pageId };
-
-  return {
-    "DELETE /attachments/:attachmentId": {
-      params: { attachmentId: ids.attachmentId },
-      route: attachmentRoute,
-    },
-    "GET /issues/:issueKey/attachments": {
-      params: issueKey,
-      route: issueAttachmentsRoute,
-    },
-    "GET /wiki/:pageId/attachments": {
-      params: pageId,
-      route: pageAttachmentsRoute,
-    },
-    "POST /issues/:issueKey/attachments": {
-      file: true,
-      params: issueKey,
-      route: issueAttachmentsRoute,
-    },
-    "POST /projects/:key/attachments": {
-      file: true,
-      params: { key: "ENG" },
-      route: projectAttachmentsRoute,
-    },
-    "POST /wiki/:pageId/attachments": {
-      file: true,
-      params: pageId,
-      route: pageAttachmentsRoute,
-    },
-  };
-};
-
 const allCalls = (ids: Ids): [string, Call][] => [
   ...Object.entries(contractCalls(ids)),
-  ...Object.entries(scopedCalls(ids)),
   [
     "GET /workspaces/:slug/stream",
     { params: { slug: "acme" }, route: streamRoute },

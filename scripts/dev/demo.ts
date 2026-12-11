@@ -5,13 +5,12 @@ import { generateNKeysBetween } from "fractional-indexing";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
+import type { Actor } from "~/contract/auth";
 import type { Attachment } from "~/lib/api-types";
 import { branchName } from "~/lib/branch";
 import type { Color } from "~/lib/colors";
 import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
-import type { Actor } from "~/server/api.server";
-import { uploadFile } from "~/server/attachments.server";
 import { db } from "~/server/db.server";
 import { settleEmbeddings } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
@@ -30,6 +29,7 @@ import {
   listLabels,
   putPage,
   updateIssue,
+  uploadFile,
 } from "../../test/promises";
 import { GiteaEnvSchema, giteaClient } from "../gitea-client";
 import { setExternalTracker } from "../gitea-external-tracker";

@@ -12,8 +12,8 @@ import {
   SuggestionList,
   useSuggestionMenu,
 } from "~/components/suggestion-menu";
+import { maxIssueLimit } from "~/contract/issues";
 import type { IssueSummary, Status, WikiPageSummary } from "~/lib/api-types";
-import { maxIssueLimit } from "~/lib/endpoints";
 import { suggestionPosition } from "~/lib/fit-menu";
 import {
   issuesQuery,

@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 
 import { QueryClient } from "@tanstack/react-query";
 
-import { maxIssueLimit } from "~/lib/endpoints";
+import { maxIssueLimit } from "~/contract/issues";
 import { loadMyIssues } from "~/lib/preload";
 import { assignedIssuesQuery } from "~/lib/queries";
 

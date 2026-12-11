@@ -1,5 +1,5 @@
 import { Cause, Effect } from "effect";
-import { HttpServerRequest } from "effect/http";
+import type { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
@@ -15,11 +15,10 @@ import {
   requireWorkspace,
   workspaceColumns,
 } from "~/server/access";
-import { uploadAttachment } from "~/server/attachments.server";
+import { uploadAttachment } from "~/server/attachments";
 import {
   closeWorkspaceStreams,
   deleteStoredObjects,
-  legacyCall,
   publishEvent,
 } from "~/server/bridge";
 import { Db, onUniqueViolation, sql } from "~/server/db/db";
@@ -232,13 +231,11 @@ export const replaceLogo = Effect.fn("replaceLogo")(function* (
 export const setLogo = Effect.fn("setLogo")(function* (
   actor: Actor,
   slug: string,
-  request: Request
+  request: HttpServerRequest.HttpServerRequest
 ) {
   const workspace = yield* requireWorkspace(actor, slug, "admin");
 
-  const logo = yield* legacyCall(
-    async () => await uploadAttachment(actor, { logoOf: slug }, request)
-  );
+  const logo = yield* uploadAttachment(actor, { logoOf: slug }, request);
 
   yield* replaceLogo(workspace.id, logo.id);
 
@@ -273,12 +270,7 @@ export const WorkspacesHandlers: GroupLayer<"workspaces"> =
         withActor((actor) => deleteWorkspace(actor, params.slug))
       )
       .handleRaw("setLogo", ({ params, request }) =>
-        withActor((actor) =>
-          Effect.flatMap(
-            Effect.orDie(HttpServerRequest.toWeb(request)),
-            (web) => setLogo(actor, params.slug, web)
-          )
-        )
+        withActor((actor) => setLogo(actor, params.slug, request))
       )
       .handle("removeLogo", ({ params }) =>
         withActor((actor) => removeLogo(actor, params.slug))

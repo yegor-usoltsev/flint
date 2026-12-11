@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { deleteAttachment, uploadFile } from "~/server/attachments.server";
+import { HttpServerRequest } from "effect/http";
+
 import { db } from "~/server/db.server";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
 import * as realtime from "~/server/realtime.server";
@@ -13,6 +14,7 @@ import {
   createLabel,
   createProject,
   createWorkspace,
+  deleteAttachment,
   deleteComment,
   deleteIssue,
   deleteLabel,
@@ -36,6 +38,7 @@ import {
   updateMember,
   updateProject,
   updateWorkspace,
+  uploadFile,
 } from "../../test/promises";
 
 beforeEach(async () => {
@@ -82,14 +85,16 @@ const logoRequest = async () => {
   const body = await new Response(form).arrayBuffer();
   const [delimiter = ""] = new TextDecoder().decode(body).split("\r\n", 1);
 
-  return new Request("http://flint.test/logo", {
-    body,
-    headers: {
-      "content-length": String(body.byteLength),
-      "content-type": `multipart/form-data; boundary=${delimiter.slice(2)}`,
-    },
-    method: "PUT",
-  });
+  return HttpServerRequest.fromWeb(
+    new Request("http://flint.test/logo", {
+      body,
+      headers: {
+        "content-length": String(body.byteLength),
+        "content-type": `multipart/form-data; boundary=${delimiter.slice(2)}`,
+      },
+      method: "PUT",
+    })
+  );
 };
 
 test("every change publishes its event only after its transaction commits", async () => {

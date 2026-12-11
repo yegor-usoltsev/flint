@@ -22,8 +22,8 @@ import type { MarkdownEditorProps } from "~/components/markdown-editor";
 import { MediaViewer } from "~/components/media-viewer";
 import type { ViewerItem } from "~/components/media-viewer";
 import { IssueChip, PageChip } from "~/components/mention-chip";
-import { api } from "~/lib/api";
-import type { Attachment } from "~/lib/api-types";
+import { listAttachments } from "~/lib/attachment-owner";
+import type { AttachmentOwner } from "~/lib/attachment-owner";
 import { isSafeUrl } from "~/lib/markdown";
 import { checkTask, parseDoc } from "~/lib/markdown-doc";
 import { mediaKind } from "~/lib/media-html";
@@ -115,7 +115,7 @@ const mediaTarget = (root: HTMLElement, target: EventTarget, kind: string) => {
 
 const useMediaViewer = (
   root: RefObject<HTMLElement | null>,
-  path: string | undefined
+  owner: AttachmentOwner | undefined
 ) => {
   const [shown, setShown] = useState<{
     index: number;
@@ -123,9 +123,10 @@ const useMediaViewer = (
   } | null>(null);
 
   const attachments = useQuery({
-    enabled: shown !== null && path !== undefined,
-    queryFn: async () => await api<Attachment[]>(path ?? ""),
-    queryKey: ["attachments", path],
+    enabled: shown !== null && owner !== undefined,
+    queryFn: async () =>
+      owner === undefined ? [] : await listAttachments(owner),
+    queryKey: ["attachments", owner],
   });
 
   const files = new Map(
@@ -197,7 +198,7 @@ export const MarkdownFrame = ({
   hidden = false,
   onContextMenu,
 }: {
-  attachments?: string;
+  attachments?: AttachmentOwner;
   children: ReactNode;
   hidden?: boolean;
   onContextMenu?: (event: MouseEvent) => void;
@@ -717,7 +718,7 @@ export const MarkdownView = ({
   placeholder,
   value,
 }: {
-  attachments?: string;
+  attachments?: AttachmentOwner;
   checkable?: boolean;
   className?: string;
   editable?: boolean;

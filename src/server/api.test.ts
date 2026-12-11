@@ -1,11 +1,12 @@
 import { beforeEach, expect, test } from "bun:test";
 
+import { Effect } from "effect";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
 import { Route as unknownRoute } from "~/routes/api/v1/$";
-import { apiHandler } from "~/server/api.server";
 import { db } from "~/server/db.server";
+import { plainRoute } from "~/server/http/plain";
 
 import {
   appRequest,
@@ -245,10 +246,7 @@ test("invalid input maps to invalid_request", async () => {
 test("unexpected errors and unknown endpoints keep the envelope", async () => {
   const cookie = await sessionCookieFor(await createUser("alice"));
 
-  const failing = apiHandler(async () => {
-    await Promise.resolve();
-    throw new Error("boom");
-  });
+  const failing = plainRoute(() => Effect.die(new Error("boom")));
 
   const crash = await failing({
     params: {},

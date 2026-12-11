@@ -4,10 +4,6 @@ import { Effect } from "effect";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmentId";
-import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
-import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
-import { Route as pageAttachmentsRoute } from "~/routes/api/v1/wiki/$pageId/attachments";
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
@@ -17,7 +13,6 @@ import { replaceLogo } from "~/server/workspaces";
 
 import {
   appRequest,
-  callApi,
   callRoute,
   createUser,
   fetchApi,
@@ -124,14 +119,12 @@ const multipart = async (file: File | null) => {
 const upload = async (auth: string, file: File | null, issueKey = "ENG-1") => {
   const { body, headers } = await multipart(file);
 
-  const response = await callRoute(
-    issueAttachmentsRoute,
+  const response = await fetchApi(
     appRequest(`/api/v1/issues/${issueKey}/attachments`, {
       body,
       headers: { ...headers, cookie: auth, "sec-fetch-site": "same-origin" },
       method: "POST",
-    }),
-    { issueKey }
+    })
   );
 
   const json: unknown = await response.json();
@@ -199,13 +192,7 @@ test("upload, list and a browser-style download stream the file through the app"
 
   expect(attachment.url).toBe(`/files/${attachment.id}`);
 
-  const list = await callApi(
-    issueAttachmentsRoute,
-    alice,
-    "GET",
-    "/api/v1/issues/ENG-1/attachments",
-    { params: { issueKey: "ENG-1" } }
-  );
+  const list = await sendApi(alice, "GET", "/api/v1/issues/ENG-1/attachments");
 
   expect(list.body).toEqual([response.body]);
 
@@ -590,14 +577,12 @@ test("the size limit and access are checked before the body is read", async () =
     );
 
   const post = async (auth: string, headers: Record<string, string>) => {
-    const response = await callRoute(
-      issueAttachmentsRoute,
+    const response = await fetchApi(
       appRequest("/api/v1/issues/ENG-1/attachments", {
         body: lazyBody(),
         headers: { ...headers, cookie: auth, "sec-fetch-site": "same-origin" },
         method: "POST",
-      }),
-      { issueKey: "ENG-1" }
+      })
     );
 
     return response.status;
@@ -629,13 +614,7 @@ test("a deleted issue lists its attachments but takes no uploads", async () => {
 
   await deleteIssue(root, "ENG-1");
 
-  const list = await callApi(
-    issueAttachmentsRoute,
-    alice,
-    "GET",
-    "/api/v1/issues/ENG-1/attachments",
-    { params: { issueKey: "ENG-1" } }
-  );
+  const list = await sendApi(alice, "GET", "/api/v1/issues/ENG-1/attachments");
 
   expect(list).toMatchObject({ body: [{ id: attachment.id }], status: 200 });
 
@@ -664,27 +643,19 @@ test("deleting an attachment or purging its wiki page removes the S3 object", as
 
   expect(await s3.exists(key ?? "")).toBe(true);
   expect(
-    await callApi(
-      attachmentRoute,
-      alice,
-      "DELETE",
-      `/api/v1/attachments/${attachment.id}`,
-      { params: { attachmentId: attachment.id } }
-    )
+    await sendApi(alice, "DELETE", `/api/v1/attachments/${attachment.id}`)
   ).toMatchObject({ status: 204 });
   expect(await s3.exists(key ?? "")).toBe(false);
   expect(await download(alice, attachment.id)).toMatchObject({ status: 404 });
 
   const { body, headers } = await multipart(new File(["b"], "b.txt"));
 
-  const pageUpload = await callRoute(
-    pageAttachmentsRoute,
+  const pageUpload = await fetchApi(
     appRequest(`/api/v1/wiki/${page.id}/attachments`, {
       body,
       headers: { ...headers, cookie: alice, "sec-fetch-site": "same-origin" },
       method: "POST",
-    }),
-    { pageId: page.id }
+    })
   );
 
   expect(pageUpload.status).toBe(201);
@@ -704,27 +675,9 @@ test("non-members cannot list, download or delete another workspace's files", as
   const attachment = await uploaded(alice, new File(["secret"], "s.txt"));
 
   const denied = await Promise.all([
-    callApi(
-      issueAttachmentsRoute,
-      bob,
-      "GET",
-      "/api/v1/issues/ENG-1/attachments",
-      { params: { issueKey: "ENG-1" } }
-    ),
-    callApi(
-      pageAttachmentsRoute,
-      bob,
-      "GET",
-      `/api/v1/wiki/${page.id}/attachments`,
-      { params: { pageId: page.id } }
-    ),
-    callApi(
-      attachmentRoute,
-      bob,
-      "DELETE",
-      `/api/v1/attachments/${attachment.id}`,
-      { params: { attachmentId: attachment.id } }
-    ),
+    sendApi(bob, "GET", "/api/v1/issues/ENG-1/attachments"),
+    sendApi(bob, "GET", `/api/v1/wiki/${page.id}/attachments`),
+    sendApi(bob, "DELETE", `/api/v1/attachments/${attachment.id}`),
     download(bob, attachment.id),
     download(bob, "not-a-uuid"),
   ]);
@@ -798,13 +751,7 @@ test("admins set, replace and remove a workspace logo image", async () => {
     width: 256,
   });
   expect(
-    await callApi(
-      attachmentRoute,
-      alice,
-      "DELETE",
-      `/api/v1/attachments/${logoId}`,
-      { params: { attachmentId: logoId } }
-    )
+    await sendApi(alice, "DELETE", `/api/v1/attachments/${logoId}`)
   ).toMatchObject({ status: 403 });
 
   const [firstKey] = await storedKeys();
@@ -864,14 +811,12 @@ test("a rolled-back logo replacement keeps the old logo row, pointer and file", 
 const draftUpload = async (auth: string, file: File) => {
   const { body, headers } = await multipart(file);
 
-  const response = await callRoute(
-    projectAttachmentsRoute,
+  const response = await fetchApi(
     appRequest("/api/v1/projects/ENG/attachments", {
       body,
       headers: { ...headers, cookie: auth, "sec-fetch-site": "same-origin" },
       method: "POST",
-    }),
-    { key: "ENG" }
+    })
   );
 
   const json: unknown = await response.json();
@@ -956,14 +901,12 @@ const heldUpload = async (auth: string) => {
     },
   });
 
-  const response = callRoute(
-    issueAttachmentsRoute,
+  const response = fetchApi(
     appRequest("/api/v1/issues/ENG-1/attachments", {
       body: stream,
       headers: { ...headers, cookie: auth, "sec-fetch-site": "same-origin" },
       method: "POST",
-    }),
-    { issueKey: "ENG-1" }
+    })
   );
 
   return {
@@ -1039,4 +982,160 @@ test("past four upload bodies at once, further uploads wait instead of failing",
 
   expect(responses.map(({ status }) => status)).toEqual([201, 201, 201, 201]);
   expect(await waiting).toMatchObject({ status: 201 });
+});
+
+const unsized = async (auth: string, method: string, path: string) => {
+  const response = await fetchApi(
+    appRequest(path, {
+      body: "--x--\r\n",
+      headers: {
+        "content-type": "multipart/form-data; boundary=x",
+        cookie: auth,
+        "sec-fetch-site": "same-origin",
+      },
+      method,
+    })
+  );
+
+  const json: unknown = await response.json();
+
+  return {
+    body: json,
+    mime: response.headers.get("content-type"),
+    status: response.status,
+  };
+};
+
+test("every upload endpoint answers 411 with the JSON envelope when the body has no Content-Length", async () => {
+  const { page, root } = await setup();
+  const rootAuth = await sessionCookieFor(root.userId);
+
+  const answers = await Promise.all([
+    unsized(rootAuth, "POST", "/api/v1/issues/ENG-1/attachments"),
+    unsized(rootAuth, "POST", `/api/v1/wiki/${page.id}/attachments`),
+    unsized(rootAuth, "POST", "/api/v1/projects/ENG/attachments"),
+    unsized(rootAuth, "PUT", "/api/v1/workspaces/acme/logo"),
+  ]);
+
+  for (const answer of answers) {
+    expect(answer).toMatchObject({
+      body: { error: { code: "length_required" } },
+      status: 411,
+    });
+    expect(answer.mime).toContain("application/json");
+  }
+
+  expect(await storedKeys()).toEqual([]);
+});
+
+test("every upload is stored under a fresh key, even the same file again", async () => {
+  const { alice } = await setup();
+  const file = new File([text], "same.txt", { type: "text/plain" });
+
+  const first = await uploaded(alice, file);
+  const second = await uploaded(alice, file);
+  const keys = await storedKeys();
+
+  expect(first.id).not.toBe(second.id);
+  expect(new Set(keys).size).toBe(2);
+
+  await sendApi(alice, "DELETE", `/api/v1/attachments/${first.id}`);
+
+  const third = await uploaded(alice, file);
+  const after = await storedKeys();
+
+  expect(after).toHaveLength(2);
+  expect(after).not.toContain(keys[0]);
+  expect(third.id).not.toBe(first.id);
+});
+
+test("a client that abandons an upload mid-body frees its upload slot", async () => {
+  const { alice } = await setup();
+  const { body, headers } = await multipart(new File([text], "a.txt"));
+  const bytes = new Uint8Array(body);
+  const reading = Promise.withResolvers<undefined>();
+  const controller = new AbortController();
+  let pulls = 0;
+
+  env.UPLOADS_PER_USER = 1;
+
+  const stalled = new ReadableStream<Uint8Array>({
+    pull: async (stream) => {
+      pulls += 1;
+
+      if (pulls === 1) {
+        stream.enqueue(bytes.slice(0, 10));
+
+        return;
+      }
+
+      reading.resolve(undefined);
+      await Promise.withResolvers<undefined>().promise;
+    },
+  });
+
+  const pending = fetchApi(
+    appRequest("/api/v1/issues/ENG-1/attachments", {
+      body: stalled,
+      headers: { ...headers, cookie: alice, "sec-fetch-site": "same-origin" },
+      method: "POST",
+      signal: controller.signal,
+    })
+  ).catch(() => null);
+
+  await reading.promise;
+
+  expect(await upload(alice, new File([text], "b.txt"))).toMatchObject({
+    status: 429,
+  });
+
+  controller.abort();
+  await pending;
+
+  const retry = async (attempts: number): Promise<number> => {
+    const { status } = await upload(alice, new File([text], "c.txt"));
+
+    if (status !== 429 || attempts === 0) {
+      return status;
+    }
+
+    await Bun.sleep(20);
+
+    return await retry(attempts - 1);
+  };
+
+  expect(await retry(50)).toBe(201);
+});
+
+test("an upload that is not multipart/form-data answers 400 invalid_request", async () => {
+  const { alice } = await setup();
+
+  const answer = async (type: string, body: string) => {
+    const response = await fetchApi(
+      appRequest("/api/v1/issues/ENG-1/attachments", {
+        body,
+        headers: {
+          "content-length": String(body.length),
+          "content-type": type,
+          cookie: alice,
+          "sec-fetch-site": "same-origin",
+        },
+        method: "POST",
+      })
+    );
+
+    const json: unknown = await response.json();
+
+    return { body: json, status: response.status };
+  };
+
+  expect(await answer("application/json", "{}")).toMatchObject({
+    body: { error: { code: "invalid_request" } },
+    status: 400,
+  });
+  expect(await answer("multipart/form-data", "nothing")).toMatchObject({
+    body: { error: { code: "invalid_request" } },
+    status: 400,
+  });
+  expect(await storedKeys()).toEqual([]);
 });

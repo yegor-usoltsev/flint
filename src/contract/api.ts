@@ -1,5 +1,6 @@
 import { HttpApi } from "effect/http-api";
 
+import { AttachmentsApi } from "~/contract/attachments";
 import { Authentication } from "~/contract/auth";
 import { CommentsApi } from "~/contract/comments";
 import { IssuesApi } from "~/contract/issues";
@@ -16,6 +17,7 @@ import { WikiApi } from "~/contract/wiki";
 import { WorkspacesApi } from "~/contract/workspaces";
 
 export class FlintApi extends HttpApi.make("flint")
+  .add(AttachmentsApi)
   .add(CommentsApi)
   .add(IssuesApi)
   .add(LabelsApi)

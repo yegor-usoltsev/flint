@@ -11,6 +11,7 @@ import { toast } from "~/components/ui/toast";
 import { UserAvatar } from "~/components/user-avatar";
 import { flint } from "~/lib/api";
 import type { WikiRevision, WikiRevisionSummary } from "~/lib/api-types";
+import { pageFiles } from "~/lib/attachment-owner";
 import { diff, wordDiff } from "~/lib/line-diff";
 import type { DiffPart } from "~/lib/line-diff";
 import { notifyError } from "~/lib/notify";
@@ -272,7 +273,7 @@ const RevisionPane = ({
             <h3 className="text-title">{revision.data.title}</h3>
             <Suspense fallback={<Skeleton className="h-24 w-full" />}>
               <MarkdownView
-                attachments={`/wiki/${pageId}/attachments`}
+                attachments={pageFiles(pageId)}
                 className="text-prose"
                 value={revision.data.body}
               />

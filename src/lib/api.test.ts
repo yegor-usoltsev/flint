@@ -3,7 +3,7 @@ import { expect, spyOn, test } from "bun:test";
 import { HttpApiClient } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import { api, apiUrl, flint, isNotFound } from "~/lib/api";
+import { apiUrl, flint, isNotFound } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
 
 import { flint as cliFlint } from "../../cli/client.ts";
@@ -59,29 +59,57 @@ test("dot segments never reach a request path", async () => {
 });
 
 test("the web client sends no path that leaves its endpoint", async () => {
-  const spy = spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}));
+  const spy = spyOn(globalThis, "fetch").mockResolvedValue(Response.json([]));
 
-  for (const path of [
-    "/issues/../workspaces/acme",
-    "/projects/%2E%2E/me",
-    String.raw`/issues/..\workspaces\acme`,
-    "/wiki/.\t./me",
-    "/issues/./x",
-    "/workspaces/acme/wiki/.. ",
-    "/workspaces/acme/wiki/..\u0000",
+  for (const issueKey of [
+    "..",
+    ".",
+    "%2E%2E",
+    "..\\workspaces\\acme",
+    ". ",
+    "..\u0000",
+    "\t.\t.",
   ]) {
+    spy.mockClear();
+
+    // oxlint-disable-next-line no-await-in-loop -- Each key is checked on its own.
+    await flint((client) =>
+      client.attachments.listIssue({ params: { issueKey } })
+    ).catch(() => null);
+
+    for (const [input] of spy.mock.calls) {
+      const url = new URL(
+        input instanceof Request ? input.url : String(input),
+        "http://localhost"
+      );
+
+      expect(url.pathname).toBe(
+        `/api/v1/issues/${encodeURIComponent(issueKey)}/attachments`
+      );
+    }
+  }
+
+  for (const dotted of ["..", "."]) {
     expect(
-      // oxlint-disable-next-line no-await-in-loop -- Each path is checked on its own.
-      await api(path, { method: "DELETE" })
+      // oxlint-disable-next-line no-await-in-loop -- Each key is checked on its own.
+      await flint((client) =>
+        client.attachments.listIssue({ params: { issueKey: dotted } })
+      )
         .then(() => false)
         .catch(isNotFound)
     ).toBe(true);
   }
 
-  await api("/workspaces/acme/search?q=../x");
+  spy.mockClear();
+
+  await flint((client) =>
+    client.search.search({ params: { slug: "acme" }, query: { q: "../x" } })
+  ).catch(() => null);
 
   expect(spy).toHaveBeenCalledTimes(1);
-  expect(spy.mock.calls[0]?.[0]).toBe("/api/v1/workspaces/acme/search?q=../x");
+  expect(
+    apiUrl().search.search({ params: { slug: "acme" }, query: { q: "../x" } })
+  ).toBe("/api/v1/workspaces/acme/search?q=..%2Fx");
   spy.mockRestore();
 });
 

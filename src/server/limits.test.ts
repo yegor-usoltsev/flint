@@ -1,7 +1,9 @@
 import { expect, mock, spyOn, test } from "bun:test";
 
+import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
+
 import { checkHealth } from "~/server/health.server";
-import { perMinute, roundRobin } from "~/server/limits.server";
+import { fairQueue, keyedSlots, perMinute } from "~/server/limits";
 import { s3 } from "~/server/s3.server";
 
 import {
@@ -13,27 +15,37 @@ import {
 } from "../../test/helpers";
 import { createProject, createWorkspace } from "../../test/promises";
 
-test("the image queue takes turns between users, so one user's backlog does not hold up another", async () => {
-  const queue = roundRobin();
-  const order: string[] = [];
-
-  const task = (name: string) => async () => {
+const sleeping = (name: string, order: string[], during?: () => void) =>
+  Effect.promise(async () => {
+    during?.();
     await Bun.sleep(1);
     order.push(name);
-  };
+  });
 
-  await Promise.all([
-    queue("alice", task("alice 1")),
-    queue("alice", task("alice 2")),
-    queue("alice", task("alice 3")),
-    queue("bob", task("bob 1")),
-  ]);
+const run = async <A, E>(effect: Effect.Effect<A, E>) =>
+  await Effect.runPromise(effect);
+
+test("the image queue takes turns between users, so one user's backlog does not hold up another", async () => {
+  const queue = fairQueue();
+  const order: string[] = [];
+
+  await run(
+    Effect.all(
+      [
+        queue("alice", sleeping("alice 1", order)),
+        queue("alice", sleeping("alice 2", order)),
+        queue("alice", sleeping("alice 3", order)),
+        queue("bob", sleeping("bob 1", order)),
+      ],
+      { concurrency: "unbounded" }
+    )
+  );
 
   expect(order).toEqual(["alice 1", "bob 1", "alice 2", "alice 3"]);
 });
 
 test("an account joining the image queue waits behind accounts already waiting", async () => {
-  const queue = roundRobin();
+  const queue = fairQueue();
   const order: string[] = [];
   const { promise: finished, resolve } = Promise.withResolvers<string[]>();
 
@@ -43,23 +55,26 @@ test("an account joining the image queue waits behind accounts already waiting",
     ["dave", "erin"],
   ]);
 
-  const task = (name: string) => async () => {
-    const arriving = brings.get(name);
+  const task = (name: string): Effect.Effect<string> =>
+    Effect.promise(async () => {
+      const arriving = brings.get(name);
 
-    if (arriving !== undefined) {
-      void queue(arriving, task(arriving));
-    }
+      if (arriving !== undefined) {
+        void Effect.runPromise(queue(arriving, task(arriving)));
+      }
 
-    await Bun.sleep(1);
-    order.push(name);
+      await Bun.sleep(1);
+      order.push(name);
 
-    if (order.length === 5) {
-      resolve(order);
-    }
-  };
+      if (order.length === 5) {
+        resolve(order);
+      }
 
-  void queue("alice", task("alice 1"));
-  void queue("alice", task("alice 2"));
+      return name;
+    });
+
+  void Effect.runPromise(queue("alice", task("alice 1")));
+  void Effect.runPromise(queue("alice", task("alice 2")));
 
   expect(await finished).toEqual([
     "alice 1",
@@ -187,30 +202,137 @@ test("a health probe slower than the cache window is shared until it settles, an
 });
 
 test("an account returning to an empty queue waits behind accounts already waiting", async () => {
-  const queue = roundRobin();
+  const queue = fairQueue();
   const order: string[] = [];
-
-  const task = (name: string, during?: () => void) => async () => {
-    during?.();
-    await Bun.sleep(1);
-    order.push(name);
-  };
-
   const later: Promise<void>[] = [];
 
-  await Promise.all([
-    queue("alice", task("alice 1")),
-    queue(
-      "bob",
-      task("bob", () => {
-        later.push(
-          queue("carol", task("carol")),
-          queue("alice", task("alice 2"))
-        );
-      })
-    ),
-  ]);
+  await run(
+    Effect.all(
+      [
+        queue("alice", sleeping("alice 1", order)),
+        queue(
+          "bob",
+          sleeping("bob", order, () => {
+            later.push(
+              Effect.runPromise(queue("carol", sleeping("carol", order))),
+              Effect.runPromise(queue("alice", sleeping("alice 2", order)))
+            );
+          })
+        ),
+      ],
+      { concurrency: "unbounded" }
+    )
+  );
   await Promise.all(later);
 
   expect(order).toEqual(["alice 1", "bob", "carol", "alice 2"]);
+});
+
+test("a waiter whose request is cancelled leaves the image queue without costing another user's turn", async () => {
+  const queue = fairQueue();
+  const order: string[] = [];
+  const gate = await run(Deferred.make<null>());
+  const started = await run(Deferred.make<null>());
+
+  const holding = Effect.runFork(
+    queue(
+      "alice",
+      Effect.andThen(Deferred.succeed(started, null), Deferred.await(gate))
+    )
+  );
+
+  await run(Deferred.await(started));
+
+  const cancelled = Effect.runFork(
+    queue("bob", sleeping("bob cancelled", order))
+  );
+
+  const carol = Effect.runFork(queue("carol", sleeping("carol", order)));
+  const dave = Effect.runFork(queue("dave", sleeping("dave", order)));
+
+  await Bun.sleep(5);
+  await run(Fiber.interrupt(cancelled));
+  await run(Deferred.succeed(gate, null));
+  await run(Fiber.join(holding));
+  await run(Fiber.join(carol));
+  await run(Fiber.join(dave));
+
+  expect(order).toEqual(["carol", "dave"]);
+
+  const next = await run(
+    Effect.exit(queue("bob", sleeping("bob again", order)))
+  );
+
+  expect(Exit.isSuccess(next)).toBe(true);
+  expect(order).toEqual(["carol", "dave", "bob again"]);
+});
+
+test("a task interrupted while it holds the image worker hands it on", async () => {
+  const queue = fairQueue();
+  const order: string[] = [];
+  const started = await run(Deferred.make<null>());
+
+  const running = Effect.runFork(
+    queue(
+      "alice",
+      Effect.andThen(Deferred.succeed(started, null), Effect.never)
+    )
+  );
+
+  await run(Deferred.await(started));
+
+  const waiting = Effect.runFork(queue("bob", sleeping("bob", order)));
+
+  await Bun.sleep(5);
+  await run(Fiber.interrupt(running));
+  await run(Fiber.join(waiting));
+
+  expect(order).toEqual(["bob"]);
+});
+
+test("a keyed slot answers at once when full and is freed on every way out of its scope", async () => {
+  const slots = keyedSlots();
+  const full = "full" as const;
+
+  const hold = async (key: string, limit: number) =>
+    await Effect.runPromise(
+      Effect.exit(Effect.scoped(slots.take(key, limit, full)))
+    );
+
+  expect(Exit.isSuccess(await hold("alice", 1))).toBe(true);
+
+  const gate = await run(Deferred.make<null>());
+  const taken = await run(Deferred.make<null>());
+
+  const first = Effect.runFork(
+    Effect.scoped(
+      Effect.andThen(
+        slots.take("alice", 1, full),
+        Effect.andThen(Deferred.succeed(taken, null), Deferred.await(gate))
+      )
+    )
+  );
+
+  await run(Deferred.await(taken));
+
+  const refused = await run(
+    Effect.exit(Effect.scoped(slots.take("alice", 1, full)))
+  );
+
+  expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toBe(full);
+  expect(Exit.isSuccess(await hold("bob", 1))).toBe(true);
+
+  await run(Fiber.interrupt(first));
+  expect(Exit.isSuccess(await hold("alice", 1))).toBe(true);
+
+  const failing = await run(
+    Effect.exit(
+      Effect.scoped(
+        Effect.andThen(slots.take("alice", 1, full), Effect.fail("boom"))
+      )
+    )
+  );
+
+  expect(Exit.isFailure(failing)).toBe(true);
+  expect(Exit.isSuccess(await hold("alice", 1))).toBe(true);
 });

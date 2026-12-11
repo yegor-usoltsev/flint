@@ -66,6 +66,7 @@ import type {
   ProjectDetail,
   UserRef,
 } from "~/lib/api-types";
+import { issueFiles } from "~/lib/attachment-owner";
 import { followsEnd, seenIds } from "~/lib/held-comments";
 import { newId } from "~/lib/ids";
 import { formatRelative } from "~/lib/issue-view";
@@ -537,7 +538,7 @@ const CommentItem = ({
       </header>
       {editing === null ? (
         <MarkdownView
-          attachments={`/issues/${issue.key}/attachments`}
+          attachments={issueFiles(issue.key)}
           checkable={own && !save.isPending}
           className="text-prose pl-7"
           onChange={(body) => {
@@ -558,7 +559,7 @@ const CommentItem = ({
               read: () => readEditing() ?? comment.body,
             }}
             onSubmit={submit}
-            uploadTo={`/issues/${issue.key}/attachments`}
+            uploadTo={issueFiles(issue.key)}
             value={editing}
           />
           <div className="flex justify-end gap-1.5">
@@ -713,7 +714,7 @@ const CommentBox = ({ issue }: { issue: Issue }) => {
         placeholder="Leave a comment…"
         ref={editor}
         source={source}
-        uploadTo={`/issues/${issue.key}/attachments`}
+        uploadTo={issueFiles(issue.key)}
         value={body}
       />
       <div className="flex items-center justify-end gap-1">

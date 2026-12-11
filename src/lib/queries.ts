@@ -6,6 +6,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { IssueListQuery } from "~/contract/issues";
+import { maxIssueLimit } from "~/contract/issues";
 import { flint } from "~/lib/api";
 import type {
   ApiToken,
@@ -19,7 +20,6 @@ import type {
   ProjectSummary,
   StatusCount,
 } from "~/lib/api-types";
-import { maxIssueLimit } from "~/lib/endpoints";
 import { filterKeys, isFiltered } from "~/lib/issue-view";
 import type { IssueSearch } from "~/lib/issue-view";
 
