@@ -96,6 +96,8 @@ test("every invalid or missing variable is reported by name in one error", () =>
 
 test("cron schedules must parse", () => {
   expect(problems({ FLINT_TRASH_PURGE_CRON: "0 0 * * *" })).toEqual([]);
+  expect(problems({ FLINT_TRASH_PURGE_CRON: "@daily" })).toEqual([]);
+  expect(problems({ FLINT_STORAGE_SWEEP_CRON: "0 0 * * 7" })).toEqual([]);
   expect(problems({ FLINT_TRASH_PURGE_CRON: "61 * * * *" })).toEqual([
     "FLINT_TRASH_PURGE_CRON: Invalid cron expression: 61 * * * *",
   ]);

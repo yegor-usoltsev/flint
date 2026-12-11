@@ -613,6 +613,42 @@ test("adding a member fails while Gitea is down instead of matching the name", a
   });
 });
 
+test("a Gitea failure answers a fixed message without the host, the status or the upstream text", async () => {
+  const { root } = await setup();
+
+  await signInAs("9004", "gina");
+
+  const failures = [
+    () => Response.json({ message: "secret upstream text" }, { status: 500 }),
+    () => new Response("<html>secret upstream text</html>", { status: 200 }),
+    () => {
+      throw new Error("connect ECONNREFUSED gitea.test secret");
+    },
+  ];
+
+  for (const failure of failures) {
+    stubGiteaUsers().mockImplementation(
+      Object.assign(async () => await Promise.resolve(failure()), {
+        preconnect: fetch.preconnect,
+      })
+    );
+
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each failure needs its own stub.
+    const response = await addMember(root, "acme", "gina");
+
+    expect(response.status).toBe(502);
+    expect(response.body).toEqual({
+      error: {
+        code: "bad_gateway",
+        message: "Gitea did not answer; try again later",
+      },
+    });
+    expect(JSON.stringify(response.body)).not.toMatch(
+      /gitea\.test|secret|500|ECONNREFUSED/u
+    );
+  }
+});
+
 test("adding a member refuses a name another account still holds in the workspace", async () => {
   const { root } = await setup();
 

@@ -1,6 +1,7 @@
 import { S3Client } from "bun";
 import type { S3ListObjectsOptions } from "bun";
 import { Context, Data, Effect, Layer } from "effect";
+import type { Duration } from "effect";
 
 import { Config } from "~/server/config";
 
@@ -70,7 +71,12 @@ export class StorageClient extends Context.Service<StorageClient, S3Client>()(
   "flint/StorageClient"
 ) {}
 
-export const makeStorage = (client: S3Client): Bucket => ({
+export const deleteTimeout: Duration.Input = "60 seconds";
+
+export const makeStorage = (
+  client: S3Client,
+  timeout: Duration.Input = deleteTimeout
+): Bucket => ({
   delete: (keys) =>
     Effect.forEach(
       [...new Set(keys)],
@@ -81,6 +87,16 @@ export const makeStorage = (client: S3Client): Bucket => ({
             await client.delete(key);
           },
         }).pipe(
+          Effect.timeoutOrElse({
+            duration: timeout,
+            orElse: () =>
+              Effect.fail(
+                storageError(
+                  "delete",
+                  key
+                )(new Error("no answer within the timeout"))
+              ),
+          }),
           Effect.match({
             onFailure: (error): DeleteResult => ({ error, key, ok: false }),
             onSuccess: (): DeleteResult => ({ key, ok: true }),

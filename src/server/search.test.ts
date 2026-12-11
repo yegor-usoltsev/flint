@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
+
+import { Embeddings } from "~/server/integrations/openrouter";
 
 import { config, restoreConfig } from "../../test/config";
 import { db } from "../../test/db";
@@ -23,6 +25,7 @@ import {
   putPage,
   updateIssue,
 } from "../../test/promises";
+import { runTest } from "../../test/runtime";
 import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_EMBEDDINGS"] === "1";
@@ -450,6 +453,77 @@ test.skipIf(live)(
       },
       status: "rejected",
     });
+  }
+);
+
+test.skipIf(live)("a 200 whose body is not JSON is not retried", async () => {
+  const spy = stubGiteaUsers();
+  let calls = 0;
+
+  spy.mockImplementation(
+    Object.assign(
+      async () => {
+        calls += 1;
+
+        return await Promise.resolve(
+          new Response("<html>bad gateway</html>", { status: 200 })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    )
+  );
+
+  const [result] = await Promise.allSettled([
+    runTest(
+      Effect.flatMap(Embeddings, (embeddings) =>
+        embeddings.embed(["Fix login"])
+      )
+    ),
+  ]);
+
+  expect(result.status).toBe("rejected");
+  expect(calls).toBe(1);
+});
+
+test.skipIf(live)(
+  "an embeddings failure never shows its host or model to the search client",
+  async () => {
+    const { auth } = await setup();
+
+    const failures = [
+      () => Response.json({ data: [{ embedding: [0.1], index: 0 }] }),
+      () => new Response("<html>secret upstream text</html>", { status: 200 }),
+      () => Response.json({ error: "secret upstream text" }, { status: 400 }),
+      () => {
+        throw new Error("connect ECONNREFUSED embeddings.test secret");
+      },
+    ];
+
+    for (const failure of failures) {
+      stubGiteaUsers().mockImplementation(
+        Object.assign(async () => await Promise.resolve(failure()), {
+          preconnect: fetch.preconnect,
+        })
+      );
+
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each failure needs its own stub.
+      const response = await sendApi(
+        auth,
+        "GET",
+        "/api/v1/workspaces/acme/search?q=login",
+        { params: { slug: "acme" } }
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        issues: [],
+        pages: [],
+        semantic: false,
+      });
+      expect(JSON.stringify(response.body)).not.toContain(
+        config.embeddingModel
+      );
+    }
   }
 );
 

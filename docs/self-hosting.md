@@ -85,7 +85,7 @@ FLINT_APP_URL=https://flint.example.com bun run gitea:external-tracker acme alic
 
 Versions up to 0.1.3 used other names for most of these; [Upgrading](#upgrading-to-the-next-major-version) lists them. A server that still has an old name set stops at startup and names the replacement.
 
-Cron schedules use the container's time zone, UTC unless `TZ` is set. After setting `OPENROUTER_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.
+Cron schedules use the container's time zone, UTC unless `TZ` is set. They take the syntax of `Bun.cron`: five fields (minute, hour, day of month, month, day of week; `7` and `SUN` both mean Sunday) or a nickname such as `@daily`, `@weekly` or `@hourly`; a six-field form with seconds is rejected. A schedule that does not parse, or never fires (`0 0 31 2 *`), stops startup and names its variable. After setting `OPENROUTER_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.
 
 ## Upgrading to the next major version
 

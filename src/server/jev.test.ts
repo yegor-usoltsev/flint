@@ -285,6 +285,43 @@ test.skipIf(live)(
 );
 
 test.skipIf(live)(
+  "no Jev failure leaks the host, the status or the upstream text to the client",
+  async () => {
+    const { auth, root } = await setup();
+
+    const issue = await createIssue(root, "ENG", {
+      assigneeId: null,
+      description: "",
+      labelIds: [],
+      priority: 0,
+      title: "Anything",
+    });
+
+    const failures = [
+      () => Response.json({ error: "secret upstream text" }, { status: 503 }),
+      () => new Response("<html>secret upstream text</html>", { status: 200 }),
+      () => {
+        throw new Error("connect ECONNREFUSED api.typesafe.ai secret");
+      },
+    ];
+
+    for (const failure of failures) {
+      stubJev(failure);
+
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each failure needs its own stub.
+      const response = await triage(auth, { issueKey: issue.key });
+      const text = JSON.stringify(response.body);
+
+      expect(response.status).toBe(502);
+      expect(response.body).toEqual({
+        error: { code: "jev_failed", message: "Jev did not answer; try again" },
+      });
+      expect(text).not.toMatch(/typesafe|secret|503|ECONNREFUSED/u);
+    }
+  }
+);
+
+test.skipIf(live)(
   "a deleted issue answers 409 without asking Jev",
   async () => {
     const { auth, root } = await setup();

@@ -63,6 +63,37 @@ test("delete reports a result per key and never runs more than 8 deletes at once
   }
 });
 
+test("a delete that never answers fails its key after the timeout and does not hold the others", async () => {
+  class HungClient extends S3Client {
+    // oxlint-disable-next-line class-methods-use-this -- It overrides S3Client#delete, so it stays an instance method.
+    override async delete(key: string) {
+      if (key === "hung") {
+        await Promise.withResolvers<undefined>().promise;
+      }
+    }
+  }
+
+  const storage = makeStorage(
+    new HungClient({ bucket: "unused" }),
+    "50 millis"
+  );
+
+  const results = await Effect.runPromise(
+    storage.delete(["hung", "fine"]).pipe(Effect.timeout("5 seconds"))
+  );
+
+  expect(results.map(({ key, ok }) => [key, ok])).toEqual([
+    ["hung", false],
+    ["fine", true],
+  ]);
+
+  const [hung] = results;
+
+  expect(hung?.ok === false ? hung.error.message : "").toBe(
+    "S3 delete of hung failed: no answer within the timeout"
+  );
+});
+
 test("put, get, open, list, exists and delete work against the bucket", async () => {
   const prefix = `storage-test-${crypto.randomUUID()}/`;
   const key = `${prefix}note.txt`;
