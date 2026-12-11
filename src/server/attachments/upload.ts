@@ -3,7 +3,14 @@ import { HttpServerRequest } from "effect/http";
 
 import type { Attachment } from "~/contract/attachments";
 import type { Actor } from "~/contract/auth";
-import { conflict, invalid, notFound, RateLimited } from "~/contract/errors";
+import {
+  conflict,
+  invalid,
+  notFound,
+  RateLimited,
+  Unavailable,
+} from "~/contract/errors";
+import type { NotFound } from "~/contract/errors";
 import {
   cleanContentType,
   cleanFilename,
@@ -154,8 +161,24 @@ const saveUpload = Effect.fn("saveUpload")(function* (
       )
     ),
     Effect.catchIf(
-      (error) => error instanceof SqlError && error.errno === "23503",
-      () => notFound(target.issueId === null ? "Wiki page" : "Issue")
+      (error): error is SqlError => error instanceof SqlError,
+      (error): Effect.Effect<never, NotFound | SqlError | Unavailable> => {
+        if (error.errno === "23503") {
+          return Effect.fail(
+            notFound(target.issueId === null ? "Wiki page" : "Issue")
+          );
+        }
+
+        return Effect.fail(
+          error.errno === "F1001"
+            ? new Unavailable({
+                code: "unavailable",
+                message:
+                  "The upload took too long to save; send the file again",
+              })
+            : error
+        );
+      }
     )
   );
 

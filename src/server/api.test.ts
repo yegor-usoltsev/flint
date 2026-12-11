@@ -14,7 +14,7 @@ import {
 } from "../../test/helpers";
 import { createWorkspace } from "../../test/promises";
 import { hub, runTest } from "../../test/runtime";
-import { s3 } from "../../test/s3";
+import { intendUploads, s3 } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(resetDatabase);
@@ -276,6 +276,7 @@ test("an unexpected failure inside a server route answers the internal envelope"
 
   const id = Bun.randomUUIDv7();
 
+  await intendUploads([`${workspace.id}/${id}`]);
   await db`
     insert into attachments (
       id, workspace_id, uploader_id, storage_key, filename, content_type,

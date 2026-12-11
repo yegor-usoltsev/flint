@@ -11,6 +11,7 @@ import { runTest } from "../../../test/runtime";
 import {
   deleteObjects,
   drainDeletions,
+  intendUploads,
   s3,
   sweepStorage,
 } from "../../../test/s3";
@@ -49,6 +50,7 @@ const setup = async () => {
     const key = `${prefix}${name}`;
 
     await s3.write(key, name);
+    await intendUploads([key]);
     await db`
       insert into attachments (
         id, workspace_id, wiki_page_id, uploader_id, storage_key, filename,

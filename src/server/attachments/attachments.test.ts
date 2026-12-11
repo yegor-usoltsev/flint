@@ -668,6 +668,32 @@ test("an S3 write that fails after its object landed leaves the key queued, and 
   expect(await s3.exists(entry?.key ?? "")).toBe(false);
 });
 
+test("an upload whose intent is gone before its row commits answers 503, saves no row and queues its object", async () => {
+  const { alice } = await setup();
+  const write = s3.write.bind(s3);
+
+  const written: string[] = [];
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    await write(key, ...rest);
+    written.push(key);
+    await db`delete from object_deletions where storage_key = ${key}`;
+
+    return 0;
+  });
+
+  const response = await upload(alice, new File(["x"], "x.txt"));
+
+  mock.restore();
+  expect(response).toMatchObject({
+    body: { error: { code: "unavailable" } },
+    status: 503,
+  });
+  expect(await storedKeys()).toEqual([]);
+  await drainDeletions();
+  expect(await s3.exists(written[0] ?? "")).toBe(false);
+});
+
 test("deleting an attachment or purging its wiki page removes the S3 object", async () => {
   const { alice, page, root } = await setup();
   const attachment = await uploaded(alice, new File(["a"], "a.txt"));

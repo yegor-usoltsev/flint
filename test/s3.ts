@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { DbPool } from "~/server/db/db";
+import { DbPool, sql } from "~/server/db/db";
 import { ObjectDeletions } from "~/server/storage/deletions";
 import { Storage, StorageClient } from "~/server/storage/storage";
 import { sweepStorage as sweepStorageEffect } from "~/server/storage/sweep";
@@ -27,5 +27,16 @@ export const endUploadGrace = async () => {
   await pool`
     update object_deletions set not_before = now() - interval '1 second'
     where not doomed
+  `;
+};
+
+export const intendUploads = async (keys: readonly string[]) => {
+  const pool = await runTest(DbPool);
+
+  await pool`
+    insert into object_deletions (storage_key, not_before)
+    select key, now() + interval '1 hour'
+    from unnest(${sql.array([...keys], "text")}) as key
+    on conflict (storage_key) do nothing
   `;
 };

@@ -34,11 +34,9 @@ begin
   delete from object_deletions
   where storage_key = new.storage_key and not doomed;
 
-  if exists (
-    select 1 from object_deletions where storage_key = new.storage_key
-  ) then
-    raise exception 'storage key % is being deleted', new.storage_key
-      using errcode = 'integrity_constraint_violation';
+  if not found then
+    raise exception 'storage key % has no live upload intent', new.storage_key
+      using errcode = 'F1001';
   end if;
 
   return null;

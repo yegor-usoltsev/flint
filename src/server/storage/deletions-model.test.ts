@@ -238,6 +238,13 @@ const graceEnds = async ({ workspaceId }: Run) => {
   `;
 };
 
+const expireTombstones = async ({ workspaceId }: Run) => {
+  await db`
+    delete from object_deletions
+    where deleted_at is not null and starts_with(storage_key, ${workspaceId})
+  `;
+};
+
 const startCommit = (run: Run) => {
   const { inFlight, processes, roll, world } = run;
   const key = pick(roll, keysIn(world, "put"));
@@ -339,8 +346,28 @@ const actionsFor = (run: Run): Record<Action, () => Promise<void>> => {
 
       await Promise.resolve();
     },
+    expireTombstones: async () => {
+      await expireTombstones(run);
+    },
     graceEnds: async () => {
       await graceEnds(run);
+    },
+    stall: async () => {
+      const key = pick(roll, keysIn(world, "put"));
+
+      if (key !== undefined) {
+        await db`
+          update object_deletions set not_before = now() - interval '1 second'
+          where storage_key = ${key} and not doomed
+        `;
+        world.running.push(
+          (async () => {
+            await processes[0]?.run((deletions) => deletions.drain());
+          })()
+        );
+        await Bun.sleep(5);
+        await expireTombstones(run);
+      }
     },
     kill: async () => {
       const index = Math.floor(roll() * 2);
@@ -386,10 +413,12 @@ const weights = [
   ["drain", 3],
   ["duplicateWake", 1],
   ["finish", 5],
+  ["expireTombstones", 1],
   ["graceEnds", 1],
   ["kill", 1],
   ["late", 2],
   ["put", 6],
+  ["stall", 1],
 ] as const;
 
 type Action = (typeof weights)[number][0];
@@ -406,6 +435,7 @@ const enabledFor = ({
   finish: () => inFlight.size > 0,
   late: () => world.late.length > 0,
   put: () => keysIn(world, "intended").length > 0,
+  stall: () => keysIn(world, "put").length > 0,
 });
 
 const choose = (

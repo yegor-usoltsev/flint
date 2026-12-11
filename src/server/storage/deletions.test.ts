@@ -499,6 +499,45 @@ test("keys a drain doomed before its process died are deleted by the next drain"
   }
 });
 
+test("an upload stalled past its grace period, whose object a drain deleted and whose tombstone expired, cannot commit its row", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+
+  try {
+    await intend(key);
+    await s3.write(key, "stalled");
+    await endUploadGrace();
+    expect(await drainDeletions()).toMatchObject({ deleted: 1 });
+    await db`delete from object_deletions where deleted_at is not null`;
+
+    expect(
+      await rejected(async () => {
+        await insertRow(db, issue.id, workspace.id, key);
+      })
+    ).toBe(true);
+    expect(
+      await db`select 1 from attachments where storage_key = ${key}`
+    ).toHaveLength(0);
+  } finally {
+    await deleteObjects([...keys, key]);
+  }
+});
+
+test("an attachment row needs an upload intent for its key", async () => {
+  const { issue, keys, workspace } = await setup();
+  const key = lateKey(workspace.id);
+
+  try {
+    expect(
+      await rejected(async () => {
+        await insertRow(db, issue.id, workspace.id, key);
+      })
+    ).toBe(true);
+  } finally {
+    await deleteObjects(keys);
+  }
+});
+
 test("an attachment cannot be inserted under a key that a drain has doomed", async () => {
   const { keys, onIssue, workspace } = await setup();
   const [key = ""] = keys;
@@ -783,7 +822,9 @@ test("drains, repeated enqueues of the same key, row deletes and inserts under i
     await worker.drain(true);
 
     expect(
-      failures.filter((message) => !message.includes("is being deleted"))
+      failures.filter(
+        (message) => !message.includes("has no live upload intent")
+      )
     ).toEqual([]);
   } finally {
     await Promise.all([worker.dispose(), other.dispose()]);
@@ -841,7 +882,9 @@ test("a commit that claims several keys while drains doom them in another order 
     }
 
     expect(
-      failures.filter((message) => !message.includes("is being deleted"))
+      failures.filter(
+        (message) => !message.includes("has no live upload intent")
+      )
     ).toEqual([]);
   } finally {
     await worker.dispose();

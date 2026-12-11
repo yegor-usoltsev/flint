@@ -25,7 +25,12 @@ import {
   restorePage,
 } from "../../test/promises";
 import { hub } from "../../test/runtime";
-import { deleteObjects, drainDeletions, s3 } from "../../test/s3";
+import {
+  deleteObjects,
+  drainDeletions,
+  intendUploads,
+  s3,
+} from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -87,6 +92,7 @@ test("deleted issues wait in the trash until an admin purges them", async () => 
   const key = `${workspace.id}/trash-test-${issue.id}`;
 
   await s3.write(key, "x");
+  await intendUploads([key]);
   await db`
     insert into attachments (
       id, workspace_id, issue_id, uploader_id, storage_key, filename,

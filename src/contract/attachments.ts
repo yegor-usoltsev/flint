@@ -28,6 +28,7 @@ const uploadErrors = [
   errors.TooLarge,
   errors.LengthRequired,
   errors.RateLimited,
+  errors.Unavailable,
 ];
 
 const created = AttachmentSchema.pipe(HttpApiSchema.status(201));

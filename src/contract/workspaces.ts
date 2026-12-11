@@ -66,7 +66,7 @@ export const WorkspacesApi = HttpApiGroup.make("workspaces").add(
     success: list(WorkspaceSchema),
   }),
   HttpApiEndpoint.post("create", "/workspaces", {
-    error: [errors.NotFound, errors.Conflict],
+    error: [errors.NotFound, errors.Conflict, errors.Unavailable],
     payload: CreateWorkspaceSchema,
     success: WorkspaceSchema.pipe(HttpApiSchema.status(201)),
   }),
@@ -92,6 +92,7 @@ export const WorkspacesApi = HttpApiGroup.make("workspaces").add(
       errors.TooLarge,
       errors.LengthRequired,
       errors.RateLimited,
+      errors.Unavailable,
     ],
     params: slug,
     payload: UploadPayloadSchema,
