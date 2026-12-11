@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 
+import { useCloseOnBack } from "~/lib/close-watcher";
 import { formatBytes } from "~/lib/uploads";
 
 const viewerKinds = ["audio", "file", "image", "video"] as const;
@@ -291,6 +292,16 @@ export const MediaViewer = (props: ViewerProps) => {
   const popup = useRef<HTMLDivElement>(null);
   const item = index === null ? undefined : items[index];
 
+  const close = () => {
+    if (viewer.current === null) {
+      onIndex(null);
+    } else {
+      viewer.current.pswp.close();
+    }
+  };
+
+  useCloseOnBack(item !== undefined, close);
+
   useEffect(() => {
     const resized = latest.current.items.length !== props.items.length;
 
@@ -327,14 +338,8 @@ export const MediaViewer = (props: ViewerProps) => {
   return (
     <DialogPrimitive.Root
       onOpenChange={(open) => {
-        if (open) {
-          return;
-        }
-
-        if (viewer.current === null) {
-          onIndex(null);
-        } else {
-          viewer.current.pswp.close();
+        if (!open) {
+          close();
         }
       }}
       open={item !== undefined}

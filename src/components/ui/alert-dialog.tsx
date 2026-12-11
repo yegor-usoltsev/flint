@@ -3,10 +3,23 @@ import { cn } from "cn";
 import * as React from "react";
 
 import { Button } from "~/components/ui/button";
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
 import { useVisualViewport } from "~/lib/use-visual-viewport";
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+function AlertDialog({
+  ...props
+}: Omit<AlertDialogPrimitive.Root.Props, "actionsRef">) {
+  const actions = React.useRef<AlertDialogPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <AlertDialogPrimitive.Root
+        actionsRef={actions}
+        data-slot="alert-dialog"
+        {...props}
+      />
+    </LayerActions>
+  );
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
@@ -47,6 +60,7 @@ function AlertDialogContent({
   const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
 
   useVisualViewport(popup);
+  useCloseOnBack(popup !== null);
 
   return (
     <AlertDialogPortal>

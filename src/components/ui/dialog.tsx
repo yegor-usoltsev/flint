@@ -6,10 +6,21 @@ import { XIcon } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "~/components/ui/button";
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
 import { useVisualViewport } from "~/lib/use-visual-viewport";
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+function Dialog({ ...props }: Omit<DialogPrimitive.Root.Props, "actionsRef">) {
+  const actions = React.useRef<DialogPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <DialogPrimitive.Root
+        actionsRef={actions}
+        data-slot="dialog"
+        {...props}
+      />
+    </LayerActions>
+  );
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -51,6 +62,7 @@ function DialogContent({
   const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
 
   useVisualViewport(popup);
+  useCloseOnBack(popup !== null);
 
   return (
     <DialogPortal>

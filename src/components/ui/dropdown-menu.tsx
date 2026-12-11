@@ -3,8 +3,22 @@ import { cn } from "cn";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 import * as React from "react";
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
+
+function DropdownMenu({
+  ...props
+}: Omit<MenuPrimitive.Root.Props, "actionsRef">) {
+  const actions = React.useRef<MenuPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <MenuPrimitive.Root
+        actionsRef={actions}
+        data-slot="dropdown-menu"
+        {...props}
+      />
+    </LayerActions>
+  );
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -25,11 +39,15 @@ function DropdownMenuContent({
   region = "Menu",
   sheet = false,
   ...props
-}: MenuPrimitive.Popup.Props &
+}: Omit<MenuPrimitive.Popup.Props, "ref"> &
   Pick<
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "anchor" | "side" | "sideOffset"
   > & { region?: string; sheet?: boolean }) {
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+
+  useCloseOnBack(popup !== null);
+
   return (
     <MenuPrimitive.Portal>
       {sheet ? (
@@ -54,6 +72,7 @@ function DropdownMenuContent({
             className
           )}
           {...props}
+          ref={setPopup}
         />
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
@@ -107,8 +126,20 @@ function DropdownMenuItem({
   );
 }
 
-function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
-  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />;
+function DropdownMenuSub({
+  ...props
+}: Omit<MenuPrimitive.SubmenuRoot.Props, "actionsRef">) {
+  const actions = React.useRef<MenuPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <MenuPrimitive.SubmenuRoot
+        actionsRef={actions}
+        data-slot="dropdown-menu-sub"
+        {...props}
+      />
+    </LayerActions>
+  );
 }
 
 function DropdownMenuSubTrigger({
