@@ -842,3 +842,31 @@ test("a push keeps the stored head of a commit link that had no branch before it
 
   expect([...rows]).toEqual([{ head_sha: "seed-head", ref: "main" }]);
 });
+
+test("a malformed signed body answers 400 with its first plain message and records it", async () => {
+  await setup();
+
+  const broken = await send("push", "{", { signature: sign("{") });
+  const twoBad = JSON.stringify({ after: 2, ref: 1 });
+  const invalid = await send("push", twoBad, { signature: sign(twoBad) });
+
+  expect(broken).toEqual({
+    body: {
+      error: {
+        code: "invalid_request",
+        message: "Expected a valid JSON string",
+      },
+    },
+    status: 400,
+  });
+  expect(invalid).toEqual({
+    body: {
+      error: { code: "invalid_request", message: "after: Expected string" },
+    },
+    status: 400,
+  });
+  expect(await deliveries()).toEqual([
+    { error: "Expected a valid JSON string", event: "push", status: "failed" },
+    { error: "after: Expected string", event: "push", status: "failed" },
+  ]);
+});
