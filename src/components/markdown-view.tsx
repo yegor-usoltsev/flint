@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { cn } from "cn";
+import { Schema } from "effect";
 import { ChevronRightIcon } from "lucide-react";
 import {
   createElement,
@@ -12,8 +13,6 @@ import {
   useState,
 } from "react";
 import type { MouseEvent, ReactElement, ReactNode, RefObject } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { CodeFrame, Diagram } from "~/components/code-block-view";
 import { loadEditor } from "~/components/editor-chunk";
@@ -306,14 +305,17 @@ const MediaIcon = ({ name }: { name: keyof typeof mediaIcons }) => (
   </svg>
 );
 
-const MediaAttributesSchema = v.object({
-  alt: v.optional(v.nullable(v.string())),
-  src: v.nullable(v.string()),
-  width: v.optional(v.nullable(v.number())),
+const MediaAttributesSchema = Schema.Struct({
+  alt: Schema.optional(Schema.NullOr(Schema.String)),
+  src: Schema.NullOr(Schema.String),
+  width: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 
 const Media = ({ node }: { node: ProseMirrorNode }) => {
-  const { alt, src, width } = v.parse(MediaAttributesSchema, node.attrs);
+  const { alt, src, width } = Schema.decodeUnknownSync(MediaAttributesSchema)(
+    node.attrs
+  );
+
   const safe = src !== null && isSafeSource(src) ? src : undefined;
 
   const props = {
@@ -395,12 +397,12 @@ const Details = ({
   );
 };
 
-const LinkSchema = v.object({
-  class: v.nullable(v.string()),
-  href: v.string(),
-  rel: v.nullable(v.string()),
-  target: v.nullable(v.string()),
-  title: v.nullable(v.string()),
+const LinkSchema = Schema.Struct({
+  class: Schema.NullOr(Schema.String),
+  href: Schema.String,
+  rel: Schema.NullOr(Schema.String),
+  target: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
 });
 
 const markElement = (mark: Mark, children: ReactNode) => {
@@ -422,7 +424,7 @@ const markElement = (mark: Mark, children: ReactNode) => {
     }
 
     case "link": {
-      const link = v.parse(LinkSchema, mark.attrs);
+      const link = Schema.decodeUnknownSync(LinkSchema)(mark.attrs);
 
       return (
         // oxlint-disable-next-line github/a11y-no-title-attribute -- A Markdown link title shows as it does in the editor.
@@ -539,9 +541,9 @@ const alignClasses = new Map([
   ["right", "text-right"],
 ]);
 
-const OrderedListSchema = v.object({
-  start: v.number(),
-  type: v.nullable(v.picklist(["1", "a", "A", "i", "I"])),
+const OrderedListSchema = Schema.Struct({
+  start: Schema.Number,
+  type: Schema.NullOr(Schema.Literals(["1", "a", "A", "i", "I"])),
 });
 
 const taskLabel = (node: ProseMirrorNode) =>
@@ -596,7 +598,8 @@ const renderBlock = (
     }
 
     case "orderedList": {
-      const { start, type } = v.parse(OrderedListSchema, attrs);
+      const { start, type } =
+        Schema.decodeUnknownSync(OrderedListSchema)(attrs);
 
       return (
         <ol start={start === 1 ? undefined : start} type={type ?? undefined}>

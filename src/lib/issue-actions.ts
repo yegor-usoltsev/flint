@@ -4,8 +4,6 @@ import type {
   QueryClient,
   QueryKey,
 } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { ApiError, flint } from "~/lib/api";
 import type { Issue, IssueSummary } from "~/lib/api-types";
@@ -100,9 +98,10 @@ const settleAll = async (
       !(result.reason instanceof ApiError && result.reason.code === "deleted")
         ? [
             {
-              error: v.is(v.instance(Error), result.reason)
-                ? result.reason
-                : new Error("Request failed"),
+              error:
+                result.reason instanceof Error
+                  ? result.reason
+                  : new Error("Request failed"),
               issue: issues[index],
             },
           ]

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import type { TriageSchema } from "~/contract/triage";
 import { db } from "~/server/db.server";
@@ -22,24 +21,26 @@ import {
   listIssueEvents,
   updateIssue,
 } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_JEV"] === "1";
 const savedKey = env.JEV_API_KEY;
 
-const RequestSchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    model: v.string(),
-    questions: v.record(
-      v.string(),
-      v.object({ instructions: v.string(), type: v.string() })
+const RequestSchema = Schema.fromJsonString(
+  Schema.Struct({
+    model: Schema.String,
+    questions: Schema.Record(
+      Schema.String,
+      Schema.Struct({ instructions: Schema.String, type: Schema.String })
     ),
-    state: v.looseObject({ labels: v.array(v.string()), title: v.string() }),
+    state: looseStruct({
+      labels: Schema.Array(Schema.String),
+      title: Schema.String,
+    }),
   })
 );
 
-type JevRequest = v.InferOutput<typeof RequestSchema>;
+type JevRequest = typeof RequestSchema.Type;
 
 interface AnswerStub {
   choice?: string;
@@ -69,7 +70,7 @@ const stubJev = (
         : await gitea(input, init);
     }
 
-    const body = v.parse(RequestSchema, init?.body);
+    const body = parse(RequestSchema, init?.body);
 
     bodies.push(body);
 

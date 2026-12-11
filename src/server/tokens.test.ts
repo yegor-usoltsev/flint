@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 
@@ -23,6 +22,7 @@ import {
   deleteWorkspace,
   putPage,
 } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -109,7 +109,7 @@ test("a workspace token sees only its workspace, even for an instance admin", as
   });
 });
 
-const TokensSchema = v.array(v.looseObject({ name: v.string() }));
+const TokensSchema = Schema.Array(looseStruct({ name: Schema.String }));
 
 test("a workspace token creates only tokens for its workspace and no workspaces", async () => {
   const { scoped } = await setup();
@@ -134,20 +134,18 @@ test("a workspace token creates only tokens for its workspace and no workspaces"
   const listed = await sendApi(scoped, "GET", "/api/v1/me/tokens");
 
   expect(
-    v
-      .parse(TokensSchema, listed.body)
+    parse(TokensSchema, listed.body)
       .map(({ name }) => name)
       .toSorted()
   ).toEqual(["acme", "same"]);
 });
 
-const NamesSchema = v.array(v.looseObject({ name: v.string() }));
+const NamesSchema = Schema.Array(looseStruct({ name: Schema.String }));
 
 const names = async (auth: string) => {
   const listed = await sendApi(auth, "GET", "/api/v1/me/tokens");
 
-  return v
-    .parse(NamesSchema, listed.body)
+  return parse(NamesSchema, listed.body)
     .map(({ name }) => name)
     .toSorted();
 };
@@ -217,12 +215,10 @@ test("a token for several workspaces reaches exactly those", async () => {
   );
 
   const ids = new Map(
-    v
-      .parse(
-        v.array(v.object({ id: v.string(), name: v.string() })),
-        tokens.body
-      )
-      .map(({ id, name }) => [name, id])
+    parse(
+      Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+      tokens.body
+    ).map(({ id, name }) => [name, id])
   );
 
   const revoke = async (name: string) =>

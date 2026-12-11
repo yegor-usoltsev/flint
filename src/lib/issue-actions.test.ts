@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { QueryClient } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { toast } from "~/components/ui/toast";
 import type { Issue, IssueSummary } from "~/lib/api-types";
@@ -10,6 +9,7 @@ import { deleteIssues } from "~/lib/issue-actions";
 import { issueHref, rememberRecent } from "~/lib/recent";
 import { hasPendingIssueWrites, writeIssue } from "~/lib/use-update-issue";
 
+import { parse } from "../../test/schema";
 import { memoryStorage } from "../../test/storage";
 
 const todo = "01a10000-0000-7000-8000-000000000001";
@@ -44,12 +44,10 @@ const base: Issue = {
 const storage = memoryStorage();
 
 const recentKeys = () =>
-  v
-    .parse(
-      v.array(v.object({ label: v.string() })),
-      JSON.parse(storage.get("flint:recent:acme") ?? "[]")
-    )
-    .map((item) => item.label);
+  parse(
+    Schema.Array(Schema.Struct({ label: Schema.String })),
+    JSON.parse(storage.get("flint:recent:acme") ?? "[]")
+  ).map((item) => item.label);
 
 const remember = (key: string) => {
   rememberRecent("acme", {
@@ -87,8 +85,8 @@ const serve = (initial: Issue) => {
           await Bun.sleep(20);
           server = {
             ...server,
-            ...v.parse(
-              v.object({ statusId: v.string() }),
+            ...parse(
+              Schema.Struct({ statusId: Schema.String }),
               await new Response(init?.body).json()
             ),
             version: server.version + 1,

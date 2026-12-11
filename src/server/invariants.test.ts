@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { env } from "~/server/env.server";
 import { s3 } from "~/server/s3.server";
@@ -15,6 +14,7 @@ import {
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import { looseStruct, parse } from "../../test/schema";
 
 const savedLimits = {
   STREAMS_PER_USER: env.STREAMS_PER_USER,
@@ -72,23 +72,23 @@ const call = async (
 
 const anyString: unknown = expect.any(String);
 
-const ErrorSchema = v.object({
-  error: v.looseObject({ code: v.string(), message: v.string() }),
+const ErrorSchema = Schema.Struct({
+  error: looseStruct({ code: Schema.String, message: Schema.String }),
 });
 
-const IdSchema = v.looseObject({ id: v.string() });
+const IdSchema = looseStruct({ id: Schema.String });
 
-const IssueSchema = v.looseObject({
-  id: v.string(),
-  key: v.string(),
-  title: v.string(),
-  version: v.number(),
+const IssueSchema = looseStruct({
+  id: Schema.String,
+  key: Schema.String,
+  title: Schema.String,
+  version: Schema.Number,
 });
 
-const jsonOf = async <Schema extends v.GenericSchema>(
+const jsonOf = async <S extends Schema.ConstraintDecoder<unknown>>(
   response: Response,
-  schema: Schema
-) => v.parse(schema, await response.json());
+  schema: S
+) => parse(schema, await response.json());
 
 const setup = async () => {
   const aliceId = await createUser("alice");
@@ -136,7 +136,7 @@ const createToken = async (cookie: string, name: string) => {
 
   return await jsonOf(
     response,
-    v.looseObject({ id: v.string(), token: v.string() })
+    looseStruct({ id: Schema.String, token: Schema.String })
   );
 };
 
@@ -144,7 +144,7 @@ type Chunk = string | null;
 
 const timedOut = Symbol("timed out");
 
-const EventSchema = v.record(v.string(), v.unknown());
+const EventSchema = Schema.Record(Schema.String, Schema.Unknown);
 
 const openStream = async (auth: string, slug = "acme") => {
   const controller = new AbortController();
@@ -203,7 +203,7 @@ const openStream = async (auth: string, slug = "acme") => {
 
   const nextData = async (
     ms = 1000
-  ): Promise<v.InferOutput<typeof EventSchema> | null | typeof timedOut> => {
+  ): Promise<typeof EventSchema.Type | null | typeof timedOut> => {
     const chunk = await readChunk(ms);
 
     if (chunk === null || chunk === timedOut) {
@@ -214,7 +214,7 @@ const openStream = async (auth: string, slug = "acme") => {
 
     return data === undefined
       ? await nextData(ms)
-      : v.parse(EventSchema, JSON.parse(data));
+      : parse(EventSchema, JSON.parse(data));
   };
 
   const endsWithin = async (ms = 1000): Promise<boolean> => {
@@ -465,7 +465,7 @@ test("more concurrent writes than pool connections all commit", async () => {
 
   const listed = await jsonOf(
     list,
-    v.array(v.looseObject({ labelIds: v.array(v.string()) }))
+    Schema.Array(looseStruct({ labelIds: Schema.Array(Schema.String) }))
   );
 
   expect(listed.every(({ labelIds }) => labelIds.includes(label.id))).toBe(

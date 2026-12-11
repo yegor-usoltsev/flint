@@ -1,5 +1,4 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { ApiError } from "~/lib/api";
 import type { Attachment } from "~/lib/api-types";
@@ -7,17 +6,19 @@ import { uploadUrl } from "~/lib/attachment-owner";
 import type { AttachmentOwner } from "~/lib/attachment-owner";
 import { createLimit } from "~/lib/limit";
 
-const ErrorBodySchema = v.object({
-  error: v.object({ code: v.string(), message: v.string() }),
+const ErrorBodySchema = Schema.Struct({
+  error: Schema.Struct({ code: Schema.String, message: Schema.String }),
 });
 
+const decodeErrorBody = Schema.decodeUnknownOption(ErrorBodySchema);
+
 const failure = (request: XMLHttpRequest) => {
-  const parsed = v.safeParse(ErrorBodySchema, request.response);
+  const parsed = decodeErrorBody(request.response);
 
   return new ApiError(
     request.status,
-    parsed.success
-      ? parsed.output.error
+    parsed._tag === "Some"
+      ? parsed.value.error
       : { code: "http_error", message: `Upload failed: ${request.status}` }
   );
 };

@@ -1,5 +1,4 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
 import { newId } from "~/lib/ids";
 
@@ -11,13 +10,15 @@ export interface StoredDraft {
   text: string;
 }
 
-const EntrySchema = v.object({
-  at: v.number(),
-  base: v.optional(v.string()),
-  rev: v.optional(v.string(), ""),
-  text: v.string(),
-  user: v.string(),
+const EntrySchema = Schema.Struct({
+  at: Schema.Number,
+  base: Schema.optionalKey(Schema.String),
+  rev: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  text: Schema.String,
+  user: Schema.String,
 });
+
+const decodeEntry = Schema.decodeUnknownOption(EntrySchema);
 
 const known = new Map<string, { content: string; rev: string }>();
 const clearListeners = new Set<() => void>();
@@ -26,7 +27,7 @@ export const onClearDrafts = (listener: () => void) => {
   clearListeners.add(listener);
 };
 
-type Entry = v.InferOutput<typeof EntrySchema>;
+type Entry = typeof EntrySchema.Type;
 
 const storage = () => {
   try {
@@ -43,9 +44,9 @@ const storedNames = (store: Storage) =>
 
 const parse = (raw: string | null) => {
   try {
-    const result = v.safeParse(EntrySchema, JSON.parse(raw ?? ""));
+    const result = decodeEntry(JSON.parse(raw ?? ""));
 
-    return result.success ? result.output : null;
+    return result._tag === "Some" ? result.value : null;
   } catch {
     return null;
   }

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { db } from "~/server/db.server";
 import {
@@ -25,6 +24,7 @@ import {
   putPage,
   updateIssue,
 } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_EMBEDDINGS"] === "1";
 const savedKey = env.EMBEDDING_API_KEY;
@@ -48,10 +48,8 @@ const vectorFor = (text: string) => {
   return vector;
 };
 
-const BodySchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({ input: v.array(v.string()) })
+const BodySchema = Schema.fromJsonString(
+  Schema.Struct({ input: Schema.mutable(Schema.Array(Schema.String)) })
 );
 
 const stubEmbeddings = (failures = 0) => {
@@ -75,7 +73,7 @@ const stubEmbeddings = (failures = 0) => {
       return Response.json({ error: "busy" }, { status: 503 });
     }
 
-    const { input: texts } = v.parse(BodySchema, init?.body);
+    const { input: texts } = parse(BodySchema, init?.body);
 
     calls.push(texts);
 
@@ -118,10 +116,10 @@ const setup = async () => {
   return { auth: await sessionCookieFor(rootId), root };
 };
 
-const SearchSchema = v.object({
-  issues: v.array(v.looseObject({ key: v.string() })),
-  pages: v.array(v.looseObject({ path: v.string() })),
-  semantic: v.boolean(),
+const SearchSchema = Schema.Struct({
+  issues: Schema.Array(looseStruct({ key: Schema.String })),
+  pages: Schema.Array(looseStruct({ path: Schema.String })),
+  semantic: Schema.Boolean,
 });
 
 const search = async (auth: string, query: string) => {
@@ -132,7 +130,7 @@ const search = async (auth: string, query: string) => {
     { params: { slug: "acme" } }
   );
 
-  const results = v.parse(SearchSchema, response.body);
+  const results = parse(SearchSchema, response.body);
 
   return {
     issues: results.issues.map(({ key }) => key),
@@ -347,10 +345,14 @@ test.skipIf(live)("scores rank issues and pages on one scale", async () => {
     { params: { slug: "acme" } }
   );
 
-  const { issues, pages } = v.parse(
-    v.object({
-      issues: v.array(v.object({ key: v.string(), score: v.number() })),
-      pages: v.array(v.object({ path: v.string(), score: v.number() })),
+  const { issues, pages } = parse(
+    Schema.Struct({
+      issues: Schema.Array(
+        Schema.Struct({ key: Schema.String, score: Schema.Number })
+      ),
+      pages: Schema.Array(
+        Schema.Struct({ path: Schema.String, score: Schema.Number })
+      ),
     }),
     response.body
   );

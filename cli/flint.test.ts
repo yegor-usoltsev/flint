@@ -4,30 +4,33 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import type { FlintClient } from "../src/contract/client.ts";
 import { setChecklistItem } from "../src/lib/checklist.ts";
-import { changes, linkFile, workspaceOf, writeConfig } from "./client.ts";
+import {
+  changes,
+  fileForm,
+  linkFile,
+  workspaceOf,
+  writeConfig,
+} from "./client.ts";
 import type { Json } from "./client.ts";
 import { complete, createProgram, main } from "./program.ts";
 import { treeRows } from "./wiki.ts";
 
 type Answer = (request: Request) => Promise<Response> | Response;
 
-const FieldsSchema = v.partial(
-  v.object({
-    assigneeId: v.nullable(v.string()),
-    description: v.string(),
-    labelIds: v.array(v.string()),
-    priority: v.number(),
-    statusId: v.string(),
-    version: v.number(),
-  })
-);
+const FieldsSchema = Schema.Struct({
+  assigneeId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  description: Schema.optionalKey(Schema.String),
+  labelIds: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))),
+  priority: Schema.optionalKey(Schema.Number),
+  statusId: Schema.optionalKey(Schema.String),
+  version: Schema.optionalKey(Schema.Number),
+});
 
-type Fields = v.InferOutput<typeof FieldsSchema>;
+type Fields = typeof FieldsSchema.Type;
 
 let requests: string[] = [];
 let printed: string[] = [];
@@ -184,7 +187,9 @@ const wikiPage = (
 const echo =
   (key: string): Answer =>
   async (request) =>
-    Response.json(issue(key, v.parse(FieldsSchema, await request.json())));
+    Response.json(
+      issue(key, Schema.decodeUnknownSync(FieldsSchema)(await request.json()))
+    );
 
 const projectOf = (key: string, workspaceSlug = "acme") => ({
   color: "blue",
@@ -302,10 +307,11 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
     await flint("issue", "list", "-p", "ENG", "--limit", "2", "--offset", "2")
   ).toBe(0);
   expect(query).toBe("?limit=2&offset=2");
-  expect(v.parse(v.array(v.unknown()), JSON.parse(printed[0] ?? ""))).toEqual([
-    summary("ENG-3"),
-    summary("ENG-4"),
-  ]);
+  expect(
+    Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(
+      JSON.parse(printed[0] ?? "")
+    )
+  ).toEqual([summary("ENG-3"), summary("ENG-4")]);
   expect(printed).toHaveLength(2);
   expect(errors).toEqual([
     "Showing 3-4 of 5 issues; pass --offset 4 for the next page or narrow the filters",
@@ -1354,4 +1360,33 @@ test("wiki commands normalize the path, act on the page id and pass a conflict t
     await flint("wiki", "restore", "guides/setup", "two", "-w", "acme")
   ).toBe(2);
   expect(requests).toHaveLength(5);
+});
+
+test("an uploaded file carries the media type of its extension, as Node would not infer it", async () => {
+  await withFiles(async (directory) => {
+    const types = new Map<string, string>();
+
+    for (const name of ["shot.PNG", "rec.webm", "voice.ogg", "notes.txt"]) {
+      const target = path.join(directory, name);
+
+      // oxlint-disable-next-line no-await-in-loop -- Each file is written and read on its own.
+      await Bun.write(target, "x");
+
+      // oxlint-disable-next-line no-await-in-loop -- Each file is written and read on its own.
+      const form = await fileForm(target);
+      const file = form.get("file");
+
+      types.set(
+        name,
+        file instanceof File ? (file.type.split(";")[0] ?? "") : "none"
+      );
+    }
+
+    expect(Object.fromEntries(types)).toEqual({
+      "notes.txt": "text/plain",
+      "rec.webm": "video/webm",
+      "shot.PNG": "image/png",
+      "voice.ogg": "audio/ogg",
+    });
+  });
 });

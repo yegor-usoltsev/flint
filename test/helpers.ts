@@ -1,11 +1,12 @@
 import { spyOn } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { db } from "~/server/db.server";
 import { createSession } from "~/server/sessions.server";
 import { signIn } from "~/server/users.server";
+
+import { is, looseStruct } from "./schema";
 
 const giteaIds = new Map<string, number>();
 
@@ -99,11 +100,13 @@ export const callRoute = async (
 export const appRequest = (path: string, init: RequestInit = {}) =>
   new Request(new URL(path, "http://flint.test"), init);
 
-const RouteModuleSchema = v.looseObject({
-  Route: v.looseObject({
-    options: v.looseObject({
-      server: v.optional(
-        v.looseObject({ handlers: v.optional(v.record(v.string(), v.any())) })
+const RouteModuleSchema = looseStruct({
+  Route: looseStruct({
+    options: looseStruct({
+      server: Schema.optional(
+        looseStruct({
+          handlers: Schema.optional(Schema.Record(Schema.String, Schema.Any)),
+        })
       ),
     }),
   }),
@@ -144,7 +147,7 @@ const loadApiRoutes = async () => {
     files.map(async (file) => {
       const module: unknown = await import(`${directory}/${file}`);
 
-      if (!v.is(RouteModuleSchema, module)) {
+      if (!is(RouteModuleSchema, module)) {
         throw new Error(`${file} exports no route`);
       }
 

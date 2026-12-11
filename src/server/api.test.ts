@@ -1,8 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 
-import { Effect } from "effect";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema, Effect } from "effect";
 
 import { Route as unknownRoute } from "~/routes/api/v1/$";
 import { db } from "~/server/db.server";
@@ -16,6 +14,7 @@ import {
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(resetDatabase);
 
@@ -60,10 +59,10 @@ test("session writes can require the account that owns a draft", async () => {
   expect(read.status).toBe(200);
 });
 
-const CreatedSchema = v.looseObject({
-  id: v.string(),
-  prefix: v.string(),
-  token: v.string(),
+const CreatedSchema = looseStruct({
+  id: Schema.String,
+  prefix: Schema.String,
+  token: Schema.String,
 });
 
 const createToken = async (cookie: string, name: string) => {
@@ -74,7 +73,7 @@ const createToken = async (cookie: string, name: string) => {
 
   expect(response.status).toBe(201);
 
-  return v.parse(CreatedSchema, await response.json());
+  return parse(CreatedSchema, await response.json());
 };
 
 const revokeToken = async (cookie: string, id: string) =>

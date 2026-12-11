@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { newId } from "~/lib/ids";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
@@ -17,6 +16,7 @@ import {
   stubGiteaUsers,
 } from "../../test/helpers";
 import { addMember, createToken, createWorkspace } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -48,22 +48,22 @@ const setup = async () => {
   };
 };
 
-const PageSchema = v.looseObject({
-  body: v.string(),
-  id: v.string(),
-  path: v.string(),
-  revision: v.number(),
-  sortKey: v.string(),
-  title: v.string(),
+const PageSchema = looseStruct({
+  body: Schema.String,
+  id: Schema.String,
+  path: Schema.String,
+  revision: Schema.Number,
+  sortKey: Schema.String,
+  title: Schema.String,
 });
 
-const SummariesSchema = v.array(v.looseObject({ path: v.string() }));
+const SummariesSchema = Schema.Array(looseStruct({ path: Schema.String }));
 
-const RevisionsSchema = v.array(
-  v.looseObject({
-    author: v.looseObject({ username: v.string() }),
-    revision: v.number(),
-    viaApi: v.boolean(),
+const RevisionsSchema = Schema.Array(
+  looseStruct({
+    author: looseStruct({ username: Schema.String }),
+    revision: Schema.Number,
+    viaApi: Schema.Boolean,
   })
 );
 
@@ -85,7 +85,7 @@ const listWiki = async (auth: string, query = "") =>
 const paths = async (auth: string) => {
   const response = await listWiki(auth);
 
-  return v.parse(SummariesSchema, response.body).map(({ path }) => path);
+  return parse(SummariesSchema, response.body).map(({ path }) => path);
 };
 
 const movePage = async (auth: string, pageId: string, body: Body) =>
@@ -97,7 +97,7 @@ const movePage = async (auth: string, pageId: string, body: Body) =>
 const putPage = async (auth: string, path: string, body: Body) => {
   const response = await wikiPage(auth, "PUT", path, body);
 
-  return { ...response, page: v.parse(PageSchema, response.body) };
+  return { ...response, page: parse(PageSchema, response.body) };
 };
 
 const revisions = async (auth: string, pageId: string) =>
@@ -108,7 +108,7 @@ const revisions = async (auth: string, pageId: string) =>
 const history = async (auth: string, pageId: string) => {
   const response = await revisions(auth, pageId);
 
-  return v.parse(RevisionsSchema, response.body);
+  return parse(RevisionsSchema, response.body);
 };
 
 const revisionNumbers = async (auth: string, pageId: string) => {
@@ -385,7 +385,7 @@ test("a stale base revision gets 409 with the current page; revision 0 only crea
   ).toMatchObject({ body: { error: { code: "conflict" } }, status: 409 });
 
   const unchanged = await wikiPage(alice, "PUT", "notes", {
-    body: v.parse(PageSchema, winner.body).body,
+    body: parse(PageSchema, winner.body).body,
   });
 
   expect(unchanged.body).toEqual(winner.body);
@@ -450,7 +450,7 @@ test("append is atomic, creates a missing page and keeps line breaks", async () 
   expect(responses.every(({ status }) => status === 200)).toBe(true);
 
   const log = await wikiPage(alice, "GET", "log");
-  const { body } = v.parse(PageSchema, log.body);
+  const { body } = parse(PageSchema, log.body);
 
   expect(body.split("\n").toSorted()).toEqual(
     Array.from({ length: 10 }, (_, index) => `- entry ${index}`).toSorted()
@@ -578,8 +578,8 @@ test("writes and deletes publish wiki events; delete removes the history", async
 
   const chunk = await read();
 
-  const written = v.parse(
-    v.looseObject({ page: v.looseObject({}) }),
+  const written = parse(
+    looseStruct({ page: looseStruct({}) }),
     JSON.parse(chunk?.slice("data: ".length) ?? "null")
   );
 

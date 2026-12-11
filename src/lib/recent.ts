@@ -1,18 +1,19 @@
+import { Schema } from "effect";
 import { useEffect, useSyncExternalStore } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
-const RecentSchema = v.array(
-  v.object({
-    href: v.string(),
-    kind: v.picklist(["issue", "page"]),
-    label: v.string(),
-    statusId: v.optional(v.string()),
-    title: v.string(),
-  })
-);
+const RecentItemSchema = Schema.Struct({
+  href: Schema.String,
+  kind: Schema.Literals(["issue", "page"]),
+  label: Schema.String,
+  statusId: Schema.optionalKey(Schema.String),
+  title: Schema.String,
+});
 
-export type RecentItem = v.InferOutput<typeof RecentSchema>[number];
+const RecentSchema = Schema.mutable(Schema.Array(RecentItemSchema));
+
+const decodeRecent = Schema.decodeUnknownOption(RecentSchema);
+
+export type RecentItem = typeof RecentItemSchema.Type;
 
 const limit = 8;
 const empty: RecentItem[] = [];
@@ -49,9 +50,9 @@ const read = (slug: string) => {
   let items = empty;
 
   try {
-    const parsed = v.safeParse(RecentSchema, JSON.parse(raw ?? "[]"));
+    const parsed = decodeRecent(JSON.parse(raw ?? "[]"));
 
-    items = parsed.success ? parsed.output : empty;
+    items = parsed._tag === "Some" ? parsed.value : empty;
   } catch {
     items = empty;
   }

@@ -1,9 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
+import { Schema } from "effect";
 import type { Mermaid, MermaidConfig } from "mermaid";
 import { useSyncExternalStore } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 let loading: Promise<Mermaid> | null = null;
 let theme: "dark" | "light" | undefined;
@@ -207,7 +206,10 @@ export const fitsColumn = (
 
 const sizesKey = "flint:diagram-sizes";
 const sizeLimit = 200;
-const SizesSchema = v.record(v.string(), v.tuple([v.number(), v.number()]));
+
+const decodeSizes = Schema.decodeUnknownOption(
+  Schema.Record(Schema.String, Schema.Tuple([Schema.Number, Schema.Number]))
+);
 
 const hashCode = (code: string) => {
   let hash = 7;
@@ -231,12 +233,11 @@ const writeSizes = (value: string) => {
 
 const readSizes = () => {
   try {
-    const parsed = v.safeParse(
-      SizesSchema,
+    const parsed = decodeSizes(
       JSON.parse(localStorage.getItem(sizesKey) ?? "{}")
     );
 
-    return parsed.success ? parsed.output : {};
+    return parsed._tag === "Some" ? parsed.value : {};
   } catch {
     return {};
   }

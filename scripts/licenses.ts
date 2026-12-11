@@ -1,19 +1,20 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { object, parse, record, string, unknown } from "valibot";
+import { Schema } from "effect";
 
-const PackageSchema = object({
-  license: string(),
-  name: string(),
-  version: string(),
+const PackageSchema = Schema.Struct({
+  license: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
 });
 
-const MetafileSchema = object({ inputs: record(string(), unknown()) });
+const MetafileSchema = Schema.Struct({
+  inputs: Schema.Record(Schema.String, Schema.Unknown),
+});
 
 export const licenseNotice = (dir: string) => {
-  const pkg = parse(
-    PackageSchema,
+  const pkg = Schema.decodeUnknownSync(PackageSchema)(
     JSON.parse(readFileSync(path.join(dir, "package.json"), "utf-8"))
   );
 
@@ -29,7 +30,10 @@ export const licenseNotice = (dir: string) => {
 
 if (import.meta.main) {
   const [metafile = "", output = ""] = Bun.argv.slice(2);
-  const { inputs } = parse(MetafileSchema, await Bun.file(metafile).json());
+
+  const { inputs } = Schema.decodeUnknownSync(MetafileSchema)(
+    await Bun.file(metafile).json()
+  );
 
   const dirs = new Set(
     Object.keys(inputs).flatMap(

@@ -1,7 +1,7 @@
 import { $ } from "bun";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
+import { parse } from "../../test/schema";
 import { GiteaEnvSchema, giteaClient } from "../gitea-client";
 
 const flags = new Set(process.argv.slice(2));
@@ -42,7 +42,7 @@ if (!storageOnly) {
   await createUser("bob");
   await createUser("carol");
 
-  const env = v.parse(GiteaEnvSchema, process.env);
+  const env = parse(GiteaEnvSchema, process.env);
   const api = giteaClient(env);
 
   const authorization =
@@ -60,7 +60,7 @@ if (!storageOnly) {
   await organization.body?.cancel();
 
   if (organization.status === 404) {
-    await api(v.unknown(), "/orgs", {
+    await api(Schema.Unknown, "/orgs", {
       body: JSON.stringify({ username: "acme" }),
       method: "POST",
     });

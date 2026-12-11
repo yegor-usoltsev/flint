@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import path from "node:path";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { branchName } from "~/lib/branch";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
@@ -24,6 +23,7 @@ import {
   createProject,
   createWorkspace,
 } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -98,16 +98,16 @@ const deliver = async (event: string, name: string, delivery?: string) =>
     delivery === undefined ? {} : { delivery }
   );
 
-const IssueSchema = v.looseObject({
-  links: v.array(
-    v.looseObject({
-      externalId: v.string(),
-      kind: v.string(),
-      state: v.nullable(v.string()),
-      url: v.string(),
+const IssueSchema = looseStruct({
+  links: Schema.Array(
+    looseStruct({
+      externalId: Schema.String,
+      kind: Schema.String,
+      state: Schema.NullOr(Schema.String),
+      url: Schema.String,
     })
   ),
-  version: v.number(),
+  version: Schema.Number,
 });
 
 const linksOf = async (auth: string, issueKey: string) => {
@@ -115,7 +115,7 @@ const linksOf = async (auth: string, issueKey: string) => {
     params: { issueKey },
   });
 
-  const issue = v.parse(IssueSchema, response.body);
+  const issue = parse(IssueSchema, response.body);
 
   return issue.links.map(({ externalId, kind, state }) => ({
     externalId: kind === "commit" ? externalId.slice(0, 7) : externalId,
@@ -132,8 +132,10 @@ const pullRequestState = async (auth: string, key: string) => {
     { params: { key } }
   );
 
-  const [issue] = v.parse(
-    v.array(v.looseObject({ pullRequestState: v.nullable(v.string()) })),
+  const [issue] = parse(
+    Schema.Array(
+      looseStruct({ pullRequestState: Schema.NullOr(Schema.String) })
+    ),
     response.body
   );
 
@@ -319,7 +321,7 @@ test("pull requests link through title, body and head and track their state", as
   });
 
   expect(issue.body).toMatchObject({ version: 1 });
-  const [pullRequest] = v.parse(IssueSchema, issue.body).links;
+  const [pullRequest] = parse(IssueSchema, issue.body).links;
 
   expect(pullRequest).toMatchObject({
     authorLogin: "flint-admin",
@@ -481,8 +483,8 @@ test("CI state comes from the most relevant PR head, else the latest commit", as
       params: { key: "ENG" },
     });
 
-    return v.parse(
-      v.array(v.looseObject({ ciState: v.nullable(v.string()) })),
+    return parse(
+      Schema.Array(looseStruct({ ciState: Schema.NullOr(Schema.String) })),
       response.body
     )[0]?.ciState;
   };
@@ -540,8 +542,8 @@ const statusBody = async ({
   sha?: string;
   state?: string;
 } = {}) => {
-  const body = v.parse(
-    v.looseObject({ repository: v.unknown() }),
+  const body = parse(
+    looseStruct({ repository: Schema.Unknown }),
     JSON.parse(await fixture("status-pending"))
   );
 
@@ -559,14 +561,14 @@ const ciOf = async (auth: string) => {
     params: { issueKey: "ENG-1" },
   });
 
-  const issue = v.parse(
-    v.looseObject({
-      ciState: v.nullable(v.string()),
-      links: v.array(
-        v.looseObject({
-          checks: v.array(v.looseObject({ state: v.string() })),
-          headSha: v.nullable(v.string()),
-          kind: v.string(),
+  const issue = parse(
+    looseStruct({
+      ciState: Schema.NullOr(Schema.String),
+      links: Schema.Array(
+        looseStruct({
+          checks: Schema.Array(looseStruct({ state: Schema.String })),
+          headSha: Schema.NullOr(Schema.String),
+          kind: Schema.String,
         })
       ),
     }),
@@ -725,8 +727,8 @@ const ciSummary = async (auth: string, key: string) => {
     { params: { key } }
   );
 
-  return v.parse(
-    v.array(v.looseObject({ ciState: v.nullable(v.string()) })),
+  return parse(
+    Schema.Array(looseStruct({ ciState: Schema.NullOr(Schema.String) })),
     response.body
   )[0]?.ciState;
 };
@@ -734,10 +736,10 @@ const ciSummary = async (auth: string, key: string) => {
 test("without a pull request an issue's CI follows its commit's branch head", async () => {
   const { root } = await setup();
 
-  const push = v.parse(
-    v.looseObject({
-      commits: v.array(v.looseObject({ id: v.string() })),
-      repository: v.unknown(),
+  const push = parse(
+    looseStruct({
+      commits: Schema.Array(looseStruct({ id: Schema.String })),
+      repository: Schema.Unknown,
     }),
     JSON.parse(await fixture("push-branch"))
   );

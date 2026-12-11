@@ -5,8 +5,7 @@ import type {
   QueryClient,
   QueryKey,
 } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { maxIssueLimit } from "~/contract/issues";
 import { ApiError, flint } from "~/lib/api";
@@ -118,12 +117,15 @@ const withIssue = (
     : one(data);
 };
 
-const FilterKeySchema = v.picklist(filterKeys);
+const FilterKeySchema = Schema.Literals(filterKeys);
 
-const FiltersSchema = v.union([
-  v.array(v.tuple([FilterKeySchema, v.string()])),
-  v.record(FilterKeySchema, v.optional(v.array(v.unknown()))),
-]);
+const decodePairs = Schema.decodeUnknownOption(
+  Schema.Array(Schema.Tuple([FilterKeySchema, Schema.String]))
+);
+
+const decodeRecord = Schema.decodeUnknownOption(
+  Schema.Record(FilterKeySchema, Schema.optional(Schema.Array(Schema.Unknown)))
+);
 
 const filterFields = {
   assignee: "assignee",
@@ -139,19 +141,21 @@ const filteredBy = (query: Query): IssueField[] => {
     return ["assignee"];
   }
 
-  const filters = v.safeParse(FiltersSchema, part);
+  const pairs = decodePairs(part);
 
-  if (!filters.success) {
+  if (pairs._tag === "Some") {
+    return pairs.value.map(([key]) => filterFields[key]);
+  }
+
+  const record = decodeRecord(part);
+
+  if (record._tag === "None") {
     return [];
   }
 
-  const { output } = filters;
-
-  const keys = Array.isArray(output)
-    ? output.map(([key]) => key)
-    : filterKeys.filter((key) => (output[key]?.length ?? 0) > 0);
-
-  return keys.map((key) => filterFields[key]);
+  return filterKeys.flatMap((key) =>
+    (record.value[key]?.length ?? 0) > 0 ? [filterFields[key]] : []
+  );
 };
 
 const regroups = (

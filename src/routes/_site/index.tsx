@@ -1,20 +1,20 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { Schema } from "effect";
 import { TriangleAlertIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { CenteredCard, FlintMark, SignIn } from "~/components/sign-in";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Skeleton } from "~/components/ui/skeleton";
 import { signOut, useMe } from "~/lib/api";
 import type { Me } from "~/lib/api-types";
+import { lenient } from "~/lib/lenient";
 import { pageHead } from "~/lib/site";
 import { lastWorkspace } from "~/lib/workspace";
 
-const SearchSchema = v.object({
-  error: v.fallback(v.optional(v.picklist(["login"])), undefined),
-});
+const SearchSchema = Schema.toStandardSchemaV1(
+  Schema.Struct({ error: lenient(Schema.Literal("login")) })
+);
 
 const WorkspaceForm = lazy(async () => {
   const module = await import("~/components/workspace-dialog");

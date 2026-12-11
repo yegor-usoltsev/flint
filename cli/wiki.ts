@@ -1,6 +1,5 @@
 import type { Command } from "commander";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { present } from "../src/contract/client.ts";
 import type {
@@ -294,8 +293,8 @@ const deletePage = async (
   };
 };
 
-const ConflictSchema = v.object({
-  error: v.object({ code: v.literal("conflict") }),
+const ConflictSchema = Schema.Struct({
+  error: Schema.Struct({ code: Schema.Literal("conflict") }),
 });
 
 const attachFiles = async (
@@ -342,7 +341,7 @@ const attachFiles = async (
       if (
         attempt < 3 &&
         error instanceof CliError &&
-        v.is(ConflictSchema, error.body)
+        Schema.is(ConflictSchema)(error.body)
       ) {
         return await appendTo(attempt + 1);
       }

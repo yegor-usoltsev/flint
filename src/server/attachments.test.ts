@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Effect } from "effect";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema, Effect } from "effect";
 
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
@@ -32,6 +30,7 @@ import {
   putPage,
 } from "../../test/promises";
 import { runTest } from "../../test/runtime";
+import { looseStruct, parse } from "../../test/schema";
 
 const storedKeys = async () => {
   const rows = await db<{ key: string }[]>`
@@ -90,11 +89,11 @@ const setup = async () => {
   };
 };
 
-const AttachmentSchema = v.looseObject({
-  contentType: v.string(),
-  filename: v.string(),
-  id: v.string(),
-  url: v.string(),
+const AttachmentSchema = looseStruct({
+  contentType: Schema.String,
+  filename: Schema.String,
+  id: Schema.String,
+  url: Schema.String,
 });
 
 const multipart = async (file: File | null) => {
@@ -135,7 +134,7 @@ const upload = async (auth: string, file: File | null, issueKey = "ENG-1") => {
 const uploaded = async (auth: string, file: File) => {
   const response = await upload(auth, file);
 
-  return v.parse(AttachmentSchema, response.body);
+  return parse(AttachmentSchema, response.body);
 };
 
 const download = async (
@@ -188,7 +187,7 @@ test("upload, list and a browser-style download stream the file through the app"
     status: 201,
   });
 
-  const attachment = v.parse(AttachmentSchema, response.body);
+  const attachment = parse(AttachmentSchema, response.body);
 
   expect(attachment.url).toBe(`/files/${attachment.id}`);
 
@@ -739,7 +738,11 @@ test("admins set, replace and remove a workspace logo image", async () => {
   ).toMatchObject({ status: 400 });
 
   const first = await putLogo(rootCookie, image);
-  const { logoUrl } = v.parse(v.object({ logoUrl: v.string() }), first.body);
+
+  const { logoUrl } = parse(
+    Schema.Struct({ logoUrl: Schema.String }),
+    first.body
+  );
 
   expect(first).toMatchObject({ body: { slug: "acme" }, status: 200 });
   const logoId = logoUrl.slice("/files/".length);
@@ -778,7 +781,12 @@ test("a rolled-back logo replacement keeps the old logo row, pointer and file", 
   });
 
   const first = await putLogo(await sessionCookieFor(root.userId), image);
-  const { logoUrl } = v.parse(v.object({ logoUrl: v.string() }), first.body);
+
+  const { logoUrl } = parse(
+    Schema.Struct({ logoUrl: Schema.String }),
+    first.body
+  );
+
   const logoId = logoUrl.slice("/files/".length);
   const [key = ""] = await storedKeys();
 
@@ -838,7 +846,7 @@ const textFile = (name: string) =>
 const drafted = async (auth: string, name: string) => {
   const response = await draftUpload(auth, textFile(name));
 
-  return v.parse(AttachmentSchema, response.body);
+  return parse(AttachmentSchema, response.body);
 };
 
 test("files uploaded while writing a new issue join it when it is created", async () => {

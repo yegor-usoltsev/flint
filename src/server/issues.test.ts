@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, jest, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import type { Comment, IssueEvent } from "~/lib/api-types";
 import { countChecklist } from "~/lib/checklist";
@@ -30,6 +29,7 @@ import {
   removeMember,
   revokeToken,
 } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -95,27 +95,27 @@ const byText = (a: string, b: string) => a.localeCompare(b);
 
 const anyString: unknown = expect.any(String);
 
-const RealtimeEventSchema = v.looseObject({
-  entity: v.string(),
-  id: v.string(),
-  issueId: v.optional(v.string()),
-  projectId: v.nullable(v.string()),
+const RealtimeEventSchema = looseStruct({
+  entity: Schema.String,
+  id: Schema.String,
+  issueId: Schema.optional(Schema.String),
+  projectId: Schema.NullOr(Schema.String),
 });
 
 const dataOf = (chunk: string | null) =>
-  v.parse(
+  parse(
     RealtimeEventSchema,
     JSON.parse(chunk?.slice("data: ".length) ?? "null")
   );
 
-const CountsSchema = v.array(
-  v.object({ count: v.number(), statusId: v.string() })
+const CountsSchema = Schema.Array(
+  Schema.Struct({ count: Schema.Number, statusId: Schema.String })
 );
 
-const IssueSchema = v.looseObject({
-  id: v.string(),
-  key: v.string(),
-  version: v.number(),
+const IssueSchema = looseStruct({
+  id: Schema.String,
+  key: Schema.String,
+  version: Schema.Number,
 });
 
 const postIssue = async (auth: string, body: Body, key = "ENG") =>
@@ -127,7 +127,7 @@ const postIssue = async (auth: string, body: Body, key = "ENG") =>
 const createIssue = async (auth: string, body: Body, key = "ENG") => {
   const response = await postIssue(auth, body, key);
 
-  return { ...response, issue: v.parse(IssueSchema, response.body) };
+  return { ...response, issue: parse(IssueSchema, response.body) };
 };
 
 const issueCall = async (
@@ -147,7 +147,7 @@ const listIssues = async (auth: string, query = "", key = "ENG") =>
   });
 
 const keysOf = (response: { body: unknown }) =>
-  v.parse(v.array(IssueSchema), response.body).map((issue) => issue.key);
+  parse(Schema.Array(IssueSchema), response.body).map((issue) => issue.key);
 
 const activity = async (auth: string, issueKey: string) => {
   const response = await sendApi(
@@ -480,8 +480,11 @@ test("label additions and removals from two members keep each other's changes", 
 
   const read = await issueCall(alice, "GET", issue.key);
 
-  const current = v.parse(
-    v.object({ labelIds: v.array(v.string()), version: v.number() }),
+  const current = parse(
+    Schema.Struct({
+      labelIds: Schema.Array(Schema.String),
+      version: Schema.Number,
+    }),
     read.body
   );
 
@@ -634,9 +637,7 @@ test("lists hold the working set, closed pages and filters", async () => {
     );
 
     return Object.fromEntries(
-      v
-        .parse(CountsSchema, response.body)
-        .map((row) => [row.statusId, row.count])
+      parse(CountsSchema, response.body).map((row) => [row.statusId, row.count])
     );
   };
 
@@ -659,12 +660,12 @@ test("lists hold the working set, closed pages and filters", async () => {
 
   expect(
     Object.fromEntries(
-      v
-        .parse(
-          v.array(v.object({ recent: v.number(), statusId: v.string() })),
-          aged.body
-        )
-        .map((row) => [row.statusId, row.recent])
+      parse(
+        Schema.Array(
+          Schema.Struct({ recent: Schema.Number, statusId: Schema.String })
+        ),
+        aged.body
+      ).map((row) => [row.statusId, row.recent])
     )
   ).toEqual({
     [status("Canceled")]: 0,
@@ -915,7 +916,7 @@ const postComment = async (auth: string, issueKey: string) => {
     { body: { body: "Original" }, params: { issueKey } }
   );
 
-  return v.parse(v.object({ id: v.string() }), response.body);
+  return parse(Schema.Struct({ id: Schema.String }), response.body);
 };
 
 test("trashed issues reject all comment writes without changing comments or activity", async () => {

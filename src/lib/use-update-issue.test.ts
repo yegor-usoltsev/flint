@@ -2,8 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { QueryClient } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
 import { toast } from "~/components/ui/toast";
 import type { Issue, IssueSummary } from "~/lib/api-types";
@@ -13,6 +12,8 @@ import {
   writeIssue,
   writeIssues,
 } from "~/lib/use-update-issue";
+
+import { parse } from "../../test/schema";
 
 const todo = "01a10000-0000-7000-8000-000000000001";
 const doing = "01a10000-0000-7000-8000-000000000002";
@@ -54,13 +55,13 @@ const summaryOf = ({
   ...summary
 }: Issue): IssueSummary => summary;
 
-const BodySchema = v.object({
-  statusId: v.optional(v.string()),
-  version: v.optional(v.number()),
+const BodySchema = Schema.Struct({
+  statusId: Schema.optional(Schema.String),
+  version: Schema.optional(Schema.Number),
 });
 
 const bodyOf = async (init?: RequestInit) =>
-  v.parse(BodySchema, await new Response(init?.body).json());
+  parse(BodySchema, await new Response(init?.body).json());
 
 const urlOf = (input: RequestInfo | URL) =>
   input instanceof Request ? input.url : input.toString();
@@ -294,8 +295,8 @@ describe("issue writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const patch = v.parse(
-            v.record(v.string(), v.unknown()),
+          const patch = parse(
+            Schema.Record(Schema.String, Schema.Unknown),
             await new Response(init?.body).json()
           );
 
@@ -358,8 +359,8 @@ describe("issue writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const patch = v.parse(
-            v.record(v.string(), v.unknown()),
+          const patch = parse(
+            Schema.Record(Schema.String, Schema.Unknown),
             await new Response(init?.body).json()
           );
 
@@ -477,10 +478,14 @@ describe("issue writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            v.object({
-              addLabelIds: v.optional(v.array(v.string()), []),
-              removeLabelIds: v.optional(v.array(v.string()), []),
+          const body = parse(
+            Schema.Struct({
+              addLabelIds: Schema.Array(Schema.String).pipe(
+                Schema.withDecodingDefaultKey(Effect.succeed([]))
+              ),
+              removeLabelIds: Schema.Array(Schema.String).pipe(
+                Schema.withDecodingDefaultKey(Effect.succeed([]))
+              ),
             }),
             await new Response(init?.body).json()
           );

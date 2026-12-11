@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { db } from "~/server/db.server";
@@ -18,6 +17,7 @@ import {
   stubGiteaUsers,
   sessionCookieFor,
 } from "../../test/helpers";
+import { parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -100,10 +100,9 @@ const labelCall = async (
 
 const me = async (cookie: string) => await sendApi(cookie, "GET", "/api/v1/me");
 
-const IdSchema = v.object({ id: v.string() });
+const IdSchema = Schema.Struct({ id: Schema.String });
 
-const idOf = (response: { body: unknown }) =>
-  v.parse(IdSchema, response.body).id;
+const idOf = (response: { body: unknown }) => parse(IdSchema, response.body).id;
 
 const setup = async () => {
   const root = await login("root");
@@ -511,11 +510,12 @@ test("withdrawing or re-roling an invite during its first login is serialized", 
   const members = await listOf(root, "acme", "members");
 
   expect(
-    v
-      .parse(
-        v.array(v.object({ role: v.string(), username: v.string() })),
-        members.body
-      )
+    parse(
+      Schema.Array(
+        Schema.Struct({ role: Schema.String, username: Schema.String })
+      ),
+      members.body
+    )
       .filter(({ username }) => username.startsWith("guest"))
       .map(({ role, username }) => `${username}:${role}`)
       .toSorted((a, b) => a.localeCompare(b))

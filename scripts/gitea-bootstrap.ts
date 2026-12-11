@@ -1,10 +1,15 @@
 import { realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema, SchemaTransformation, Struct } from "effect";
 
-import { GiteaEnvSchema, giteaClient, Required } from "./gitea-client";
+import {
+  GiteaEnvSchema,
+  giteaClient,
+  parse,
+  Required,
+  Url,
+} from "./gitea-client";
 
 const appName = "Flint";
 const envPath = path.join(import.meta.dir, "../.env.local");
@@ -49,32 +54,37 @@ export const writeEnv = async (
   await rename(temporary, target);
 };
 
-const EnvSchema = v.object({
-  ...GiteaEnvSchema.entries,
-  FLINT_APP_URL: v.pipe(Required, v.url()),
-  GITEA_CLIENT_ID: v.optional(v.string()),
-  GITEA_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty())),
+const EnvSchema = Schema.Struct({
+  ...GiteaEnvSchema.fields,
+  FLINT_APP_URL: Url,
+  GITEA_CLIENT_ID: Schema.optional(Schema.String),
+  GITEA_CLIENT_SECRET: Schema.optional(
+    Schema.String.pipe(
+      Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
+      Schema.check(Schema.isNonEmpty())
+    )
+  ),
   GITEA_WEBHOOK_SECRET: Required,
-  GITEA_WEBHOOK_URL: v.optional(v.pipe(Required, v.url())),
+  GITEA_WEBHOOK_URL: Schema.optional(Url),
 });
 
-const AppSchema = v.object({
-  client_id: v.string(),
-  client_secret: v.string(),
-  id: v.number(),
-  name: v.string(),
-  redirect_uris: v.array(v.string()),
+const AppSchema = Schema.Struct({
+  client_id: Schema.String,
+  client_secret: Schema.String,
+  id: Schema.Number,
+  name: Schema.String,
+  redirect_uris: Schema.Array(Schema.String),
 });
 
-const HookSchema = v.object({
-  config: v.object({ url: v.string() }),
-  id: v.number(),
+const HookSchema = Schema.Struct({
+  config: Schema.Struct({ url: Schema.String }),
+  id: Schema.Number,
 });
 
 const webhookEvents = ["push", "create", "delete", "pull_request", "status"];
 
 const bootstrap = async () => {
-  const env = v.parse(EnvSchema, process.env);
+  const env = parse(EnvSchema, process.env);
   const redirectUri = new URL("/api/auth/callback", env.FLINT_APP_URL).href;
 
   const api = giteaClient(env);
@@ -83,7 +93,7 @@ const bootstrap = async () => {
     env.GITEA_WEBHOOK_URL ??
     new URL("/api/webhooks/gitea", env.FLINT_APP_URL).href;
 
-  const hooks = await api(v.array(HookSchema), "/admin/hooks?type=system");
+  const hooks = await api(Schema.Array(HookSchema), "/admin/hooks?type=system");
   const hook = hooks.find((candidate) => candidate.config.url === webhookUrl);
 
   const hookOptions = {
@@ -119,13 +129,15 @@ const bootstrap = async () => {
       hooks
         .filter((candidate) => candidate.config.url === legacyWebhook.href)
         .map(async (stale) => {
-          await api(v.null(), `/admin/hooks/${stale.id}`, { method: "DELETE" });
+          await api(Schema.Null, `/admin/hooks/${stale.id}`, {
+            method: "DELETE",
+          });
         })
     );
   }
 
   const apps = await api(
-    v.array(v.omit(AppSchema, ["client_secret"])),
+    Schema.Array(AppSchema.mapFields(Struct.omit(["client_secret"]))),
     "/user/applications/oauth2"
   );
 
@@ -147,7 +159,7 @@ const bootstrap = async () => {
   }
 
   if (existing) {
-    await api(v.null(), `/user/applications/oauth2/${existing.id}`, {
+    await api(Schema.Null, `/user/applications/oauth2/${existing.id}`, {
       method: "DELETE",
     });
   }

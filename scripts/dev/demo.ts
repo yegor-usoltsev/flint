@@ -1,9 +1,8 @@
 // oxlint-disable sonarjs/no-duplicate-string -- Demo content repeats names and statuses.
 import { createHmac } from "node:crypto";
 
+import { Schema } from "effect";
 import { generateNKeysBetween } from "fractional-indexing";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import type { Actor } from "~/contract/auth";
 import type { Attachment } from "~/lib/api-types";
@@ -31,10 +30,11 @@ import {
   updateIssue,
   uploadFile,
 } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 import { GiteaEnvSchema, giteaClient } from "../gitea-client";
 import { setExternalTracker } from "../gitea-external-tracker";
 
-const gitea = giteaClient(v.parse(GiteaEnvSchema, process.env));
+const gitea = giteaClient(parse(GiteaEnvSchema, process.env));
 
 const healthUrl = process.env["DEMO_HEALTH_URL"] ?? env.APP_URL;
 
@@ -46,12 +46,12 @@ if (health?.ok !== true) {
   );
 }
 
-const GiteaUserSchema = v.object({
-  avatar_url: v.string(),
-  email: v.string(),
-  full_name: v.string(),
-  id: v.number(),
-  login: v.string(),
+const GiteaUserSchema = Schema.Struct({
+  avatar_url: Schema.String,
+  email: Schema.String,
+  full_name: Schema.String,
+  id: Schema.Number,
+  login: Schema.String,
 });
 
 const assets = `${import.meta.dir}/demo-assets`;
@@ -60,7 +60,7 @@ const people = { alice: "Alice Morgan", bob: "Bob Chen", carol: "Carol Diaz" };
 
 const signInAs = async (username: keyof typeof people): Promise<Actor> => {
   const asUser = giteaClient(
-    v.parse(GiteaEnvSchema, {
+    parse(GiteaEnvSchema, {
       ...process.env,
       GITEA_ADMIN_PASSWORD: "password",
       GITEA_ADMIN_USER: username,
@@ -69,7 +69,7 @@ const signInAs = async (username: keyof typeof people): Promise<Actor> => {
 
   const avatar = Bun.file(`${assets}/${username}.png`);
 
-  await asUser(v.unknown(), "/user/avatar", {
+  await asUser(Schema.Unknown, "/user/avatar", {
     body: JSON.stringify({
       image: Buffer.from(await avatar.arrayBuffer()).toString("base64"),
     }),
@@ -936,14 +936,14 @@ const seedWorkspace = async () => {
   console.info("Created workspace acme");
 };
 
-const RepoListSchema = v.array(v.object({ name: v.string() }));
+const RepoListSchema = Schema.Array(Schema.Struct({ name: Schema.String }));
 
 const seedRepository = async () => {
   const [owner, name] = repo.split("/");
   const repos = await gitea(RepoListSchema, `/orgs/${owner}/repos`);
 
   if (!repos.some((item) => item.name === name)) {
-    await gitea(v.unknown(), `/orgs/${owner}/repos`, {
+    await gitea(Schema.Unknown, `/orgs/${owner}/repos`, {
       body: JSON.stringify({
         default_branch: "main",
         description: "The Acme storefront",
@@ -953,16 +953,15 @@ const seedRepository = async () => {
     });
   }
 
-  const branches = await gitea(
-    v.nullish(RepoListSchema, []),
-    `/repos/${repo}/branches`
-  );
+  const branches =
+    (await gitea(Schema.NullOr(RepoListSchema), `/repos/${repo}/branches`)) ??
+    [];
 
   const hasBranch = (branch: string) =>
     branches.some((item) => item.name === branch);
 
   if (!hasBranch("main")) {
-    await gitea(v.unknown(), `/repos/${repo}/contents`, {
+    await gitea(Schema.Unknown, `/repos/${repo}/contents`, {
       body: JSON.stringify({
         branch: "main",
         files: fileChanges(app),
@@ -973,7 +972,7 @@ const seedRepository = async () => {
   }
 
   if (!hasBranch(prBranch)) {
-    await gitea(v.unknown(), `/repos/${repo}/contents`, {
+    await gitea(Schema.Unknown, `/repos/${repo}/contents`, {
       body: JSON.stringify({
         branch: "main",
         files: fileChanges(feature),
@@ -985,12 +984,14 @@ const seedRepository = async () => {
   }
 
   const pulls = await gitea(
-    v.array(v.object({ head: v.object({ ref: v.string() }) })),
+    Schema.Array(
+      Schema.Struct({ head: Schema.Struct({ ref: Schema.String }) })
+    ),
     `/repos/${repo}/pulls?state=all`
   );
 
   if (!pulls.some((pull) => pull.head.ref === prBranch)) {
-    await gitea(v.unknown(), `/repos/${repo}/pulls`, {
+    await gitea(Schema.Unknown, `/repos/${repo}/pulls`, {
       body: JSON.stringify({
         base: "main",
         body: `${prIssue.description.split("\n\n")[0]}\n\nCloses [${prKey}].`,
@@ -1025,42 +1026,44 @@ const deliver = async (event: string, body: string) => {
   }
 };
 
-const RepositorySchema = v.object({
-  full_name: v.string(),
-  html_url: v.string(),
+const RepositorySchema = Schema.Struct({
+  full_name: Schema.String,
+  html_url: Schema.String,
 });
 
-const PullSchema = v.looseObject({
-  head: v.object({ ref: v.string(), sha: v.string() }),
-  number: v.number(),
-  updated_at: v.string(),
+const PullSchema = looseStruct({
+  head: Schema.Struct({ ref: Schema.String, sha: Schema.String }),
+  number: Schema.Number,
+  updated_at: Schema.String,
 });
 
-const CommitSchema = v.object({
-  author: v.nullish(v.object({ login: v.string() })),
-  commit: v.object({
-    author: v.object({ date: v.string(), name: v.string() }),
-    message: v.string(),
+const CommitSchema = Schema.Struct({
+  author: Schema.optional(
+    Schema.NullOr(Schema.Struct({ login: Schema.String }))
+  ),
+  commit: Schema.Struct({
+    author: Schema.Struct({ date: Schema.String, name: Schema.String }),
+    message: Schema.String,
   }),
-  html_url: v.string(),
-  sha: v.string(),
+  html_url: Schema.String,
+  sha: Schema.String,
 });
 
-const CommitStatusSchema = v.object({
-  context: v.string(),
-  description: v.nullish(v.string()),
-  id: v.number(),
-  status: v.string(),
-  target_url: v.nullish(v.string()),
-  updated_at: v.string(),
+const CommitStatusSchema = Schema.Struct({
+  context: Schema.String,
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+  id: Schema.Number,
+  status: Schema.String,
+  target_url: Schema.optional(Schema.NullOr(Schema.String)),
+  updated_at: Schema.String,
 });
 
 const finishedStatuses = async (
   sha: string,
   deadline = Date.now() + 180_000
-): Promise<v.InferOutput<typeof CommitStatusSchema>[]> => {
+): Promise<(typeof CommitStatusSchema.Type)[]> => {
   const history = await gitea(
-    v.array(CommitStatusSchema),
+    Schema.Array(CommitStatusSchema),
     `/repos/${repo}/statuses/${sha}`
   );
 
@@ -1094,7 +1097,7 @@ const linkPullRequest = async () => {
   const repository = await gitea(RepositorySchema, `/repos/${repo}`);
 
   const pulls = await gitea(
-    v.array(PullSchema),
+    Schema.Array(PullSchema),
     `/repos/${repo}/pulls?state=all`
   );
 

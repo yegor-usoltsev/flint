@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
+import { Schema } from "effect";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -18,8 +19,6 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { AttachButton } from "~/components/attach-button";
 import { ConflictDialog } from "~/components/conflict-dialog";
@@ -348,9 +347,9 @@ const useTimelineCache = (issue: Issue) => {
   return { queryClient, queryKey, settle, update };
 };
 
-const CommentVersionSchema = v.looseObject({
-  body: v.string(),
-  version: v.number(),
+const CommentVersionSchema = Schema.Struct({
+  body: Schema.String,
+  version: Schema.Number,
 });
 
 const CommentItem = ({
@@ -420,7 +419,7 @@ const CommentItem = ({
       if (
         error instanceof ApiError &&
         error.code === "conflict" &&
-        v.is(CommentVersionSchema, current)
+        Schema.is(CommentVersionSchema)(current)
       ) {
         cache.update((comments) =>
           comments.map((item) =>

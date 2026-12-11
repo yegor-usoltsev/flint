@@ -1,24 +1,27 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
-import { GiteaEnvSchema, giteaClient, Required } from "./gitea-client";
+import { GiteaEnvSchema, giteaClient, parse, Url } from "./gitea-client";
 
-const EnvSchema = v.object({
-  ...GiteaEnvSchema.entries,
-  FLINT_APP_URL: v.pipe(Required, v.url()),
+const EnvSchema = Schema.Struct({
+  ...GiteaEnvSchema.fields,
+  FLINT_APP_URL: Url,
 });
 
-const TrackerSchema = v.object({
-  external_tracker_format: v.string(),
-  external_tracker_regexp_pattern: v.optional(v.string(), ""),
-  external_tracker_style: v.string(),
-  external_tracker_url: v.string(),
+const TrackerSchema = Schema.Struct({
+  external_tracker_format: Schema.String,
+  external_tracker_regexp_pattern: Schema.String.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(""))
+  ),
+  external_tracker_style: Schema.String,
+  external_tracker_url: Schema.String,
 });
 
-const RepoSchema = v.object({
-  external_tracker: v.nullish(TrackerSchema, null),
-  full_name: v.string(),
-  has_issues: v.boolean(),
+const RepoSchema = Schema.Struct({
+  external_tracker: Schema.NullOr(TrackerSchema).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null))
+  ),
+  full_name: Schema.String,
+  has_issues: Schema.Boolean,
 });
 
 const pageSize = 50;
@@ -60,12 +63,12 @@ const configure = async (targets: string[]) => {
     );
   }
 
-  const env = v.parse(EnvSchema, process.env);
+  const env = parse(EnvSchema, process.env);
   const api = giteaClient(env);
 
   const ownerRepos = async (owner: string, page = 1): Promise<string[]> => {
     const repos = await api(
-      v.array(RepoSchema),
+      Schema.Array(RepoSchema),
       `/users/${encodeURIComponent(owner)}/repos?limit=${pageSize}&page=${page}`
     );
 

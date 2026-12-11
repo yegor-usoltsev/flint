@@ -1,6 +1,7 @@
 import { SQL } from "bun";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
+
+import { is } from "./schema";
 
 const appUrl = new URL(
   process.env["DATABASE_URL"] ?? "postgres://flint:flint@localhost:4702/flint"
@@ -28,14 +29,14 @@ maintenanceUrl.pathname = "/postgres";
 
 const server = new SQL(maintenanceUrl.href);
 
-const DuplicateDatabaseSchema = v.object({
-  errno: v.picklist(["42P04", "23505"]),
+const DuplicateDatabaseSchema = Schema.Struct({
+  errno: Schema.Literals(["42P04", "23505"]),
 });
 
 try {
   await server.unsafe(`create database ${testDatabase}`);
 } catch (error) {
-  if (!v.is(DuplicateDatabaseSchema, error)) {
+  if (!is(DuplicateDatabaseSchema, error)) {
     throw error;
   }
 }

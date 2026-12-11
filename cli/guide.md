@@ -11,7 +11,7 @@
 
 - Output is JSON when piped (`--human` prints tables); writes print the updated object.
 - JSON carries ids such as `statusId`, `assigneeId` and `labelIds`; `flint project view KEY`, `flint label list` and `flint member list` name them. `priority` runs 0 none, 1 urgent, 2 high, 3 medium, 4 low. Flags take names: `-s "In Review"`, `-l bug`, `-a @me`, `-a none`, `--priority high`.
-- Exit code 1 means the API refused or a local step failed; 2 is a usage error, such as an unknown flag, status, label or checklist item; an unknown status or label given to `create`, `update` or `status` lists the valid names (`issue list` passes `-s` and `-l` to the API as is), and an ambiguous checklist item lists its matches. JSON errors go to stdout as `{"error": {"code": "…", "message": "…"}}`.
+- Exit code 1 means the API refused or a local step failed; 2 is a usage error, such as an unknown flag, status, label or checklist item; an unknown status or label given to `create`, `update` or `status` lists the valid names (`issue list` passes `-s` and `-l` to the API as is), and an ambiguous checklist item lists its matches. JSON errors go to stdout as `{"error": {"code": "…", "message": "…"}}`; a request the API rejects as malformed has `code` `invalid_request` and a `message` that names the first problem, such as `Title is required`. Through `flint api`, boolean query values such as `counts` must be exactly `true` or `false`.
 - Pass Markdown with `-F <file>` or `-F -` (stdin). Text starting with `-` needs `-d` or `-F`, or it reads as a flag.
 - Outside a terminal, deletes, `member remove`, `token revoke` and `workspace logo --remove` need `--yes`.
 
@@ -47,7 +47,7 @@ Fixed: the editor keeps the draft now.
 EOF
 ```
 
-`--inline` appends files as the editor does: images other than SVG inline, video and audio as players, the rest as links. Elsewhere, put a file's url on a line of its own as `![alt](url)`, `<video src="url" controls></video>`, `<audio src="url" controls></audio>` or `[name](url)`. If an upload fails midway, a top-level `attachments` lists the files already uploaded, so retry only the rest. Files are capped at 25 MB by default (`too_large`), and static JPEG, PNG and WebP images are scaled down to 2560 px. `flint attachment download <id>` saves an image, video, audio file or PDF under its name and any other file as `flint-<name>.download`, so a download never lands as a dotfile or a name that tools load or run, such as `package.json` or `x.test.ts`. It never overwrites a file; `-o <path>` writes exactly the path it names.
+`--inline` appends files as the editor does: images other than SVG inline, video and audio as players, the rest as links. Elsewhere, put a file's url on a line of its own as `![alt](url)`, `<video src="url" controls></video>`, `<audio src="url" controls></audio>` or `[name](url)`. If an upload fails midway, a top-level `attachments` lists the files already uploaded, so retry only the rest. Files are capped at 25 MB by default (`too_large`), an account can run 4 uploads at once by default (`rate_limited`: wait for one to finish and retry), a body without a length answers `length_required`, and static JPEG, PNG and WebP images are scaled down to 2560 px. `flint attachment download <id>` saves an image, video, audio file or PDF under its name and any other file as `flint-<name>.download`, so a download never lands as a dotfile or a name that tools load or run, such as `package.json` or `x.test.ts`. It never overwrites a file; `-o <path>` writes exactly the path it names.
 
 ## Wiki
 

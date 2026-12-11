@@ -14,9 +14,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { text as readStream } from "node:stream/consumers";
 
-import { Effect } from "effect";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
 import {
   makeFlintClient,
@@ -134,12 +132,14 @@ export const localTime = (iso: string) =>
 
 const missing = (error: Error) => "code" in error && error.code === "ENOENT";
 
-const readJson = async <Schema extends v.GenericSchema>(
+const readJson = async <S extends Schema.ConstraintDecoder<unknown>>(
   file: string,
-  schema: Schema
+  schema: S
 ) => {
   try {
-    return v.parse(schema, JSON.parse(await readFile(file, "utf-8")));
+    return Schema.decodeUnknownSync(schema)(
+      JSON.parse(await readFile(file, "utf-8"))
+    );
   } catch (error) {
     if (error instanceof Error && missing(error)) {
       return null;
@@ -157,12 +157,20 @@ export const configPath = () =>
     "config.json"
   );
 
-const ConfigSchema = v.object({ token: v.string(), url: v.string() });
+const ConfigSchema = Schema.Struct({
+  token: Schema.String,
+  url: Schema.String,
+});
 
-export type Config = v.InferOutput<typeof ConfigSchema>;
+const SavedConfigSchema = Schema.Struct({
+  token: Schema.optionalKey(Schema.String),
+  url: Schema.optionalKey(Schema.String),
+});
+
+export type Config = typeof ConfigSchema.Type;
 
 export const readConfig = async (): Promise<Config> => {
-  const saved = (await readJson(configPath(), v.partial(ConfigSchema))) ?? {};
+  const saved = (await readJson(configPath(), SavedConfigSchema)) ?? {};
 
   const token = process.env["FLINT_TOKEN"] ?? saved.token;
   const url = process.env["FLINT_URL"] ?? saved.url;
@@ -198,17 +206,17 @@ export const removeConfig = async () => {
 // oxlint-disable-next-line typescript/no-unsafe-return -- JSON.parse yields JSON values by definition.
 export const parseJson = (source: string): Json => JSON.parse(source);
 
-const ErrorSchema = v.object({
-  error: v.object({ code: v.string(), message: v.string() }),
+const ErrorBodySchema = Schema.Struct({
+  error: Schema.Struct({ code: Schema.String, message: Schema.String }),
 });
 
 const httpError = (status: number, json: Json) => {
-  const failure = v.safeParse(ErrorSchema, json);
+  const failure = Schema.decodeUnknownOption(ErrorBodySchema)(json);
 
   return new CliError(
-    failure.success ? failure.output.error.message : `HTTP ${status}`,
+    failure._tag === "Some" ? failure.value.error.message : `HTTP ${status}`,
     1,
-    failure.success
+    failure._tag === "Some"
       ? json
       : { error: { code: "http_error", message: `HTTP ${status}` } }
   );
@@ -338,6 +346,28 @@ export const changes = <Payload extends object>(payload: Payload) => {
   return present(payload);
 };
 
+const mediaTypes = new Map([
+  [".aac", "audio/aac"],
+  [".avif", "image/avif"],
+  [".flac", "audio/flac"],
+  [".gif", "image/gif"],
+  [".jpeg", "image/jpeg"],
+  [".jpg", "image/jpeg"],
+  [".m4a", "audio/mp4"],
+  [".mov", "video/quicktime"],
+  [".mp3", "audio/mpeg"],
+  [".mp4", "video/mp4"],
+  [".ogg", "audio/ogg"],
+  [".ogv", "video/ogg"],
+  [".pdf", "application/pdf"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain"],
+  [".wav", "audio/wav"],
+  [".webm", "video/webm"],
+  [".webp", "image/webp"],
+]);
+
 const openFile = async (file: string) => {
   const info = await stat(file);
 
@@ -345,7 +375,9 @@ const openFile = async (file: string) => {
     throw new CliError(`Not a file: ${file}`, 1);
   }
 
-  return await openAsBlob(file);
+  return await openAsBlob(file, {
+    type: mediaTypes.get(path.extname(file).toLowerCase()) ?? "",
+  });
 };
 
 export const fileForm = async (file: string) => {
@@ -369,15 +401,24 @@ export const fileForm = async (file: string) => {
   return form;
 };
 
-const EnvelopeSchema = v.fallback(v.looseObject({}), {});
+const EnvelopeSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+const decodeEnvelope = Schema.decodeUnknownOption(EnvelopeSchema);
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- It takes what a catch clause caught, which may be a network TypeError.
 export const withAttachments = (error: unknown, attachments: unknown[]) => {
   const message = error instanceof Error ? error.message : String(error);
   const failure = error instanceof CliError ? error : new CliError(message, 1);
 
+  const envelope = decodeEnvelope(failure.body);
+
+  const base =
+    envelope._tag === "Some" && !Array.isArray(envelope.value)
+      ? envelope.value
+      : {};
+
   return new CliError(failure.message, failure.exitCode, {
-    ...v.parse(EnvelopeSchema, failure.body),
+    ...base,
     attachments,
   });
 };
@@ -437,7 +478,9 @@ const promptHidden = async (question: string) => {
 
   try {
     while (!stdin.readableEnded) {
-      const chunk = v.parse(v.nullable(v.string()), stdin.read());
+      const chunk = Schema.decodeUnknownSync(Schema.NullOr(Schema.String))(
+        stdin.read()
+      );
 
       if (chunk === null) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keys arrive one chunk at a time.
@@ -530,16 +573,16 @@ export const mapLimit = async <Item, Result>(
   return results;
 };
 
-const LinkSchema = v.object({
-  project: v.optional(v.string()),
-  workspace: v.optional(v.string()),
+const LinkSchema = Schema.Struct({
+  project: Schema.optionalKey(Schema.String),
+  workspace: Schema.optionalKey(Schema.String),
 });
 
 export const linkFile = ".flint.json";
 
 const findLink = async (
   directory = process.cwd()
-): Promise<v.InferOutput<typeof LinkSchema>> => {
+): Promise<typeof LinkSchema.Type> => {
   const link = await readJson(path.join(directory, linkFile), LinkSchema);
 
   if (link !== null) {

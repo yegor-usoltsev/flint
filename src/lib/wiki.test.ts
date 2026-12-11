@@ -9,8 +9,7 @@ import {
 } from "bun:test";
 
 import { QueryClient } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { ApiError } from "~/lib/api";
 import type { WikiPage } from "~/lib/api-types";
@@ -45,6 +44,8 @@ import {
   writePage,
 } from "~/lib/wiki";
 import type { Wiki } from "~/lib/wiki";
+
+import { parse } from "../../test/schema";
 
 const wiki: Wiki = {
   api: "/workspaces/acme/wiki",
@@ -85,10 +86,10 @@ const page: WikiPage = {
   workspaceSlug: "acme",
 };
 
-const BodySchema = v.object({
-  baseRevision: v.number(),
-  body: v.optional(v.string()),
-  title: v.optional(v.string()),
+const BodySchema = Schema.Struct({
+  baseRevision: Schema.Number,
+  body: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
 });
 
 const conflict = (current: WikiPage) =>
@@ -380,10 +381,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            BodySchema,
-            await new Response(init?.body).json()
-          );
+          const body = parse(BodySchema, await new Response(init?.body).json());
 
           users.push(new Headers(init?.headers).get("X-Flint-User"));
           expect(body.baseRevision).toBe(page.revision);
@@ -413,10 +411,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            BodySchema,
-            await new Response(init?.body).json()
-          );
+          const body = parse(BodySchema, await new Response(init?.body).json());
 
           revisions.push(body.baseRevision);
 
@@ -619,10 +614,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            BodySchema,
-            await new Response(init?.body).json()
-          );
+          const body = parse(BodySchema, await new Response(init?.body).json());
 
           revisions.push(body.baseRevision);
 
@@ -803,8 +795,8 @@ test("two rescues of the same page each get a new id and a free path", async () 
         const url = requestPath(input);
         const path = url.slice(url.indexOf("/wiki/") + "/wiki/".length);
 
-        const { id } = v.parse(
-          v.object({ id: v.string() }),
+        const { id } = parse(
+          Schema.Struct({ id: Schema.String }),
           await new Response(init?.body).json()
         );
 
