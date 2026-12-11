@@ -1,4 +1,4 @@
-import { Duration, Effect, Layer, ManagedRuntime } from "effect";
+import { Duration, Effect, Layer, ManagedRuntime, References } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { HttpClient } from "effect/http";
 
@@ -26,6 +26,8 @@ export type CoreServices =
   | Storage
   | StorageClient;
 
+const SpansOff = Layer.succeed(References.TracerEnabled, false);
+
 export const CoreLayer: Layer.Layer<CoreServices, ConfigError> = Layer.mergeAll(
   ObjectDeletionsLayer,
   EmbeddingsLayer
@@ -34,7 +36,8 @@ export const CoreLayer: Layer.Layer<CoreServices, ConfigError> = Layer.mergeAll(
     Layer.mergeAll(DbLayer, StorageLayer, FetchHttpClient.layer)
   ),
   Layer.provideMerge(Config.layer),
-  Layer.provideMerge(LogLayer)
+  Layer.provideMerge(LogLayer),
+  Layer.provideMerge(SpansOff)
 );
 
 export type ServerServices = CoreServices | Presence | Realtime;

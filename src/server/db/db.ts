@@ -142,26 +142,37 @@ const escaped = () =>
     )
   );
 
-const runQuery = async <Row>(
-  client: SQL,
-  strings: TemplateStringsArray,
-  values: unknown[],
-  signal: AbortSignal
+const settleQuery = async <Row>(
+  pending: Promise<Row[]>,
+  resume: (effect: Effect.Effect<Row[], SqlError>) => void
 ) => {
-  const pending = client<Row[]>(strings, ...values);
-
-  const cancel = () => {
-    void pending.cancel();
-  };
-
-  signal.addEventListener("abort", cancel, { once: true });
+  let rows: Row[];
 
   try {
-    return [...(await pending)];
-  } finally {
-    signal.removeEventListener("abort", cancel);
+    rows = [...(await pending)];
+  } catch (error) {
+    resume(Effect.fail(toSqlError(error)));
+
+    return;
   }
+
+  resume(Effect.succeed(rows));
 };
+
+const runQuery = <Row>(
+  client: SQL,
+  strings: TemplateStringsArray,
+  values: unknown[]
+) =>
+  Effect.callback<Row[], SqlError>((resume) => {
+    const pending = client<Row[]>(strings, ...values);
+
+    void settleQuery(pending, resume);
+
+    return Effect.sync(() => {
+      void pending.cancel();
+    });
+  });
 
 const query =
   (client: SQL, frame: Frame | undefined) =>
@@ -170,11 +181,7 @@ const query =
       Effect.suspend(() =>
         frame?.ended === true
           ? escaped()
-          : Effect.tryPromise({
-              catch: toSqlError,
-              try: async (signal) =>
-                await runQuery<Row>(client, strings, values, signal),
-            })
+          : runQuery<Row>(client, strings, values)
       )
     );
 
