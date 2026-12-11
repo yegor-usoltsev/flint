@@ -61,6 +61,7 @@ import {
   purgeTrash as purgeTrashEffect,
 } from "~/server/trash";
 import { triage as triageEffect } from "~/server/triage";
+import { movePage as movePageEffect } from "~/server/wiki/move";
 import {
   getPage as getPageEffect,
   getPageById as getPageByIdEffect,
@@ -68,14 +69,15 @@ import {
   listPages as listPagesEffect,
   listRevisions as listRevisionsEffect,
 } from "~/server/wiki/read";
+import { restoreRevision as restoreRevisionEffect } from "~/server/wiki/revisions";
 import {
   deletePage as deletePageEffect,
   deletePageById as deletePageByIdEffect,
-  movePage as movePageEffect,
+  restorePage as restorePageEffect,
+} from "~/server/wiki/trash";
+import {
   patchPage as patchPageEffect,
   putPage as putPageEffect,
-  restorePage as restorePageEffect,
-  restoreRevision as restoreRevisionEffect,
 } from "~/server/wiki/write";
 import {
   createWorkspace as createWorkspaceEffect,
