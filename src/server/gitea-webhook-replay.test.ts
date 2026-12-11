@@ -177,20 +177,6 @@ const named = (prefix: string) => {
 const featureBranch = "HOOK-1-live-replay";
 const abandonedBranch = "HOOK-5-abandoned";
 
-const finalHeads = new Map([
-  [abandonedBranch, "096c935"],
-  [featureBranch, "493cba3"],
-  ["release", "1433c14"],
-]);
-
-const branchesOf = new Map([
-  ["096c935", [abandonedBranch]],
-  ["1433c14", ["release"]],
-  ["493cba3", [featureBranch, "release"]],
-  ["87e0411", [featureBranch, "release"]],
-  ["eba9130", [featureBranch, "release"]],
-]);
-
 const inOrder = {
   links: [
     {
@@ -345,94 +331,50 @@ test("a repeated delivery is a duplicate and a redelivery under a new id changes
   expect(await storedState()).toEqual(inOrder);
 });
 
-const settledBefore = (
-  order: readonly Recorded[],
-  deletion: string,
-  deliveries: readonly string[]
-) => {
-  const index = (prefix: string) =>
-    order.findIndex(({ name }) => name.startsWith(prefix));
+const orders = (count: number) => [
+  [...recorded].toReversed(),
+  ...recorded.map((delivery) => [
+    ...recorded.filter((other) => other !== delivery),
+    delivery,
+  ]),
+  ...recorded.map((delivery) => [
+    delivery,
+    ...recorded.filter((other) => other !== delivery),
+  ]),
+  ...Array.from({ length: count }, (_, index) =>
+    shuffled(
+      [...recorded, ...shuffled(recorded, index + 1001).slice(0, 8)],
+      index + 1
+    )
+  ),
+];
 
-  return deliveries.every((prefix) => index(prefix) < index(deletion));
-};
+test("in any order and with duplicates, the recorded deliveries end in the state of the in-order replay", async () => {
+  const differing: string[] = [];
+  const all = orders(60);
 
-test("out of order and with duplicates, heads, pull requests and statuses end as in order", async () => {
-  const branchOutcomes = { kept: 0, notChecked: 0 };
-
-  for (let seed = 1; seed <= 25; seed += 1) {
+  for (const order of all) {
     // oxlint-disable-next-line no-await-in-loop -- Each order starts from an empty database.
     await resetDatabase();
     // oxlint-disable-next-line no-await-in-loop -- Each order starts from an empty database.
     await setup();
 
-    const order = shuffled(
-      [...recorded, ...shuffled(recorded, seed + 100).slice(0, 8)],
-      seed
-    );
-
     // oxlint-disable-next-line no-await-in-loop -- Deliveries of one order run one at a time.
     const answers = await replayAll(order);
-    // oxlint-disable-next-line no-await-in-loop -- The state is read after the order finished.
-    const { links, statuses } = await storedState();
 
     expect(answers.every(({ status }) => status === 200)).toBe(true);
-    expect(statuses).toEqual(inOrder.statuses);
-    expect(links.filter(({ kind }) => kind === "pull_request")).toEqual(
-      inOrder.links.filter(({ kind }) => kind === "pull_request")
-    );
 
-    for (const link of links.filter(({ kind }) => kind === "commit")) {
-      expect(branchesOf.get(link.externalId)).toContain(link.ref ?? "");
-      expect(link.headSha).toBe(finalHeads.get(link.ref ?? "") ?? "");
-    }
-
-    expect(
-      new Set(
-        links.map(
-          ({ externalId, issue, kind }) => `${issue} ${kind} ${externalId}`
-        )
-      )
-    ).toEqual(
-      new Set(
-        inOrder.links.map(
-          ({ externalId, issue, kind }) => `${issue} ${kind} ${externalId}`
-        )
-      )
-    );
-
-    const branchChecks = [
-      {
-        name: featureBranch,
-        settled: settledBefore(order, named("22-delete").name, [
-          "03-create",
-          "04-push",
-          "05-push",
-          "12-push",
-        ]),
-      },
-      {
-        name: abandonedBranch,
-        settled: settledBefore(order, named("27-delete").name, [
-          "23-create",
-          "24-push",
-        ]),
-      },
-    ];
-
-    for (const { name, settled } of branchChecks) {
-      if (settled) {
-        branchOutcomes.kept += 1;
-        expect(
-          links.find(({ externalId }) => externalId === name)
-        ).toMatchObject({ state: "deleted" });
-      } else {
-        branchOutcomes.notChecked += 1;
-      }
+    // oxlint-disable-next-line no-await-in-loop -- The state is read after the order finished.
+    if (!Bun.deepEquals(await storedState(), inOrder)) {
+      differing.push(order.map(({ name }) => name.slice(0, 2)).join(" "));
     }
   }
 
-  expect(branchOutcomes.kept).toBeGreaterThan(0);
-}, 120_000);
+  expect({ differing, orders: all.length }).toEqual({
+    differing: [],
+    orders: 2 * recorded.length + 61,
+  });
+}, 300_000);
 
 test("a late push or create does not move a head back or revive a deleted branch", async () => {
   await setup();

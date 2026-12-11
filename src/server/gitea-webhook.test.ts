@@ -797,7 +797,7 @@ test("without a pull request an issue's CI follows its commit's branch head", as
   });
 });
 
-test("a push keeps the stored head of a commit link that had no branch before it", async () => {
+test("a push gives a commit link that had no branch before it that branch and the branch's head", async () => {
   await setup();
   await db`
     insert into git_links (
@@ -840,7 +840,7 @@ test("a push keeps the stored head of a commit link that had no branch before it
     where kind = 'commit' and external_id = 'no-ref'
   `;
 
-  expect([...rows]).toEqual([{ head_sha: "seed-head", ref: "main" }]);
+  expect([...rows]).toEqual([{ head_sha: "current-head", ref: "main" }]);
 });
 
 test("a malformed signed body answers 400 with its first plain message and records it", async () => {

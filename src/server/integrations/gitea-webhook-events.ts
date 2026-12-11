@@ -2,12 +2,14 @@ import { Effect } from "effect";
 
 import { Db, sql } from "~/server/db/db";
 import {
+  recordDeletion,
+  recordMove,
+  settleBranch,
+} from "~/server/integrations/gitea-webhook-branches";
+import {
   branchLink,
-  deleteBranch,
   ignored,
-  keepsBranchState,
   linkIssues,
-  staleHead,
 } from "~/server/integrations/gitea-webhook-links";
 import type {
   IssueRef,
@@ -27,8 +29,6 @@ import { pullRequestState } from "~/server/integrations/gitea-webhook-refs";
 const handlePush = Effect.fn("handlePush")(function* (
   push: typeof PushSchema.Type
 ) {
-  const db = yield* Db;
-
   if (!push.ref.startsWith("refs/heads/")) {
     return ignored;
   }
@@ -36,26 +36,21 @@ const handlePush = Effect.fn("handlePush")(function* (
   const branch = push.ref.slice("refs/heads/".length);
 
   if (/^0+$/u.test(push.after)) {
-    return yield* deleteBranch(push.repository, branch, push.before ?? null);
+    yield* recordDeletion(push.repository, branch);
+
+    return {
+      issues: yield* settleBranch(push.repository, branch),
+      note: null,
+      status: "processed",
+    } satisfies Outcome;
   }
 
-  const pushed = push.commits ?? [];
-
-  const stale = yield* staleHead(push.repository, branch, {
+  yield* recordMove(push.repository, branch, {
     after: push.after,
-    at:
-      push.head_commit?.timestamp ??
-      pushed.find((commit) => commit.id === push.after)?.timestamp ??
-      null,
     before: push.before ?? null,
   });
 
-  const head = stale ?? push.after;
-
-  const keepBranch = yield* keepsBranchState(push.repository, branch, {
-    head: push.after,
-    stale: stale !== null,
-  });
+  const pushed = push.commits ?? [];
 
   const commits = pushed.map((commit) => ({
     link: {
@@ -64,7 +59,7 @@ const handlePush = Effect.fn("handlePush")(function* (
           ? null
           : commit.author.username,
       externalId: commit.id,
-      headSha: head,
+      headSha: push.after,
       kind: "commit" as const,
       occurredAt: commit.timestamp,
       ref: branch,
@@ -76,41 +71,20 @@ const handlePush = Effect.fn("handlePush")(function* (
     texts: [commit.message],
   }));
 
-  const moved =
-    stale === null
-      ? yield* db<IssueRef>`
-          update git_links g set head_sha = ${push.after}, updated_at = now()
-          from issues i join projects p on p.id = i.project_id
-          where g.issue_id = i.id and g.kind = 'commit'
-            and g.repo_full_name = ${push.repository.full_name}
-            and g.ref = ${branch}
-            and g.head_sha is distinct from ${push.after}
-          returning i.id, p.key || '-' || i.number as key,
-            i.project_id as "projectId", p.workspace_id as "workspaceId"
-        `
-      : [];
-
-  const issues = yield* linkIssues(push.repository, [
-    ...(keepBranch
-      ? []
-      : [
-          {
-            link: branchLink(
-              push.repository,
-              branch,
-              push.pusher?.login ?? null
-            ),
-            refs: [branch],
-            texts: [],
-          },
-        ]),
+  const linked = yield* linkIssues(push.repository, [
+    {
+      link: branchLink(push.repository, branch, push.pusher?.login ?? null),
+      refs: [branch],
+      texts: [],
+    },
     ...commits,
   ]);
 
+  const settled = yield* settleBranch(push.repository, branch);
   const skipped = (push.total_commits ?? 0) - pushed.length;
 
   return {
-    issues: [...issues, ...moved],
+    issues: [...linked, ...settled],
     note: skipped > 0 ? `${skipped} commits not scanned` : null,
     status: "processed",
   } satisfies Outcome;
@@ -262,30 +236,33 @@ export const processEvent = Effect.fn("processEvent")(function* (
   yield* lockRepository(ref.repository);
 
   if (event === "delete") {
-    return yield* deleteBranch(ref.repository, ref.ref, null);
+    yield* recordDeletion(ref.repository, ref.ref);
+
+    return {
+      issues: yield* settleBranch(ref.repository, ref.ref),
+      note: null,
+      status: "processed",
+    } satisfies Outcome;
   }
 
-  const keepBranch =
-    ref.sha !== undefined &&
-    (yield* keepsBranchState(ref.repository, ref.ref, {
-      head: ref.sha,
-      stale:
-        (yield* staleHead(ref.repository, ref.ref, {
-          after: ref.sha,
-          at: null,
-          before: null,
-        })) !== null,
-    }));
+  if (ref.sha !== undefined) {
+    yield* recordMove(ref.repository, ref.ref, {
+      after: ref.sha,
+      before: null,
+    });
+  }
 
-  const issues = keepBranch
-    ? []
-    : yield* linkIssues(ref.repository, [
-        {
-          link: branchLink(ref.repository, ref.ref, ref.sender?.login ?? null),
-          refs: [ref.ref],
-          texts: [],
-        },
-      ]);
+  const linked = yield* linkIssues(ref.repository, [
+    {
+      link: branchLink(ref.repository, ref.ref, ref.sender?.login ?? null),
+      refs: [ref.ref],
+      texts: [],
+    },
+  ]);
 
-  return { issues, note: null, status: "processed" } satisfies Outcome;
+  return {
+    issues: [...linked, ...(yield* settleBranch(ref.repository, ref.ref))],
+    note: null,
+    status: "processed",
+  } satisfies Outcome;
 });

@@ -36,6 +36,8 @@ By hand, create a confidential OAuth2 application with the redirect URI `https:/
 
 In Gitea's `app.ini`, raise `[ui] FEED_MAX_COMMIT_NUM` (the local stack uses 50), because a push event carries only that many commits and Flint never sees the rest. If Flint's host resolves to a private address, add it to `[security] ALLOWED_HOST_LIST`, or Gitea refuses to deliver webhooks to it.
 
+Gitea may deliver webhook events out of order or twice, and Flint ends in the same state whatever the order, because it orders a branch's pushes by their `before` and `after` commits. Two cases stay undecidable from the payloads: a delete event carries no commit, so for a branch deleted and created again under the same name Flint counts deletions against creations and picks between the lives by commit author date, and a commit pushed to several branches is shown on the branch whose push it headed, otherwise on the alphabetically first.
+
 ### Members
 
 Adding a member looks the username up in Gitea's API without credentials and ties the invite to that account, so only it joins, under whatever name it signs in. If Gitea hides the account from anonymous visitors (`[service] REQUIRE_SIGNIN_VIEW`, or a private or limited profile), only someone who has already signed in to Flint can be added.
@@ -89,7 +91,7 @@ Cron schedules use the container's time zone, UTC unless `TZ` is set. They take 
 
 ## Upgrading to the next major version
 
-The next major version renames environment variables, adds migration `0010_object_deletions.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
+The next major version renames environment variables, adds migrations `0010_object_deletions.sql` and `0011_git_branch_moves.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
 
 | Old name                       | New name                             |
 | ------------------------------ | ------------------------------------ |
@@ -114,6 +116,8 @@ The next major version renames environment variables, adds migration `0010_objec
 `DATABASE_URL`, `GITEA_*`, `S3_*` and `PORT` keep their names. Values are validated at startup, and the container stops with one line per problem, such as `FLINT_MAX_UPLOAD_BYTES: must be at least 1048576 (1 MB)`.
 
 Migration `0010` adds the `object_deletions` queue, a trigger on `attachments` that queues the key of a deleted row, and a trigger that rejects saving an attachment under a key that is being deleted. It changes no existing row, so going back to the previous version still works, and the next start of the new version deletes what the trigger queued meanwhile, except objects an attachment still references.
+
+Migration `0011` adds two tables in which Flint records the pushes, creations and deletions of each branch, so late webhook deliveries cannot move a branch head back or revive a deleted branch; it starts empty and changes no existing row.
 
 On SIGTERM Flint finishes the writes that are running and waits at most ten seconds; after that the process exits and a transaction still open rolls back. An upload cut off between its S3 put and its commit then leaves an object without a row, and a sweep more than an hour later removes it. A committed row never lacks its object.
 

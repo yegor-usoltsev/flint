@@ -40,7 +40,7 @@ Every checkout, dev server and test run shares the bucket `flint`. The storage s
 Migrations `0010` to `0014` existed only on the Effect branch and were folded into one final `0010`. A development database that applied the old ones stops `bun run migrate` with the names it does not know. Repair it with:
 
 ```sh
-docker exec flint-postgres-1 psql -U flint -d "${DATABASE_URL##*/}" -c "drop table if exists object_deletions, pending_prefixes cascade; drop function if exists queue_attachment_deletion, reject_queued_storage_key, register_deleted_workspace_prefix, claim_storage_key cascade; delete from schema_migrations where name >= '0010'"
+docker exec flint-postgres-1 psql -U flint -d "${DATABASE_URL##*/}" -c "drop table if exists object_deletions, pending_prefixes, git_branch_moves, git_branch_deletions cascade; drop function if exists queue_attachment_deletion, reject_queued_storage_key, register_deleted_workspace_prefix, claim_storage_key cascade; delete from schema_migrations where name >= '0010'"
 bun run migrate
 ```
 
