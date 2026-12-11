@@ -117,10 +117,10 @@ const insertLabels = Effect.fn("insertLabels")(function* (workspaceId: string) {
 });
 
 const discardSeededUploads = Effect.fn("discardSeededUploads")(
-  function* (workspaceId: string) {
+  function* (keys: readonly string[]) {
     const deletions = yield* ObjectDeletions;
 
-    yield* deletions.discardPrefix(`${workspaceId}/`);
+    yield* deletions.enqueue(keys);
     yield* deletions.wake;
   },
   Effect.catchCause((cause) =>
@@ -145,11 +145,11 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
     ? Array.from({ length: demoUploadCount }, () => Bun.randomUUIDv7())
     : [];
 
-  yield* Effect.forEach(
-    uploadIds,
-    (uploadId) => deletions.intend(`${id}/${uploadId}`),
-    { discard: true }
-  );
+  const uploadKeys = uploadIds.map((uploadId) => `${id}/${uploadId}`);
+
+  yield* Effect.forEach(uploadKeys, (key) => deletions.intend(key), {
+    discard: true,
+  });
 
   yield* Db.transaction(
     Effect.gen(function* () {
@@ -181,7 +181,9 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
       return id;
     })
   ).pipe(
-    Effect.onError(() => (demo ? discardSeededUploads(id) : Effect.void)),
+    Effect.onError(() =>
+      demo ? discardSeededUploads(uploadKeys) : Effect.void
+    ),
     Effect.catchIf(
       (error): error is SqlError => error instanceof SqlError,
       (error) => Effect.fail(lostIntent(error) ? uploadExpired() : error)

@@ -27,8 +27,10 @@ const linkSha = sql`
 `;
 
 const workSha = sql`
-  case g.kind when 'commit' then coalesce(g.head_sha, g.external_id)
-    when 'pull_request' then g.head_sha end
+  case g.kind
+    when 'commit' then case when g.ref is null then g.external_id else g.head_sha end
+    when 'pull_request' then g.head_sha
+  end
 `;
 
 // oxlint-disable-next-line typescript/promise-function-async -- Returns an unexecuted Bun SQL fragment, which is thenable.

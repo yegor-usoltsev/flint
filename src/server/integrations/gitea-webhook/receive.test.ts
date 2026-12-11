@@ -894,7 +894,7 @@ const pushTo = async (
   );
 
 test("a branch forced back to an earlier commit shows no head, so no CI, instead of the commit it left", async () => {
-  await setup();
+  const { root } = await setup();
 
   const [a, b] = ["a".repeat(40), "b".repeat(40)];
   const zero = "0".repeat(40);
@@ -912,4 +912,26 @@ test("a branch forced back to an earlier commit shows no head, so no CI, instead
     { externalId: a, headSha: null },
     { externalId: b, headSha: null },
   ]);
+
+  for (const [index, sha] of [a, b].entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- Statuses arrive one after another.
+    await send(
+      "status",
+      JSON.stringify({
+        context: "ci/test",
+        id: index + 1,
+        repository: {
+          full_name: "acme/app",
+          html_url: "http://gitea.test/acme/app",
+        },
+        sha,
+        state: "success",
+        updated_at: "2026-12-11T12:01:00Z",
+      })
+    );
+  }
+
+  const issue = await sendApi(root, "GET", "/api/v1/issues/ENG-1");
+
+  expect(issue.body).toMatchObject({ ciState: null });
 });

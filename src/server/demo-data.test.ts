@@ -19,7 +19,7 @@ import {
   sessionCookieFor,
 } from "../../test/helpers";
 import { lockTable, runTest } from "../../test/runtime";
-import { drainDeletions, s3, sweepStorage } from "../../test/s3";
+import { deleteObjects, drainDeletions, s3, sweepStorage } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -362,25 +362,39 @@ test("demo data is seeded on a pool of one connection", async () => {
   }
 }, 20_000);
 
-test("a demo upload that loses its intent answers 503 as declared and creates no workspace", async () => {
+test("a demo upload that loses its intent answers 503 as declared, creates no workspace and leaves no object", async () => {
   const cookie = await sessionCookieFor(await createUser("alice"));
   const write = s3.write.bind(s3);
+  const written: string[] = [];
 
   spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
     await write(key, ...rest);
+    written.push(key);
     await db`delete from object_deletions where storage_key = ${key}`;
 
     return 0;
   });
 
-  const answer = await create(cookie, "acme", "Acme");
+  try {
+    const answer = await create(cookie, "acme", "Acme");
 
-  mock.restore();
-  expect(answer).toMatchObject({
-    body: { error: { code: "unavailable" } },
-    status: 503,
-  });
-  expect(await db`select 1 from workspaces where slug = 'acme'`).toHaveLength(
-    0
-  );
+    mock.restore();
+    expect(answer).toMatchObject({
+      body: { error: { code: "unavailable" } },
+      status: 503,
+    });
+    expect(await db`select 1 from workspaces where slug = 'acme'`).toHaveLength(
+      0
+    );
+
+    await drainDeletions();
+
+    expect(written).toHaveLength(4);
+    expect(
+      await Promise.all(written.map(async (key) => await s3.exists(key)))
+    ).toEqual([false, false, false, false]);
+  } finally {
+    mock.restore();
+    await deleteObjects(written);
+  }
 });

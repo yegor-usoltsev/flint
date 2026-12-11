@@ -16,7 +16,6 @@ export interface DrainResult {
 }
 
 export interface Deletions {
-  readonly discardPrefix: (prefix: string) => Effect.Effect<void, SqlError>;
   readonly drain: (options?: {
     readonly retry?: boolean;
   }) => Effect.Effect<DrainResult, SqlError>;
@@ -189,11 +188,6 @@ export const ObjectDeletionsLayer = Layer.effect(
       `;
 
     return ObjectDeletions.of({
-      discardPrefix: (prefix) =>
-        Effect.asVoid(db`
-          update object_deletions set not_before = now()
-          where not doomed and starts_with(storage_key, ${prefix})
-        `),
       drain,
       enqueue: (keys) =>
         Effect.forEach(new Set(keys), (key) => upsert(key, 0), {

@@ -36,7 +36,7 @@ By hand, create a confidential OAuth2 application with the redirect URI `https:/
 
 In Gitea's `app.ini`, raise `[ui] FEED_MAX_COMMIT_NUM` (the local stack uses 50), because a push event carries only that many commits and Flint never sees the rest. If Flint's host resolves to a private address, add it to `[security] ALLOWED_HOST_LIST`, or Gitea refuses to deliver webhooks to it.
 
-Gitea may deliver webhook events out of order or twice, and Flint ends in the same state whatever the order, because it orders a branch's pushes by their `before` and `after` commits. Two cases stay undecidable from the payloads: create and delete events carry no time, so Flint counts deletions against creations (a branch restored in Gitea is live again, and a create or delete redelivered by hand counts once more) and while the recorded pushes do not name exactly one head (a branch forced back to an earlier commit, or created again from another commit) the branch shows no head and no CI, and a commit pushed to several branches is shown on the branch whose push it headed, otherwise on the alphabetically first.
+Gitea may deliver webhook events out of order or twice, and Flint ends in the same state whatever the order, because it orders a branch's pushes by their `before` and `after` commits. Two cases stay undecidable from the payloads: create and delete events carry no time, so Flint counts deletions against creations (a branch restored in Gitea is live again, and a create or delete redelivered by hand counts once more) and while the recorded pushes do not name exactly one head (a branch forced back to an earlier commit, or created again from another commit) the branch shows no head and no CI (a branch from before this release that no push has reached since keeps the head it showed), and a commit pushed to several branches is shown on the branch whose push it headed, otherwise on the alphabetically first.
 
 ### Members
 
@@ -128,7 +128,7 @@ where name in ('0010_object_deletions.sql', '0011_git_branches.sql');
 commit;
 ```
 
-Upgrading again then applies both migrations anew. Objects that were queued but not yet deleted when you ran it stay in the bucket; `storage-orphans.js` lists them.
+Upgrading again then applies both migrations anew. Objects that were queued but not yet deleted when you ran it stay in the bucket; `storage-orphans.js` lists them. The SQL also drops the recorded branch pushes: upgrading again counts each branch link as created once, and deleted when it shows deleted, and keeps the head each link shows, so only a late redelivery of a push from before the downgrade can still show an outdated head. To keep the history, save it first with `pg_dump --data-only --table=git_branch_moves --table=git_branch_counts` and, after upgrading again, run `truncate git_branch_moves, git_branch_counts` and load the file; skip that if Gitea created or deleted branches while the old version ran, because the saved counts do not include those events.
 
 Migration `0011` adds two tables in which Flint records the pushes, creations and deletions of each branch, so late webhook deliveries cannot move a branch head back or revive a deleted branch; it counts every existing branch link as created once, and deleted once when it shows as deleted, and changes no existing row.
 
