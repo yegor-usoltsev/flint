@@ -23,7 +23,11 @@ const nullish = <S extends Schema.Top>(schema: S) =>
 
 export const PushSchema = Schema.Struct({
   after: Schema.String,
+  before: Schema.optionalKey(Schema.String),
   commits: nullish(Schema.Array(CommitSchema)),
+  head_commit: nullish(
+    Schema.Struct({ id: Schema.String, timestamp: Schema.String })
+  ),
   pusher: nullish(Schema.Struct({ login: Schema.String })),
   ref: Schema.String,
   repository: RepositorySchema,
@@ -35,6 +39,7 @@ export const RefSchema = Schema.Struct({
   ref_type: Schema.String,
   repository: RepositorySchema,
   sender: nullish(Schema.Struct({ login: Schema.String })),
+  sha: Schema.optionalKey(Schema.String),
 });
 
 export const PullRequestSchema = Schema.Struct({

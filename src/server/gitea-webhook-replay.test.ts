@@ -149,14 +149,53 @@ const storedState = async () => {
   };
 };
 
+const shuffled = <T>(items: readonly T[], seed: number) => {
+  let state = seed;
+
+  const random = () => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+
+    return state / 2_147_483_648;
+  };
+
+  return items
+    .map((item) => ({ item, key: random() }))
+    .toSorted((left, right) => left.key - right.key)
+    .map(({ item }) => item);
+};
+
+const named = (prefix: string) => {
+  const delivery = recorded.find(({ name }) => name.startsWith(prefix));
+
+  if (delivery === undefined) {
+    throw new Error(`No recorded delivery ${prefix}`);
+  }
+
+  return delivery;
+};
+
 const featureBranch = "HOOK-1-live-replay";
 const abandonedBranch = "HOOK-5-abandoned";
+
+const finalHeads = new Map([
+  [abandonedBranch, "096c935"],
+  [featureBranch, "493cba3"],
+  ["release", "1433c14"],
+]);
+
+const branchesOf = new Map([
+  ["096c935", [abandonedBranch]],
+  ["1433c14", ["release"]],
+  ["493cba3", [featureBranch, "release"]],
+  ["87e0411", [featureBranch, "release"]],
+  ["eba9130", [featureBranch, "release"]],
+]);
 
 const inOrder = {
   links: [
     {
       externalId: featureBranch,
-      headSha: null,
+      headSha: "493cba3",
       issue: "HOOK-1",
       kind: "branch",
       ref: null,
@@ -239,7 +278,7 @@ const inOrder = {
     },
     {
       externalId: abandonedBranch,
-      headSha: null,
+      headSha: "096c935",
       issue: "HOOK-5",
       kind: "branch",
       ref: null,
@@ -285,7 +324,7 @@ test("every recorded live delivery is accepted in order and links what Gitea did
   expect(await storedState()).toEqual(inOrder);
 });
 
-test("a repeated delivery is a duplicate and changes nothing", async () => {
+test("a repeated delivery is a duplicate and a redelivery under a new id changes nothing", async () => {
   await setup();
   await replayAll(recorded);
 
@@ -295,5 +334,126 @@ test("a repeated delivery is a duplicate and changes nothing", async () => {
     new Set([JSON.stringify({ status: "duplicate" })])
   );
 
+  const redelivered = await replayAll(
+    recorded.map((delivery) => ({
+      ...delivery,
+      headers: { ...delivery.headers, "x-gitea-delivery": Bun.randomUUIDv7() },
+    }))
+  );
+
+  expect(redelivered.every(({ status }) => status === 200)).toBe(true);
+  expect(await storedState()).toEqual(inOrder);
+});
+
+const settledBefore = (
+  order: readonly Recorded[],
+  deletion: string,
+  deliveries: readonly string[]
+) => {
+  const index = (prefix: string) =>
+    order.findIndex(({ name }) => name.startsWith(prefix));
+
+  return deliveries.every((prefix) => index(prefix) < index(deletion));
+};
+
+test("out of order and with duplicates, heads, pull requests and statuses end as in order", async () => {
+  const branchOutcomes = { kept: 0, notChecked: 0 };
+
+  for (let seed = 1; seed <= 25; seed += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- Each order starts from an empty database.
+    await resetDatabase();
+    // oxlint-disable-next-line no-await-in-loop -- Each order starts from an empty database.
+    await setup();
+
+    const order = shuffled(
+      [...recorded, ...shuffled(recorded, seed + 100).slice(0, 8)],
+      seed
+    );
+
+    // oxlint-disable-next-line no-await-in-loop -- Deliveries of one order run one at a time.
+    const answers = await replayAll(order);
+    // oxlint-disable-next-line no-await-in-loop -- The state is read after the order finished.
+    const { links, statuses } = await storedState();
+
+    expect(answers.every(({ status }) => status === 200)).toBe(true);
+    expect(statuses).toEqual(inOrder.statuses);
+    expect(links.filter(({ kind }) => kind === "pull_request")).toEqual(
+      inOrder.links.filter(({ kind }) => kind === "pull_request")
+    );
+
+    for (const link of links.filter(({ kind }) => kind === "commit")) {
+      expect(branchesOf.get(link.externalId)).toContain(link.ref ?? "");
+      expect(link.headSha).toBe(finalHeads.get(link.ref ?? "") ?? "");
+    }
+
+    expect(
+      new Set(
+        links.map(
+          ({ externalId, issue, kind }) => `${issue} ${kind} ${externalId}`
+        )
+      )
+    ).toEqual(
+      new Set(
+        inOrder.links.map(
+          ({ externalId, issue, kind }) => `${issue} ${kind} ${externalId}`
+        )
+      )
+    );
+
+    const branchChecks = [
+      {
+        name: featureBranch,
+        settled: settledBefore(order, named("22-delete").name, [
+          "03-create",
+          "04-push",
+          "05-push",
+          "12-push",
+        ]),
+      },
+      {
+        name: abandonedBranch,
+        settled: settledBefore(order, named("27-delete").name, [
+          "23-create",
+          "24-push",
+        ]),
+      },
+    ];
+
+    for (const { name, settled } of branchChecks) {
+      if (settled) {
+        branchOutcomes.kept += 1;
+        expect(
+          links.find(({ externalId }) => externalId === name)
+        ).toMatchObject({ state: "deleted" });
+      } else {
+        branchOutcomes.notChecked += 1;
+      }
+    }
+  }
+
+  expect(branchOutcomes.kept).toBeGreaterThan(0);
+}, 120_000);
+
+test("a late push or create does not move a head back or revive a deleted branch", async () => {
+  await setup();
+  await replayAll(recorded);
+
+  const late = await replayAll(
+    ["03-create", "04-push", "05-push", "12-push", "23-create", "24-push"].map(
+      (prefix) => {
+        const delivery = named(prefix);
+
+        return {
+          ...delivery,
+          headers: {
+            ...delivery.headers,
+            "x-gitea-delivery": Bun.randomUUIDv7(),
+          },
+        };
+      }
+    )
+  );
+
+  expect(late.every(({ status }) => status === 200)).toBe(true);
   expect(await storedState()).toEqual(inOrder);
 });
