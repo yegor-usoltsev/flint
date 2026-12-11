@@ -1064,11 +1064,17 @@ const lockWaiters = async () => {
   return row?.count ?? 0;
 };
 
-const untilLockWaiter = async (): Promise<void> => {
-  if ((await lockWaiters()) === 0) {
-    await Bun.sleep(5);
-    await untilLockWaiter();
+const untilLockWaiter = async (tries = 1000): Promise<void> => {
+  if ((await lockWaiters()) > 0) {
+    return;
   }
+
+  if (tries === 0) {
+    throw new Error("No query waited for the lock within 5 seconds");
+  }
+
+  await Bun.sleep(5);
+  await untilLockWaiter(tries - 1);
 };
 
 test("an edit that loses to a delete of the same comment answers 404, never the deleted comment", async () => {
@@ -1090,11 +1096,13 @@ test("an edit that loses to a delete of the same comment answers 404, never the 
     body: { body: "Late edit", version: 1 },
   });
 
-  await untilLockWaiter();
-
-  await db`update comments set deleted_at = now() where id = ${comment.id}`;
-  release.resolve(undefined);
-  await holder;
+  try {
+    await untilLockWaiter();
+    await db`update comments set deleted_at = now() where id = ${comment.id}`;
+  } finally {
+    release.resolve(undefined);
+    await holder;
+  }
 
   expect(await edit).toMatchObject({
     body: { error: { code: "not_found" } },

@@ -138,3 +138,73 @@ test("0006 keeps name-only invites in legacy_invites", async () => {
     await sql.close();
   }
 });
+
+test("0011 counts a branch as deleted only when every one of its existing links shows it deleted", async () => {
+  await reset();
+
+  const dir = path.join(import.meta.dir, "../migrations");
+  const entries = await readdir(dir);
+
+  const before = entries
+    .filter((file) => file.endsWith(".sql") && file < "0010")
+    .toSorted();
+
+  const sql = new SQL(scratch.href);
+
+  try {
+    await sql`
+      create table schema_migrations (
+        name text primary key,
+        applied_at timestamptz not null default now()
+      )
+    `;
+
+    for (const file of before) {
+      // oxlint-disable-next-line no-await-in-loop -- Migrations apply in order.
+      await sql.file(path.join(dir, file));
+      // oxlint-disable-next-line no-await-in-loop -- Migrations apply in order.
+      await sql`insert into schema_migrations (name) values (${file})`;
+    }
+
+    const links = [
+      ["mixed", "deleted"],
+      ["mixed", null],
+      ["gone", "deleted"],
+      ["gone", "deleted"],
+      ["live", null],
+    ] as const;
+
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+
+      for (const [branch, state] of links) {
+        // oxlint-disable-next-line no-await-in-loop -- Rows go in one by one inside the transaction.
+        await tx`
+          insert into git_links (
+            id, issue_id, kind, repo_full_name, repo_url, external_id, url,
+            state, occurred_at
+          ) values (
+            ${crypto.randomUUID()}, ${crypto.randomUUID()}, 'branch', 'acme/app',
+            'http://gitea.test/acme/app', ${branch}, 'http://gitea.test', ${state},
+            now()
+          )
+        `;
+      }
+    });
+
+    const run = await migrate();
+
+    expect(run.code).toBe(0);
+    expect(
+      await sql`
+        select branch, creations, deletions from git_branch_counts order by branch
+      `
+    ).toEqual([
+      { branch: "gone", creations: 1, deletions: 1 },
+      { branch: "live", creations: 1, deletions: 0 },
+      { branch: "mixed", creations: 1, deletions: 0 },
+    ]);
+  } finally {
+    await sql.close();
+  }
+});

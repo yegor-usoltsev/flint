@@ -484,10 +484,19 @@ test.skipIf(live)(
       ]);
 
       mock.restore();
-      outcomes.push(result.status);
+      outcomes.push(
+        result.status === "rejected" && result.reason instanceof Error
+          ? result.reason.message
+          : result.status
+      );
     }
 
-    expect(outcomes).toEqual(["rejected", "rejected", "rejected"]);
+    expect(outcomes).toEqual(
+      Array.from(
+        { length: 3 },
+        () => "OpenRouter returned embeddings that do not match the input"
+      )
+    );
   }
 );
 

@@ -16,7 +16,7 @@ create table git_branch_counts (
 
 insert into git_branch_counts (repo_full_name, branch, creations, deletions)
 select repo_full_name, external_id, 1,
-  case when bool_and(state = 'deleted') then 1 else 0 end
+  case when bool_and(coalesce(state = 'deleted', false)) then 1 else 0 end
 from git_links
 where kind = 'branch'
 group by repo_full_name, external_id;
