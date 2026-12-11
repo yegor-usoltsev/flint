@@ -8,12 +8,16 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { IssueListQuery } from "~/contract/issues";
 import { api, flint, request } from "~/lib/api";
 import type {
+  ApiToken,
   Comment,
   Issue,
   IssueEvent,
   IssueSummary,
+  LabelSummary,
+  Member,
   Project,
   ProjectDetail,
+  ProjectSummary,
   StatusCount,
 } from "~/lib/api-types";
 import { maxIssueLimit } from "~/lib/endpoints";
@@ -22,20 +26,19 @@ import type { IssueSearch } from "~/lib/issue-view";
 
 export const projectsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/projects", {
-        params: { slug },
-        query: { counts: false },
-      }),
+    queryFn: async (): Promise<ProjectSummary[]> =>
+      await flint((client) =>
+        client.projects.list({ params: { slug }, query: { counts: false } })
+      ),
     queryKey: ["workspaces", slug, "projects"],
   });
 
 export const projectCountsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/projects", {
-        params: { slug },
-      }),
+    queryFn: async (): Promise<ProjectSummary[]> =>
+      await flint((client) =>
+        client.projects.list({ params: { slug }, query: {} })
+      ),
     queryKey: ["workspaces", slug, "projects", "counts"],
     select: (projects) =>
       new Map(projects.map(({ id, openIssues }) => [id, openIssues ?? 0])),
@@ -43,38 +46,39 @@ export const projectCountsQuery = (slug: string) =>
 
 export const projectQuery = (key: string) =>
   queryOptions({
-    queryFn: async () => await api<ProjectDetail>(`/projects/${key}`),
+    queryFn: async (): Promise<ProjectDetail> =>
+      await flint((client) => client.projects.get({ params: { key } })),
     queryKey: ["projects", key],
   });
 
 export const membersQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/members", { params: { slug } }),
+    queryFn: async (): Promise<Member[]> =>
+      await flint((client) => client.members.list({ params: { slug } })),
     queryKey: ["workspaces", slug, "members"],
   });
 
 export const tokensQuery = queryOptions({
-  queryFn: async () => await request("GET /me/tokens"),
+  queryFn: async (): Promise<ApiToken[]> =>
+    await flint((client) => client.tokens.list()),
   queryKey: ["tokens"],
 });
 
 export const labelsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/labels", {
-        params: { slug },
-        query: { counts: false },
-      }),
+    queryFn: async (): Promise<LabelSummary[]> =>
+      await flint((client) =>
+        client.labels.list({ params: { slug }, query: { counts: false } })
+      ),
     queryKey: ["workspaces", slug, "labels"],
   });
 
 export const labelCountsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/labels", {
-        params: { slug },
-      }),
+    queryFn: async (): Promise<LabelSummary[]> =>
+      await flint((client) =>
+        client.labels.list({ params: { slug }, query: {} })
+      ),
     queryKey: ["workspaces", slug, "labels", "counts"],
     select: (labels) =>
       new Map(labels.map(({ id, issueCount }) => [id, issueCount ?? 0])),

@@ -1,21 +1,19 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect } from "effect";
+import { HttpApiBuilder } from "effect/http-api";
 
-import type { Presence } from "~/lib/api-types";
-import { requireWorkspace } from "~/server/access.server";
-import { ApiError } from "~/server/api.server";
-import type { Actor } from "~/server/api.server";
+import { FlintApi } from "~/contract/api";
+import type { Actor } from "~/contract/auth";
+import { RateLimited } from "~/contract/errors";
+import type { Presence, UpdatePresence } from "~/contract/presence";
+import { requireWorkspace } from "~/server/access";
+import { withActor } from "~/server/http/actor";
+import type { GroupLayer } from "~/server/http/actor";
 import { publish } from "~/server/realtime.server";
 
 export const presenceTtlMs = 45_000;
 
 const sweepMs = 10_000;
 const tabsPerUser = 20;
-
-export const PresenceSchema = v.object({
-  tab: v.pipe(v.string(), v.uuid()),
-  targetIds: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(4)),
-});
 
 interface Tab {
   expiresAt: number;
@@ -87,46 +85,41 @@ export const sweepPresence = (now = Date.now()) => {
   }
 };
 
-export const updatePresence = async (
+export const updatePresence = Effect.fn("updatePresence")(function* (
   actor: Actor,
   slug: string,
-  { tab, targetIds }: v.InferOutput<typeof PresenceSchema>
-) => {
-  const workspace = await requireWorkspace(actor, slug);
+  { tab, targetIds }: UpdatePresence
+) {
+  const workspace = yield* requireWorkspace(actor, slug);
   const key = `${actor.userId} ${tab}`;
   const tabs = workspaces.get(workspace.id);
 
   if (targetIds.length === 0) {
     setTab(workspace.id, key, undefined);
-
-    return;
-  }
-
-  if (
+  } else if (
     tabs?.has(key) !== true &&
     [...(tabs?.values() ?? [])].filter((item) => item.userId === actor.userId)
       .length >= tabsPerUser
   ) {
-    throw new ApiError(
-      429,
-      "rate_limited",
-      `Up to ${tabsPerUser} tabs per account show presence`
-    );
+    yield* new RateLimited({
+      code: "rate_limited",
+      message: `Up to ${tabsPerUser} tabs per account show presence`,
+    });
+  } else {
+    setTab(workspace.id, key, {
+      expiresAt: Date.now() + presenceTtlMs,
+      targetIds: [...new Set(targetIds)],
+      userId: actor.userId,
+    });
+    sweeper ??= setInterval(sweepPresence, sweepMs);
   }
+});
 
-  setTab(workspace.id, key, {
-    expiresAt: Date.now() + presenceTtlMs,
-    targetIds: [...new Set(targetIds)],
-    userId: actor.userId,
-  });
-  sweeper ??= setInterval(sweepPresence, sweepMs);
-};
-
-export const listPresence = async (
+export const listPresence = Effect.fn("listPresence")(function* (
   actor: Actor,
   slug: string
-): Promise<Presence[]> => {
-  const workspace = await requireWorkspace(actor, slug);
+) {
+  const workspace = yield* requireWorkspace(actor, slug);
 
   const targetIds = new Set(
     [...(workspaces.get(workspace.id)?.values() ?? [])].flatMap(
@@ -134,8 +127,21 @@ export const listPresence = async (
     )
   );
 
-  return [...targetIds].map((targetId) => ({
+  return [...targetIds].map((targetId): Presence => ({
     targetId,
     userIds: viewers(workspace.id, targetId),
   }));
-};
+});
+
+export const PresenceHandlers: GroupLayer<"presence"> = HttpApiBuilder.group(
+  FlintApi,
+  "presence",
+  (handlers) =>
+    handlers
+      .handle("list", ({ params }) =>
+        withActor((actor) => listPresence(actor, params.slug))
+      )
+      .handle("update", ({ params, payload }) =>
+        withActor((actor) => updatePresence(actor, params.slug, payload))
+      )
+);

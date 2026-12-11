@@ -2,9 +2,8 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { request, useMe } from "~/lib/api";
+import { apiUrl, flint, useMe } from "~/lib/api";
 import type { Presence, RealtimeEvent } from "~/lib/api-types";
-import { endpointPath } from "~/lib/endpoints";
 import { newId } from "~/lib/ids";
 import { membersQuery } from "~/lib/queries";
 
@@ -15,9 +14,9 @@ const events = new Map<string, number>();
 const fetchPresence = async (slug: string): Promise<Presence[]> => {
   const seen = events.get(slug);
 
-  const presence = await request("GET /workspaces/:slug/presence", {
-    params: { slug },
-  });
+  const presence: Presence[] = await flint((client) =>
+    client.presence.list({ params: { slug } })
+  );
 
   return events.get(slug) === seen ? presence : await fetchPresence(slug);
 };
@@ -54,11 +53,10 @@ const viewed = new Map<string, Map<string, number>>();
 let timer: ReturnType<typeof setInterval> | null = null;
 
 const send = (slug: string, targetIds: string[]) => {
-  const { path } = endpointPath("POST /workspaces/:slug/presence", { slug });
   const body = JSON.stringify({ tab, targetIds });
 
   navigator.sendBeacon(
-    `/api/v1${path}`,
+    apiUrl().presence.update({ params: { slug } }),
     new Blob([body], { type: "application/json" })
   );
 };

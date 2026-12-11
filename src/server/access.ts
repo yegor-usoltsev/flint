@@ -4,6 +4,8 @@ import type { Actor } from "~/contract/auth";
 import { forbidden, notFound } from "~/contract/errors";
 import type { Role } from "~/contract/schemas";
 import type { Workspace } from "~/lib/api-types";
+import type { Color } from "~/lib/colors";
+import type { ProjectIcon } from "~/lib/project-icons";
 import { Config } from "~/server/config";
 import { Db, sql } from "~/server/db/db";
 
@@ -85,8 +87,8 @@ export const requireWorkspace = Effect.fn("requireWorkspace")(function* (
 });
 
 interface ProjectRow {
-  color: string;
-  icon: string;
+  color: Color;
+  icon: ProjectIcon;
   id: string;
   key: string;
   name: string;

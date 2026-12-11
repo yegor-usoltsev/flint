@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
+import type { FlintClient } from "../src/contract/client.ts";
 import { setChecklistItem } from "../src/lib/checklist.ts";
 import { changes, linkFile, workspaceOf, writeConfig } from "./client.ts";
 import type { Json } from "./client.ts";
@@ -154,16 +155,63 @@ const echo =
   async (request) =>
     Response.json(issue(key, v.parse(FieldsSchema, await request.json())));
 
-const project = reply({
-  key: "ENG",
-  statuses: [{ id: todoId, name: "Todo" }],
-  workspaceSlug: "acme",
+const projectOf = (key: string, workspaceSlug = "acme") => ({
+  color: "blue",
+  icon: "box",
+  id: `id-${key}`,
+  key,
+  name: key,
+  statuses: [
+    {
+      category: "unstarted",
+      color: "gray",
+      id: todoId,
+      name: "Todo",
+      position: 0,
+    },
+  ],
+  workspaceSlug,
 });
 
+const project = reply(projectOf("ENG"));
+
 const labels = reply([
-  { id: bugId, name: "Bug" },
-  { id: docsId, name: "Docs" },
+  { color: "red", id: bugId, name: "Bug" },
+  { color: "blue", id: docsId, name: "Docs" },
 ]);
+
+const memberOf = (username: string, userId: string | null) => ({
+  avatarUrl: "",
+  displayName: username,
+  joinedAt: "2026-01-02T03:04:05.000Z",
+  pending: userId === null,
+  role: "member",
+  userId,
+  username,
+});
+
+const workspaceBody = (slug: string) => ({
+  color: "blue",
+  id: `id-${slug}`,
+  logoUrl: null,
+  name: slug,
+  role: "admin",
+  slug,
+});
+
+const meOf = (username: string) => ({
+  avatarUrl: "",
+  displayName: username,
+  email: `${username}@example.test`,
+  giteaUrl: "http://gitea.test",
+  id: aliceId,
+  isInstanceAdmin: false,
+  jev: false,
+  semanticSearch: false,
+  trashDays: 30,
+  username,
+  workspaces: [workspaceBody("acme")],
+});
 
 test.each([
   ["view", ["ENG-1"]],
@@ -185,9 +233,9 @@ test.each([
         ]),
         "GET /workspaces/acme/labels": labels,
         "GET /workspaces/acme/members": reply([
-          { userId: null, username: "vadim" },
-          { userId: null, username: "carol" },
-          { userId: aliceId, username: "alice" },
+          memberOf("vadim", null),
+          memberOf("carol", null),
+          memberOf("alice", aliceId),
         ]),
       });
 
@@ -332,7 +380,7 @@ test("login reads the token from stdin, so it never appears in argv", async () =
     "GET /me": (request) => {
       tokens.push(request.headers.get("authorization"));
 
-      return Response.json({ username: "alice" });
+      return Response.json(meOf("alice"));
     },
   });
 
@@ -375,7 +423,7 @@ test("login refuses http:// on another host than localhost unless --insecure", a
     "GET /me": (request) => {
       hosts.push(new URL(request.url).host);
 
-      return Response.json({ username: "alice" });
+      return Response.json(meOf("alice"));
     },
   });
 
@@ -439,8 +487,12 @@ test("adding and removing labels sends only the change, so a concurrent label su
 test("move places a project or label after another one or first", async () => {
   stubApi({
     "GET /workspaces/acme/labels": labels,
-    [`PATCH /labels/${docsId}`]: reply({ id: docsId, name: "Docs" }),
-    "PATCH /projects/OPS": reply({ key: "OPS" }),
+    [`PATCH /labels/${docsId}`]: reply({
+      color: "blue",
+      id: docsId,
+      name: "Docs",
+    }),
+    "PATCH /projects/OPS": reply(projectOf("OPS")),
   });
 
   expect(await flint("project", "move", "OPS", "--after", "ENG")).toBe(0);
@@ -662,7 +714,7 @@ test("usage errors explain the likely mistake", async () => {
 test("workspace view and attachment list take the slug and key as arguments", async () => {
   stubApi({
     "GET /issues/ENG-1/attachments": reply([]),
-    "GET /workspaces/acme": reply({ slug: "acme" }),
+    "GET /workspaces/acme": reply(workspaceBody("acme")),
   });
 
   expect(await flint("workspace", "view", "acme")).toBe(0);
@@ -690,7 +742,7 @@ test("an explicit project picks its workspace over the link file; a contradictin
   const cwd = process.cwd();
 
   stubApi({
-    "GET /projects/OPS": reply({ key: "OPS", workspaceSlug: "globex" }),
+    "GET /projects/OPS": reply(projectOf("OPS", "globex")),
   });
   await Bun.write(
     path.join(directory, linkFile),
@@ -764,16 +816,21 @@ test("the wiki tree nests children under parents in sibling order", () => {
   ]);
 });
 
-test("an update body with a field its endpoint does not know fails the compile", () => {
-  const body: unknown = changes("PATCH /labels/:labelId", {
+const rename = (client: FlintClient) =>
+  client.labels.update({
+    params: { labelId: "x" },
     // @ts-expect-error -- UpdateLabelSchema has `name`, not `title`.
-    title: "Renamed",
+    payload: { title: "Renamed" },
   });
 
-  expect(body).toEqual({ title: "Renamed" });
-  expect(() => changes("PATCH /labels/:labelId", {})).toThrow(
-    "Pass something to change"
-  );
+const renameWithColor = (color?: string) => changes({ color, name: "Renamed" });
+
+test("an update body with a field its endpoint does not know fails the compile", () => {
+  const body: unknown = renameWithColor();
+
+  expect(rename).toBeFunction();
+  expect(body).toEqual({ name: "Renamed" });
+  expect(() => changes({})).toThrow("Pass something to change");
 });
 
 const attachment = (id: string) => ({
@@ -1094,7 +1151,7 @@ test("attachment download keeps media names and wraps every other name in flint-
 
 test("removing a workspace logo needs --yes outside a terminal", async () => {
   stubApi({
-    "DELETE /workspaces/acme/logo": () => new Response(null, { status: 204 }),
+    "DELETE /workspaces/acme/logo": reply(workspaceBody("acme")),
   });
 
   expect(await flint("workspace", "logo", "-w", "acme", "--remove")).toBe(2);

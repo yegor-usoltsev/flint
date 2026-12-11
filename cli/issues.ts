@@ -26,6 +26,8 @@ import {
   collect,
   confirm,
   flint,
+  getMe,
+  getProject,
   integer,
   localTime,
   mapLimit,
@@ -116,26 +118,24 @@ const lookups = (config: Config) => {
         labels,
         slug,
         async () =>
-          await call(config, "GET /workspaces/:slug/labels", {
-            params: { slug },
-            query: { counts: false },
-          })
+          await flint(config, (client) =>
+            client.labels.list({ params: { slug }, query: { counts: false } })
+          )
       ),
     members: async (slug: string) =>
       await cached(
         members,
         slug,
         async () =>
-          await call(config, "GET /workspaces/:slug/members", {
-            params: { slug },
-          })
+          await flint(config, (client) =>
+            client.members.list({ params: { slug } })
+          )
       ),
     project: async (key: string) =>
       await cached(
         projects,
         key.toUpperCase(),
-        async () =>
-          await call(config, "GET /projects/:key", { params: { key } })
+        async () => await getProject(config, key)
       ),
   };
 };
@@ -176,7 +176,7 @@ const resolveAssignee = async (
   }
 
   if (assignee === "@me" || assignee === "me") {
-    const me = await call(lookup.config, "GET /me");
+    const me = await getMe(lookup.config);
 
     return me.id;
   }
@@ -1003,7 +1003,7 @@ export const registerIssues = (program: Command) => {
 
         const [found, me] = await Promise.all([
           getIssue(config, key),
-          call(config, "GET /me"),
+          getMe(config),
         ]);
 
         const branch = branchName(me.username, found.key, found.title);

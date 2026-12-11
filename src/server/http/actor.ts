@@ -1,8 +1,13 @@
 import { Effect } from "effect";
+import type { Layer } from "effect";
+import type { HttpRouter } from "effect/http";
+import type { HttpApiGroup } from "effect/http-api";
 
 import { CurrentActor } from "~/contract/auth";
-import type { Actor } from "~/contract/auth";
+import type { Actor, Authentication } from "~/contract/auth";
+import type { Config } from "~/server/config";
 import { SqlError } from "~/server/db/db";
+import type { Db } from "~/server/db/db";
 
 const isSqlError = (error: unknown): error is SqlError =>
   error instanceof SqlError;
@@ -13,3 +18,11 @@ export const withActor = <A, E, R>(
   Effect.flatMap(CurrentActor, run).pipe(
     Effect.catchIf(isSqlError, Effect.die)
   );
+
+export type GroupLayer<Name extends string> = Layer.Layer<
+  HttpApiGroup.Service<"flint", Name>,
+  never,
+  | Authentication
+  | HttpRouter.Request<"Requires", Config>
+  | HttpRouter.Request<"Requires", Db>
+>;

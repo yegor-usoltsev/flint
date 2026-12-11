@@ -11,10 +11,9 @@ import {
   settleEmbeddings,
 } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { createIssue, updateIssue } from "~/server/issues/legacy";
-import { createProject } from "~/server/projects.server";
+import { createIssue, updateIssue } from "~/server/legacy";
+import { createProject, createWorkspace } from "~/server/promises";
 import { putPage } from "~/server/wiki.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
 import {
   callApi,

@@ -2,25 +2,15 @@
 import type * as v from "valibot";
 
 import type {
-  ApiToken,
   Attachment,
   Comment,
-  CreatedApiToken,
   JevTriage,
-  Label,
-  LabelSummary,
-  Me,
-  Member,
-  Presence,
-  ProjectSummary,
-  ProjectDetail,
   SearchResults,
   Trash,
   WikiPage,
   WikiPageSummary,
   WikiRevision,
   WikiRevisionSummary,
-  Workspace,
 } from "~/lib/api-types";
 import type {
   CreateCommentSchema,
@@ -28,28 +18,10 @@ import type {
 } from "~/server/comments.server";
 import type { TriageSchema } from "~/server/jev.server";
 import type {
-  CreateLabelSchema,
-  UpdateLabelSchema,
-} from "~/server/labels.server";
-import type {
-  AddMemberSchema,
-  UpdateMemberSchema,
-} from "~/server/members.server";
-import type { PresenceSchema } from "~/server/presence.server";
-import type {
-  CreateProjectSchema,
-  UpdateProjectSchema,
-} from "~/server/projects.server";
-import type { CreateTokenSchema } from "~/server/tokens.server";
-import type {
   MovePageSchema,
   PatchPageSchema,
   PutPageSchema,
 } from "~/server/wiki.server";
-import type {
-  CreateWorkspaceSchema,
-  UpdateWorkspaceSchema,
-} from "~/server/workspaces.server";
 
 type In<Schema extends v.GenericSchema> = v.InferInput<Schema>;
 
@@ -58,10 +30,6 @@ type QueryValue = boolean | number | string | (number | string)[] | undefined;
 type QueryMap = Partial<Record<string, QueryValue>>;
 
 export { maxIssueLimit, totalCountHeader } from "~/contract/issues";
-
-export interface CountsQuery {
-  counts?: boolean;
-}
 
 export interface SearchQuery {
   limit?: number;
@@ -73,38 +41,17 @@ export interface SearchQuery {
 export interface Endpoints {
   "DELETE /attachments/:attachmentId": { response: undefined };
   "DELETE /comments/:commentId": { response: undefined };
-  "DELETE /labels/:labelId": { response: undefined };
-  "DELETE /me/tokens/:tokenId": { response: undefined };
-  "DELETE /projects/:key": { response: undefined };
   "DELETE /trash/issues/:issueKey": { response: undefined };
   "DELETE /trash/wiki/:pageId": { response: undefined };
   "DELETE /wiki/:pageId": { response: undefined };
-  "DELETE /workspaces/:slug": { response: undefined };
-  "DELETE /workspaces/:slug/logo": { response: Workspace };
-  "DELETE /workspaces/:slug/members/:username": { response: undefined };
   "DELETE /workspaces/:slug/wiki/*": { response: undefined };
   "GET /comments/:commentId": { response: Comment };
   "GET /issues/:issueKey/attachments": { response: Attachment[] };
   "GET /issues/:issueKey/comments": { response: Comment[] };
-  "GET /me": { response: Me };
-  "GET /me/tokens": { response: ApiToken[] };
-  "GET /projects/:key": { response: ProjectDetail };
   "GET /wiki/:pageId": { response: WikiPage };
   "GET /wiki/:pageId/attachments": { response: Attachment[] };
   "GET /wiki/:pageId/revisions": { response: WikiRevisionSummary[] };
   "GET /wiki/:pageId/revisions/:revision": { response: WikiRevision };
-  "GET /workspaces": { response: Workspace[] };
-  "GET /workspaces/:slug": { response: Workspace };
-  "GET /workspaces/:slug/labels": {
-    query: CountsQuery;
-    response: LabelSummary[];
-  };
-  "GET /workspaces/:slug/members": { response: Member[] };
-  "GET /workspaces/:slug/presence": { response: Presence[] };
-  "GET /workspaces/:slug/projects": {
-    query: CountsQuery;
-    response: ProjectSummary[];
-  };
   "GET /workspaces/:slug/search": {
     query: SearchQuery;
     response: SearchResults;
@@ -119,22 +66,6 @@ export interface Endpoints {
     body: In<typeof UpdateCommentSchema>;
     response: Comment;
   };
-  "PATCH /labels/:labelId": {
-    body: In<typeof UpdateLabelSchema>;
-    response: Label;
-  };
-  "PATCH /projects/:key": {
-    body: In<typeof UpdateProjectSchema>;
-    response: ProjectDetail;
-  };
-  "PATCH /workspaces/:slug": {
-    body: In<typeof UpdateWorkspaceSchema>;
-    response: Workspace;
-  };
-  "PATCH /workspaces/:slug/members/:username": {
-    body: In<typeof UpdateMemberSchema>;
-    response: Member;
-  };
   "PATCH /workspaces/:slug/wiki/*": {
     body: In<typeof PatchPageSchema>;
     response: WikiPage;
@@ -146,10 +77,6 @@ export interface Endpoints {
   "POST /issues/:issueKey/comments": {
     body: In<typeof CreateCommentSchema>;
     response: Comment;
-  };
-  "POST /me/tokens": {
-    body: In<typeof CreateTokenSchema>;
-    response: CreatedApiToken;
   };
   "POST /projects/:key/attachments": { body: FormData; response: Attachment };
   "POST /projects/:key/triage": {
@@ -163,27 +90,6 @@ export interface Endpoints {
   };
   "POST /wiki/:pageId/restore": { response: WikiPage };
   "POST /wiki/:pageId/revisions/:revision/restore": { response: WikiPage };
-  "POST /workspaces": {
-    body: In<typeof CreateWorkspaceSchema>;
-    response: Workspace;
-  };
-  "POST /workspaces/:slug/labels": {
-    body: In<typeof CreateLabelSchema>;
-    response: Label;
-  };
-  "POST /workspaces/:slug/members": {
-    body: In<typeof AddMemberSchema>;
-    response: Member;
-  };
-  "POST /workspaces/:slug/projects": {
-    body: In<typeof CreateProjectSchema>;
-    response: ProjectDetail;
-  };
-  "PUT /workspaces/:slug/logo": { body: FormData; response: Workspace };
-  "POST /workspaces/:slug/presence": {
-    body: In<typeof PresenceSchema>;
-    response: undefined;
-  };
   "PUT /workspaces/:slug/wiki/*": {
     body: In<typeof PutPageSchema>;
     response: WikiPage;

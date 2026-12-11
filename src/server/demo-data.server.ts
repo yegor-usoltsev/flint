@@ -1,4 +1,4 @@
-import type { TransactionSQL } from "bun";
+import { Effect } from "effect";
 import { generateNKeysBetween } from "fractional-indexing";
 
 import { branchName } from "~/lib/branch";
@@ -7,8 +7,8 @@ import type { Actor } from "~/server/api.server";
 import { uploadFile } from "~/server/attachments.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { createIssue } from "~/server/issues/legacy";
-import { insertProject } from "~/server/projects.server";
+import { createIssue } from "~/server/legacy";
+import { insertProject } from "~/server/projects";
 import { putPage } from "~/server/wiki.server";
 
 const screenshots = {
@@ -20,11 +20,10 @@ const screenshots = {
 
 type Screenshot = keyof typeof screenshots;
 
-export const insertDemoProject = async (
-  tx: TransactionSQL,
+export const insertDemoProject = Effect.fn("insertDemoProject")(function* (
   workspaceId: string,
   workspaceName: string
-) => {
+) {
   const suggested = suggestKey(workspaceName);
   const base = /^[A-Z][A-Z0-9]/u.test(suggested) ? suggested : "START";
 
@@ -32,8 +31,7 @@ export const insertDemoProject = async (
     const suffix = attempt === 1 ? "" : String(attempt);
     const key = `${base.slice(0, 5 - suffix.length)}${suffix}`;
 
-    // oxlint-disable-next-line no-await-in-loop -- Each attempt waits for the previous key's unique check.
-    const id = await insertProject(tx, workspaceId, {
+    const id = yield* insertProject(workspaceId, {
       color: "green",
       icon: "rocket",
       key,
@@ -44,7 +42,7 @@ export const insertDemoProject = async (
       return key;
     }
   }
-};
+});
 
 const guide = (
   key: string,

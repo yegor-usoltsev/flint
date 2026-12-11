@@ -16,13 +16,17 @@ import { createComment } from "~/server/comments.server";
 import { db } from "~/server/db.server";
 import { settleEmbeddings } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { createIssue, deleteIssue, updateIssue } from "~/server/issues/legacy";
-import { createLabel, listLabels } from "~/server/labels.server";
-import { addMember } from "~/server/members.server";
-import { createProject } from "~/server/projects.server";
+import { createIssue, deleteIssue, updateIssue } from "~/server/legacy";
+import {
+  addMember,
+  createLabel,
+  createProject,
+  createWorkspace,
+  deleteWorkspace,
+  listLabels,
+} from "~/server/promises";
 import { signIn } from "~/server/users.server";
 import { deletePage, putPage } from "~/server/wiki.server";
-import { createWorkspace, deleteWorkspace } from "~/server/workspaces.server";
 
 import { GiteaEnvSchema, giteaClient } from "../gitea-client";
 import { setExternalTracker } from "../gitea-external-tracker";
@@ -815,7 +819,10 @@ const seedWorkspace = async () => {
   );
 
   const labels = new Map(
-    [...(await listLabels(alice, draftSlug))].map(({ id, name }) => [name, id])
+    [...(await listLabels(alice, draftSlug, true))].map(({ id, name }) => [
+      name,
+      id,
+    ])
   );
 
   const ages: Age[] = [];

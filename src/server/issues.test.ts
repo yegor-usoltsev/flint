@@ -8,15 +8,19 @@ import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
 import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
 import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
-import { Route as labelRoute } from "~/routes/api/v1/labels/$labelId";
 import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { db } from "~/server/db.server";
-import { createLabel } from "~/server/labels.server";
-import { addMember, removeMember } from "~/server/members.server";
-import { createProject, getProject } from "~/server/projects.server";
-import { createToken, revokeToken } from "~/server/tokens.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import {
+  addMember,
+  createLabel,
+  createProject,
+  createToken,
+  createWorkspace,
+  getProject,
+  removeMember,
+  revokeToken,
+} from "~/server/promises";
 
 import {
   appRequest,
@@ -172,7 +176,7 @@ test("deleting a label removes it from issues with a new version and event", asy
   const { issue: plain } = await createIssue(alice, { title: "Plain" });
 
   expect(
-    await callApi(labelRoute, alice, "DELETE", `/api/v1/labels/${bug.id}`, {
+    await sendApi(alice, "DELETE", `/api/v1/labels/${bug.id}`, {
       params: { labelId: bug.id },
     })
   ).toMatchObject({

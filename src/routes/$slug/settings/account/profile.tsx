@@ -20,7 +20,7 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { UserAvatar } from "~/components/user-avatar";
-import { meQuery, request, useMe } from "~/lib/api";
+import { flint, meQuery, useMe } from "~/lib/api";
 import type { Me, Workspace } from "~/lib/api-types";
 import { notifyError } from "~/lib/notify";
 import { pageHead } from "~/lib/site";
@@ -38,9 +38,11 @@ const LeaveWorkspace = ({
 
   const leave = useMutation({
     mutationFn: async () => {
-      await request("DELETE /workspaces/:slug/members/:username", {
-        params: { slug: workspace.slug, username: me.username },
-      });
+      await flint((client) =>
+        client.members.remove({
+          params: { slug: workspace.slug, username: me.username },
+        })
+      );
     },
     onError: notifyError("Could not leave the workspace"),
     onSuccess: async () => {

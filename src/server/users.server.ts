@@ -1,13 +1,7 @@
 import type { TransactionSQL } from "bun";
 
-import type { Me } from "~/lib/api-types";
-import { isInstanceAdmin } from "~/server/access.server";
-import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
-import { embeddingsEnabled } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { jevEnabled } from "~/server/jev.server";
-import { listWorkspaces } from "~/server/workspaces.server";
 
 export interface GiteaProfile {
   avatarUrl: string;
@@ -62,33 +56,3 @@ export const signIn = async (profile: GiteaProfile) =>
 
     return user.id;
   });
-
-export const getMe = async (actor: Actor): Promise<Me> => {
-  const [[user], workspaces] = await Promise.all([
-    db<
-      Omit<
-        Me,
-        "giteaUrl" | "jev" | "semanticSearch" | "trashDays" | "workspaces"
-      >[]
-    >`
-      select u.id, u.username, u.display_name as "displayName", u.email,
-        u.avatar_url as "avatarUrl",
-        ${isInstanceAdmin()} as "isInstanceAdmin"
-      from users u where u.id = ${actor.userId}
-    `,
-    listWorkspaces(actor),
-  ]);
-
-  if (user === undefined) {
-    throw new Error(`User ${actor.userId} not found`);
-  }
-
-  return {
-    ...user,
-    giteaUrl: env.GITEA_PUBLIC_URL,
-    jev: jevEnabled(),
-    semanticSearch: embeddingsEnabled(),
-    trashDays: env.TRASH_RETENTION_DAYS,
-    workspaces,
-  };
-};

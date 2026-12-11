@@ -4,7 +4,7 @@ import { ApiError } from "~/server/api.server";
 import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { findIssue } from "~/server/issues/legacy";
+import { findIssue } from "~/server/legacy";
 import { log } from "~/server/log.server";
 import { publish } from "~/server/realtime.server";
 import { deleteObjects } from "~/server/s3.server";

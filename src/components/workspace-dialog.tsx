@@ -22,8 +22,7 @@ import {
   FieldLabel,
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { api, meQuery } from "~/lib/api";
-import type { Workspace } from "~/lib/api-types";
+import { flint, meQuery } from "~/lib/api";
 import { reservedSlugs, slugify } from "~/lib/workspace";
 
 export const WorkspaceForm = ({
@@ -43,10 +42,11 @@ export const WorkspaceForm = ({
 
   const create = useMutation({
     mutationFn: async () =>
-      await api<Workspace>("/workspaces", {
-        body: { demo, name, slug: effectiveSlug },
-        method: "POST",
-      }),
+      await flint((client) =>
+        client.workspaces.create({
+          payload: { demo, name, slug: effectiveSlug },
+        })
+      ),
     onSuccess: async (workspace) => {
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
       onCreated?.();

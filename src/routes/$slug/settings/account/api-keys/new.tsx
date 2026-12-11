@@ -12,7 +12,7 @@ import { Field, FieldError, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { WorkspaceLogo } from "~/components/workspace-logo";
-import { request, useMe } from "~/lib/api";
+import { flint, useMe } from "~/lib/api";
 import type { CreatedApiToken } from "~/lib/api-types";
 import { copySecret } from "~/lib/copy";
 import { tokensQuery } from "~/lib/queries";
@@ -76,13 +76,15 @@ const NewApiKey = () => {
   const missing = scope === "selected" && chosen.length === 0;
 
   const create = useMutation({
-    mutationFn: async () =>
-      await request("POST /me/tokens", {
-        body:
-          scope === "all"
-            ? { name }
-            : { name, workspaces: chosen.map((item) => item.slug) },
-      }),
+    mutationFn: async (): Promise<CreatedApiToken> =>
+      await flint((client) =>
+        client.tokens.create({
+          payload:
+            scope === "all"
+              ? { name }
+              : { name, workspaces: chosen.map((item) => item.slug) },
+        })
+      ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tokensQuery.queryKey });
     },

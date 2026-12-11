@@ -7,9 +7,8 @@ import { ApiError } from "~/server/api.server";
 import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { getIssue, updateIssue } from "~/server/issues/legacy";
+import { findProject, getIssue, updateIssue } from "~/server/legacy";
 import { log } from "~/server/log.server";
-import { findProject } from "~/server/projects.server";
 
 const TitleSchema = v.pipe(
   v.string(),

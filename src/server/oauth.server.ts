@@ -6,12 +6,12 @@ import * as v from "valibot";
 import { errorResponse, isSameOrigin } from "~/server/api.server";
 import { env } from "~/server/env.server";
 import { log } from "~/server/log.server";
+import { newSecret } from "~/server/secrets";
 import {
   clearLegacySession,
   createSession,
   deleteSession,
   hostCookie,
-  newSecret,
   readCookie,
   serializeCookie,
 } from "~/server/sessions.server";

@@ -20,13 +20,14 @@ import * as v from "valibot";
 
 import {
   makeFlintClient,
+  present,
   RequestHeaders,
   runFlint,
 } from "../src/contract/client.ts";
 import type { Failure, FlintClient } from "../src/contract/client.ts";
+import type { Me, ProjectDetail } from "../src/lib/api-types.ts";
 import { endpointPath } from "../src/lib/endpoints.ts";
 import type {
-  Body,
   Endpoint,
   RequestOptions,
   ResponseOf,
@@ -364,12 +365,12 @@ export const flint = async <A, E>(
     cliErrorOf
   );
 
-export const changes = <E extends Endpoint>(_endpoint: E, body: Body<E>) => {
-  if (Object.values(body ?? {}).every((value) => value === undefined)) {
+export const changes = <Payload extends object>(payload: Payload) => {
+  if (Object.values(payload).every((value) => value === undefined)) {
     throw usageError("Pass something to change");
   }
 
-  return body;
+  return present(payload);
 };
 
 const openFile = async (file: string) => {
@@ -600,8 +601,17 @@ export const projectOf = async (scope: Scope) => {
   return link.project ?? process.env["FLINT_PROJECT"];
 };
 
+export const getMe = async (config: Config): Promise<Me> =>
+  await flint(config, (client) => client.me.get());
+
+export const getProject = async (
+  config: Config,
+  key: string
+): Promise<ProjectDetail> =>
+  await flint(config, (client) => client.projects.get({ params: { key } }));
+
 export const workspaceOfProject = async (config: Config, key: string) => {
-  const project = await call(config, "GET /projects/:key", { params: { key } });
+  const project = await getProject(config, key);
 
   return project.workspaceSlug;
 };
@@ -634,7 +644,7 @@ export const workspaceOf = async (config: Config, scope: Scope) => {
     return await workspaceOfProject(config, project);
   }
 
-  const { workspaces } = await call(config, "GET /me");
+  const { workspaces } = await getMe(config);
   const [only] = workspaces;
 
   if (only === undefined || workspaces.length > 1) {

@@ -6,6 +6,8 @@ import { isLoopback } from "../src/lib/loopback.ts";
 import {
   action,
   call,
+  flint,
+  getMe,
   CliError,
   collect,
   integer,
@@ -117,7 +119,7 @@ const registerAccount = (program: Command) => {
 
           const config = { token, url };
 
-          const me = await call(config, "GET /me");
+          const me = await getMe(config);
 
           await writeConfig(config);
 
@@ -142,7 +144,7 @@ const registerAccount = (program: Command) => {
     .description("Show your user and workspaces")
     .action(
       action(async () => {
-        const me = await call(await readConfig(), "GET /me");
+        const me = await getMe(await readConfig());
 
         return {
           result: me,
@@ -166,9 +168,9 @@ const registerAccount = (program: Command) => {
       action(async (options: Required<Pick<Scope, "workspace">> & Scope) => {
         const config = await readConfig();
 
-        await call(config, "GET /workspaces/:slug", {
-          params: { slug: options.workspace },
-        });
+        await flint(config, (client) =>
+          client.workspaces.get({ params: { slug: options.workspace } })
+        );
 
         if (options.project !== undefined) {
           await workspaceOf(config, options);

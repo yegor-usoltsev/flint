@@ -14,7 +14,8 @@ import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 import { finishResponse } from "~/server/http/compress";
 import { log } from "~/server/log.server";
-import { findSessionUser, hashToken } from "~/server/sessions.server";
+import { hashToken } from "~/server/secrets";
+import { findSessionUser } from "~/server/sessions.server";
 
 export type { Actor } from "~/contract/auth";
 

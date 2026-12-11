@@ -10,11 +10,7 @@ import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmen
 import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
 import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
 import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
-import { Route as labelRoute } from "~/routes/api/v1/labels/$labelId";
-import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
-import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
 import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
-import { Route as projectRoute } from "~/routes/api/v1/projects/$key/index";
 import { Route as projectTriageRoute } from "~/routes/api/v1/projects/$key/triage";
 import { Route as trashIssueRoute } from "~/routes/api/v1/trash/issues/$issueKey";
 import { Route as trashPageRoute } from "~/routes/api/v1/trash/wiki/$pageId";
@@ -25,13 +21,6 @@ import { Route as pageRestoreRoute } from "~/routes/api/v1/wiki/$pageId/restore"
 import { Route as revisionRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/index";
 import { Route as revisionRestoreRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/restore";
 import { Route as revisionsRoute } from "~/routes/api/v1/wiki/$pageId/revisions/index";
-import { Route as workspaceRoute } from "~/routes/api/v1/workspaces/$slug/index";
-import { Route as labelsRoute } from "~/routes/api/v1/workspaces/$slug/labels";
-import { Route as logoRoute } from "~/routes/api/v1/workspaces/$slug/logo";
-import { Route as memberRoute } from "~/routes/api/v1/workspaces/$slug/members/$username";
-import { Route as membersRoute } from "~/routes/api/v1/workspaces/$slug/members/index";
-import { Route as presenceRoute } from "~/routes/api/v1/workspaces/$slug/presence";
-import { Route as projectsRoute } from "~/routes/api/v1/workspaces/$slug/projects";
 import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as trashRoute } from "~/routes/api/v1/workspaces/$slug/trash";
@@ -41,12 +30,14 @@ import { Route as fileRoute } from "~/routes/files/$fileId";
 import { uploadAttachment } from "~/server/attachments.server";
 import { createComment } from "~/server/comments.server";
 import { db } from "~/server/db.server";
-import { createIssue, deleteIssue } from "~/server/issues/legacy";
-import { addMember } from "~/server/members.server";
-import { createProject } from "~/server/projects.server";
-import { createToken } from "~/server/tokens.server";
+import { createIssue, deleteIssue } from "~/server/legacy";
+import {
+  addMember,
+  createProject,
+  createToken,
+  createWorkspace,
+} from "~/server/promises";
 import { deletePage, putPage } from "~/server/wiki.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
 import {
   appRequest,
@@ -79,6 +70,7 @@ interface RouteCall {
 
 interface ContractCall {
   body?: object;
+  file?: true;
   path: string;
 }
 
@@ -95,9 +87,18 @@ type ContractEndpoint =
       : never
     : never;
 
-type ScopedEndpoint = Exclude<
-  Endpoint,
-  "GET /me" | "GET /me/tokens" | "GET /workspaces" | "POST /workspaces"
+type ScopedEndpoint = Endpoint;
+
+const unscoped = [
+  "GET /api/v1/me",
+  "GET /api/v1/me/tokens",
+  "GET /api/v1/workspaces",
+  "POST /api/v1/workspaces",
+] as const;
+
+type ScopedContractEndpoint = Exclude<
+  ContractEndpoint,
+  (typeof unscoped)[number]
 >;
 
 const issueBody = {
@@ -187,10 +188,63 @@ const setup = async () => {
 
 type Ids = Awaited<ReturnType<typeof setup>>["ids"];
 
-const contractCalls = (ids: Ids): Record<ContractEndpoint, ContractCall> => {
+const contractCalls = (
+  ids: Ids
+): Record<ScopedContractEndpoint, ContractCall> => {
   const issue = `/api/v1/issues/${ids.issueKey}`;
+  const workspace = "/api/v1/workspaces/acme";
+  const project = "/api/v1/projects/ENG";
+  const label = `/api/v1/labels/${ids.labelId}`;
+  const member = `${workspace}/members/alice`;
+  const token = `/api/v1/me/tokens/${ids.tokenId}`;
 
   return {
+    "DELETE /api/v1/labels/:labelId": { path: label },
+    "DELETE /api/v1/me/tokens/:tokenId": { path: token },
+    "DELETE /api/v1/projects/:key": { path: project },
+    "DELETE /api/v1/workspaces/:slug": { path: workspace },
+    "DELETE /api/v1/workspaces/:slug/logo": { path: `${workspace}/logo` },
+    "DELETE /api/v1/workspaces/:slug/members/:username": { path: member },
+    "GET /api/v1/projects/:key": { path: project },
+    "GET /api/v1/workspaces/:slug": { path: workspace },
+    "GET /api/v1/workspaces/:slug/labels": { path: `${workspace}/labels` },
+    "GET /api/v1/workspaces/:slug/members": { path: `${workspace}/members` },
+    "GET /api/v1/workspaces/:slug/presence": { path: `${workspace}/presence` },
+    "GET /api/v1/workspaces/:slug/projects": { path: `${workspace}/projects` },
+    "PATCH /api/v1/labels/:labelId": { body: { name: "Taken" }, path: label },
+    "PATCH /api/v1/projects/:key": { body: { name: "Taken" }, path: project },
+    "PATCH /api/v1/workspaces/:slug": {
+      body: { name: "Taken" },
+      path: workspace,
+    },
+    "PATCH /api/v1/workspaces/:slug/members/:username": {
+      body: { role: "member" },
+      path: member,
+    },
+    "POST /api/v1/me/tokens": {
+      body: { name: "into acme", workspace: "acme" },
+      path: "/api/v1/me/tokens",
+    },
+    "POST /api/v1/workspaces/:slug/labels": {
+      body: { color: "red", name: "Spam" },
+      path: `${workspace}/labels`,
+    },
+    "POST /api/v1/workspaces/:slug/members": {
+      body: { role: "admin", username: "mallory" },
+      path: `${workspace}/members`,
+    },
+    "POST /api/v1/workspaces/:slug/presence": {
+      body: { tab: ids.pageId, targetIds: [ids.pageId] },
+      path: `${workspace}/presence`,
+    },
+    "POST /api/v1/workspaces/:slug/projects": {
+      body: { color: "red", key: "SPAM", name: "Spam" },
+      path: `${workspace}/projects`,
+    },
+    "PUT /api/v1/workspaces/:slug/logo": {
+      file: true,
+      path: `${workspace}/logo`,
+    },
     "DELETE /api/v1/issues/:issueKey": { path: issue },
     "GET /api/v1/issues/:issueKey": { path: issue },
     "GET /api/v1/issues/:issueKey/activity": { path: `${issue}/activity` },
@@ -219,7 +273,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
   const pageId = { pageId: ids.pageId };
   const revision = { ...pageId, revision: "1" };
   const wikiPath = { _splat: "plans", slug: "acme" };
-  const member = { slug: "acme", username: "alice" };
 
   return {
     "DELETE /attachments/:attachmentId": {
@@ -230,15 +283,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
       params: { commentId: ids.commentId },
       route: commentRoute,
     },
-    "DELETE /labels/:labelId": {
-      params: { labelId: ids.labelId },
-      route: labelRoute,
-    },
-    "DELETE /me/tokens/:tokenId": {
-      params: { tokenId: ids.tokenId },
-      route: tokenRoute,
-    },
-    "DELETE /projects/:key": { params: key, route: projectRoute },
     "DELETE /trash/issues/:issueKey": {
       params: { issueKey: ids.trashedKey },
       route: trashIssueRoute,
@@ -248,12 +292,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
       route: trashPageRoute,
     },
     "DELETE /wiki/:pageId": { params: pageId, route: pageRoute },
-    "DELETE /workspaces/:slug": { params: slug, route: workspaceRoute },
-    "DELETE /workspaces/:slug/logo": { params: slug, route: logoRoute },
-    "DELETE /workspaces/:slug/members/:username": {
-      params: member,
-      route: memberRoute,
-    },
     "DELETE /workspaces/:slug/wiki/*": {
       params: wikiPath,
       route: wikiPathRoute,
@@ -270,7 +308,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
       params: issueKey,
       route: commentsRoute,
     },
-    "GET /projects/:key": { params: key, route: projectRoute },
     "GET /wiki/:pageId": { params: pageId, route: pageRoute },
     "GET /wiki/:pageId/attachments": {
       params: pageId,
@@ -281,11 +318,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
       params: revision,
       route: revisionRoute,
     },
-    "GET /workspaces/:slug": { params: slug, route: workspaceRoute },
-    "GET /workspaces/:slug/labels": { params: slug, route: labelsRoute },
-    "GET /workspaces/:slug/members": { params: slug, route: membersRoute },
-    "GET /workspaces/:slug/presence": { params: slug, route: presenceRoute },
-    "GET /workspaces/:slug/projects": { params: slug, route: projectsRoute },
     "GET /workspaces/:slug/search": {
       params: slug,
       query: "?q=secret",
@@ -298,26 +330,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
       body: { body: "edited" },
       params: { commentId: ids.commentId },
       route: commentRoute,
-    },
-    "PATCH /labels/:labelId": {
-      body: { name: "Taken" },
-      params: { labelId: ids.labelId },
-      route: labelRoute,
-    },
-    "PATCH /projects/:key": {
-      body: { name: "Taken" },
-      params: key,
-      route: projectRoute,
-    },
-    "PATCH /workspaces/:slug": {
-      body: { name: "Taken" },
-      params: slug,
-      route: workspaceRoute,
-    },
-    "PATCH /workspaces/:slug/members/:username": {
-      body: { role: "member" },
-      params: member,
-      route: memberRoute,
     },
     "PATCH /workspaces/:slug/wiki/*": {
       body: { append: "taken" },
@@ -333,11 +345,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
       body: { body: "spam" },
       params: issueKey,
       route: commentsRoute,
-    },
-    "POST /me/tokens": {
-      body: { name: "into acme", workspace: "acme" },
-      params: {},
-      route: tokensRoute,
     },
     "POST /projects/:key/attachments": {
       file: true,
@@ -366,31 +373,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
     "POST /wiki/:pageId/revisions/:revision/restore": {
       params: revision,
       route: revisionRestoreRoute,
-    },
-    "POST /workspaces/:slug/labels": {
-      body: { color: "red", name: "Spam" },
-      params: slug,
-      route: labelsRoute,
-    },
-    "POST /workspaces/:slug/members": {
-      body: { role: "admin", username: "mallory" },
-      params: slug,
-      route: membersRoute,
-    },
-    "POST /workspaces/:slug/projects": {
-      body: { color: "red", key: "SPAM", name: "Spam" },
-      params: slug,
-      route: projectsRoute,
-    },
-    "PUT /workspaces/:slug/logo": {
-      file: true,
-      params: slug,
-      route: logoRoute,
-    },
-    "POST /workspaces/:slug/presence": {
-      body: { tab: ids.pageId, targetIds: [ids.pageId] },
-      params: slug,
-      route: presenceRoute,
     },
     "PUT /workspaces/:slug/wiki/*": {
       body: { body: "taken" },
@@ -527,7 +509,7 @@ test("every contract endpoint has an outsider scenario", () => {
     trashedKey: "",
   };
 
-  expect(Object.keys(contractCalls(ids)).toSorted()).toEqual(
+  expect([...Object.keys(contractCalls(ids)), ...unscoped].toSorted()).toEqual(
     declared.toSorted()
   );
 });

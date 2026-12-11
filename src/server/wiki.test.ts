@@ -13,9 +13,7 @@ import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as workspacePageRoute } from "~/routes/api/v1/workspaces/$slug/wiki/$";
 import { Route as workspaceWikiRoute } from "~/routes/api/v1/workspaces/$slug/wiki/index";
 import { db } from "~/server/db.server";
-import { addMember } from "~/server/members.server";
-import { createToken } from "~/server/tokens.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import { addMember, createToken, createWorkspace } from "~/server/promises";
 
 import {
   appRequest,

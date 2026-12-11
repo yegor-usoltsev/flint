@@ -43,7 +43,8 @@ import {
 import { FieldError } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
-import { request } from "~/lib/api";
+import { present } from "~/contract/client";
+import { flint } from "~/lib/api";
 import type { Label, LabelSummary } from "~/lib/api-types";
 import { colors } from "~/lib/colors";
 import type { Color } from "~/lib/colors";
@@ -71,10 +72,9 @@ const CreateLabel = ({
 
   const create = useMutation({
     mutationFn: async () =>
-      await request("POST /workspaces/:slug/labels", {
-        body: { color, name },
-        params: { slug },
-      }),
+      await flint((client) =>
+        client.labels.create({ params: { slug }, payload: { color, name } })
+      ),
     onSuccess: async () => {
       onDone();
       await queryClient.invalidateQueries({
@@ -250,10 +250,12 @@ const LabelRow = ({
   const update = useMutation({
     ...optimistic,
     mutationFn: async (changes: Partial<Pick<Label, "color" | "name">>) =>
-      await request("PATCH /labels/:labelId", {
-        body: changes,
-        params: { labelId: label.id },
-      }),
+      await flint((client) =>
+        client.labels.update({
+          params: { labelId: label.id },
+          payload: present(changes),
+        })
+      ),
     onMutate: async (changes) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData(queryKey);
@@ -275,9 +277,9 @@ const LabelRow = ({
   const remove = useMutation({
     ...optimistic,
     mutationFn: async () => {
-      await request("DELETE /labels/:labelId", {
-        params: { labelId: label.id },
-      });
+      await flint((client) =>
+        client.labels.delete({ params: { labelId: label.id } })
+      );
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey });

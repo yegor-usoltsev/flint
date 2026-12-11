@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Route as workspacesRoute } from "~/routes/api/v1/workspaces/index";
+import { Effect } from "effect";
+
 import { db } from "~/server/db.server";
+import { Db } from "~/server/db/db";
 import { insertDemoProject } from "~/server/demo-data.server";
 import { s3 } from "~/server/s3.server";
 
 import {
-  callApi,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
 } from "../../test/helpers";
+import { runTest } from "../../test/runtime";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -26,7 +29,7 @@ const create = async (
   name: string,
   demo: boolean | null = true
 ) =>
-  await callApi(workspacesRoute, cookie, "POST", "/api/v1/workspaces", {
+  await sendApi(cookie, "POST", "/api/v1/workspaces", {
     body: { demo: demo ?? undefined, name, slug },
   });
 
@@ -149,11 +152,15 @@ test("the key keeps five characters and falls back when the name has no letters"
   const [workspace] = await db<{ id: string }[]>`select id from workspaces`;
   const id = workspace?.id ?? "";
 
-  const keys = await db.begin(async (tx) => [
-    await insertDemoProject(tx, id, "Alpha Beta Gamma Delta Echo"),
-    await insertDemoProject(tx, id, "Alpha Beta Gamma Delta Echo"),
-    await insertDemoProject(tx, id, "42"),
-  ]);
+  const keys = await runTest(
+    Db.transaction(
+      Effect.all([
+        insertDemoProject(id, "Alpha Beta Gamma Delta Echo"),
+        insertDemoProject(id, "Alpha Beta Gamma Delta Echo"),
+        insertDemoProject(id, "42"),
+      ])
+    )
+  );
 
   expect(keys).toEqual(["ABGDE", "ABGD2", "START"]);
 });

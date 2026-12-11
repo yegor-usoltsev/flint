@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-import { createIssue, deleteIssue, updateIssue } from "~/server/issues/legacy";
-import { createLabel, listLabels, updateLabel } from "~/server/labels.server";
-import { addMember, listMembers } from "~/server/members.server";
+import { isApiFailure, statusOf } from "~/contract/errors";
+import { createIssue, deleteIssue, updateIssue } from "~/server/legacy";
 import {
+  addMember,
+  createLabel,
   createProject,
+  createWorkspace,
   getProject,
+  listLabels,
+  listMembers,
   listProjects,
+  updateLabel,
   updateProject,
-} from "~/server/projects.server";
-import { createWorkspace } from "~/server/workspaces.server";
+} from "~/server/promises";
 
 import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 
@@ -54,7 +58,7 @@ test("settings lists carry open issue counts, label usage and join dates", async
   await deleteIssue(actor, gone.key);
 
   expect(open.key).toBe("ENG-1");
-  const projects = [...(await listProjects(actor, "acme"))];
+  const projects = [...(await listProjects(actor, "acme", true))];
   const members = [...(await listMembers(actor, "acme"))];
 
   expect(projects).toMatchObject([
@@ -66,7 +70,7 @@ test("settings lists carry open issue counts, label usage and join dates", async
 
   expect(plainProject).not.toHaveProperty("openIssues");
   expect(plainLabel).not.toHaveProperty("issueCount");
-  expect([...(await listLabels(actor, "acme"))]).toMatchObject([
+  expect([...(await listLabels(actor, "acme", true))]).toMatchObject([
     { issueCount: 0, name: "Bug" },
     { issueCount: 0, name: "Feature" },
     { issueCount: 0, name: "Improvement" },
@@ -82,7 +86,9 @@ const failure = async (promise: Promise<unknown>) => {
   try {
     await promise;
   } catch (error) {
-    return error;
+    return isApiFailure(error)
+      ? { code: error.code, status: statusOf[error._tag] }
+      : error;
   }
 
   return null;
@@ -104,13 +110,13 @@ test("admins reorder projects and members reorder labels for the whole workspace
   await createProject(root, "globex", { color: "red", key: "GLO", name: "G" });
 
   const keys = async () => {
-    const projects = await listProjects(alice, "acme");
+    const projects = await listProjects(alice, "acme", true);
 
     return projects.map((project) => project.key);
   };
 
   const names = async () => {
-    const labels = await listLabels(alice, "acme");
+    const labels = await listLabels(alice, "acme", true);
 
     return labels.map((label) => label.name);
   };
@@ -129,8 +135,8 @@ test("admins reorder projects and members reorder labels for the whole workspace
   ).toMatchObject({ status: 404 });
   expect(await keys()).toEqual(["CCC", "BBB", "AAA"]);
 
-  const [bug, feature, improvement] = await listLabels(alice, "acme");
-  const [foreign] = await listLabels(root, "globex");
+  const [bug, feature, improvement] = await listLabels(alice, "acme", true);
+  const [foreign] = await listLabels(root, "globex", true);
 
   await updateLabel(alice, bug?.id.toUpperCase() ?? "", {
     after: improvement?.id.toUpperCase() ?? "",
@@ -151,7 +157,7 @@ test("concurrent moves keep both changes", async () => {
 
   await createWorkspace(root, { name: "Acme", slug: "acme" });
 
-  const [bug, feature, improvement] = await listLabels(root, "acme");
+  const [bug, feature, improvement] = await listLabels(root, "acme", true);
 
   for (let round = 0; round < 10; round += 1) {
     // oxlint-disable-next-line no-await-in-loop -- Each round resets the order before racing two moves.
@@ -165,7 +171,7 @@ test("concurrent moves keep both changes", async () => {
     ]);
 
     // oxlint-disable-next-line no-await-in-loop -- Checks this round's result.
-    const labels = await listLabels(root, "acme");
+    const labels = await listLabels(root, "acme", true);
 
     expect(labels.map((label) => label.name)).toEqual([
       "Improvement",

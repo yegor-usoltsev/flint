@@ -12,9 +12,8 @@ import {
   deleteIssue,
   listIssueEvents,
   updateIssue,
-} from "~/server/issues/legacy";
-import { createProject } from "~/server/projects.server";
-import { createWorkspace } from "~/server/workspaces.server";
+} from "~/server/legacy";
+import { createProject, createWorkspace } from "~/server/promises";
 
 import {
   createUser,

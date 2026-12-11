@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
+import { Effect } from "effect";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
@@ -7,26 +8,28 @@ import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmen
 import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
 import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
 import { Route as pageAttachmentsRoute } from "~/routes/api/v1/wiki/$pageId/attachments";
-import { Route as logoRoute } from "~/routes/api/v1/workspaces/$slug/logo";
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
+import { Db } from "~/server/db/db";
 import { env } from "~/server/env.server";
-import { createIssue, deleteIssue } from "~/server/issues/legacy";
-import { addMember } from "~/server/members.server";
-import { createProject } from "~/server/projects.server";
+import { createIssue, deleteIssue } from "~/server/legacy";
+import { addMember, createProject, createWorkspace } from "~/server/promises";
 import { deleteObjects, s3 } from "~/server/s3.server";
 import { deletePage, purgePage, putPage } from "~/server/wiki.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import { replaceLogo } from "~/server/workspaces";
 
 import {
   appRequest,
   callApi,
   callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import { runTest } from "../../test/runtime";
 
 const storedKeys = async () => {
   const rows = await db<{ key: string }[]>`
@@ -737,14 +740,12 @@ test("non-members cannot list, download or delete another workspace's files", as
 const putLogo = async (auth: string, file: File) => {
   const { body, headers } = await multipart(file);
 
-  const response = await callRoute(
-    logoRoute,
+  const response = await fetchApi(
     appRequest("/api/v1/workspaces/acme/logo", {
       body,
       headers: { ...headers, cookie: auth, "sec-fetch-site": "same-origin" },
       method: "PUT",
-    }),
-    { slug: "acme" }
+    })
   );
 
   const json: unknown = await response.json();
@@ -806,17 +807,51 @@ test("admins set, replace and remove a workspace logo image", async () => {
   expect(await storedKeys()).toHaveLength(1);
 
   expect(
-    await callApi(
-      logoRoute,
-      rootCookie,
-      "DELETE",
-      "/api/v1/workspaces/acme/logo",
-      {
-        params: { slug: "acme" },
-      }
-    )
+    await sendApi(rootCookie, "DELETE", "/api/v1/workspaces/acme/logo", {
+      params: { slug: "acme" },
+    })
   ).toMatchObject({ body: { logoUrl: null }, status: 200 });
   expect(await storedKeys()).toEqual([]);
+});
+
+test("a rolled-back logo replacement keeps the old logo row, pointer and file", async () => {
+  const { alice, root } = await setup();
+
+  env.MAX_UPLOAD_BYTES = 1_000_000;
+
+  const image = new File([await resized(png, 1000, 500)], "logo.png", {
+    type: "image/png",
+  });
+
+  const first = await putLogo(await sessionCookieFor(root.userId), image);
+  const { logoUrl } = v.parse(v.object({ logoUrl: v.string() }), first.body);
+  const logoId = logoUrl.slice("/files/".length);
+  const [key = ""] = await storedKeys();
+
+  const [workspace] = await db<{ id: string }[]>`
+    select id from workspaces where slug = 'acme'
+  `;
+
+  const rolledBack = await runTest(
+    Effect.flip(
+      Db.transaction(
+        Effect.andThen(
+          replaceLogo(workspace?.id ?? "", null),
+          Effect.fail("rolled back")
+        )
+      )
+    )
+  );
+
+  const [pointer] = await db<{ logo: string | null }[]>`
+    select logo_attachment_id::text as logo from workspaces where slug = 'acme'
+  `;
+
+  expect(rolledBack).toBe("rolled back");
+  expect(pointer?.logo).toBe(logoId);
+  expect(await storedKeys()).toEqual([key]);
+  expect(await s3.exists(key)).toBe(true);
+  expect(await download(alice, logoId)).toHaveProperty("status", 200);
 });
 
 const draftUpload = async (auth: string, file: File) => {

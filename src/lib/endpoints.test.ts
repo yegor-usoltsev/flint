@@ -3,12 +3,12 @@ import { expect, spyOn, test } from "bun:test";
 import { HttpApiClient } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import { api, isNotFound, request } from "~/lib/api";
+import { api, apiUrl, flint, isNotFound } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
 import { endpointPath } from "~/lib/endpoints";
 import type { RequestOptions } from "~/lib/endpoints";
 
-import { call } from "../../cli/client.ts";
+import { flint as cliFlint } from "../../cli/client.ts";
 
 test("typed queries reach the URL", () => {
   const search: RequestOptions<"GET /workspaces/:slug/search"> = {
@@ -32,15 +32,25 @@ test("typed queries reach the URL", () => {
   );
 });
 
-test("dot segments never reach a request path", () => {
+test("dot segments never reach a request path", async () => {
+  const fetches = spyOn(globalThis, "fetch");
+
   for (const username of [".", ".."]) {
     expect(() =>
-      endpointPath("DELETE /workspaces/:slug/members/:username", {
-        slug: "acme",
-        username,
-      })
-    ).toThrow("cannot be part of a request path");
+      apiUrl().members.remove({ params: { slug: "acme", username } })
+    ).toThrow("Invalid path parameter");
+    expect(
+      // oxlint-disable-next-line no-await-in-loop -- Each name is checked on its own.
+      await flint((client) =>
+        client.members.remove({ params: { slug: "acme", username } })
+      )
+        .then(() => false)
+        .catch(isNotFound)
+    ).toBe(true);
   }
+
+  expect(fetches).not.toHaveBeenCalled();
+  fetches.mockRestore();
 
   expect(() =>
     endpointPath("GET /workspaces/:slug/wiki/*", {
@@ -49,11 +59,8 @@ test("dot segments never reach a request path", () => {
     })
   ).toThrow("cannot be part of a request path");
   expect(
-    endpointPath("DELETE /workspaces/:slug/members/:username", {
-      slug: "acme",
-      username: "a..b",
-    }).path
-  ).toBe("/workspaces/acme/members/a..b");
+    apiUrl().members.remove({ params: { slug: "acme", username: "a..b" } })
+  ).toBe("/api/v1/workspaces/acme/members/a..b");
 });
 
 test("the web client sends no path that leaves its endpoint", async () => {
@@ -83,10 +90,17 @@ test("the web client sends no path that leaves its endpoint", async () => {
   spy.mockRestore();
 });
 
+const acme: Workspace = {
+  color: "blue",
+  id: "01a10000-0000-7000-8000-000000000001",
+  logoUrl: null,
+  name: "Acme",
+  role: "admin",
+  slug: "acme",
+};
+
 const sentBodies = async (send: (form: FormData) => Promise<Workspace>) => {
-  const spy = spyOn(globalThis, "fetch").mockResolvedValue(
-    Response.json({ slug: "acme" })
-  );
+  const spy = spyOn(globalThis, "fetch").mockResolvedValue(Response.json(acme));
 
   const form = new FormData();
 
@@ -107,19 +121,16 @@ const sentBodies = async (send: (form: FormData) => Promise<Workspace>) => {
 
 test("web and CLI clients send FormData bodies as multipart", async () => {
   const web = await sentBodies(
-    async (body) =>
-      await request("PUT /workspaces/:slug/logo", {
-        body,
-        params: { slug: "acme" },
-      })
+    async (payload) =>
+      await flint((client) =>
+        client.workspaces.setLogo({ params: { slug: "acme" }, payload })
+      )
   );
 
   const cli = await sentBodies(
-    async (body) =>
-      await call(
-        { token: "t", url: "http://flint.test" },
-        "PUT /workspaces/:slug/logo",
-        { body, params: { slug: "acme" } }
+    async (payload) =>
+      await cliFlint({ token: "t", url: "http://flint.test" }, (client) =>
+        client.workspaces.setLogo({ params: { slug: "acme" }, payload })
       )
   );
 
@@ -127,7 +138,7 @@ test("web and CLI clients send FormData bodies as multipart", async () => {
     body: web.form,
     contentType: null,
     form: web.form,
-    url: "/api/v1/workspaces/acme/logo",
+    url: "http://localhost/api/v1/workspaces/acme/logo",
   });
   expect(cli).toMatchObject({
     body: cli.form,

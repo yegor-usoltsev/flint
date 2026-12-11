@@ -2,9 +2,8 @@ import { expect, mock, spyOn, test } from "bun:test";
 
 import { checkHealth } from "~/server/health.server";
 import { perMinute, roundRobin } from "~/server/limits.server";
-import { createProject } from "~/server/projects.server";
+import { createProject, createWorkspace } from "~/server/promises";
 import { s3 } from "~/server/s3.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
 import {
   createUser,

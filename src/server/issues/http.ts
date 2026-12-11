@@ -3,6 +3,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
 import { withActor } from "~/server/http/actor";
+import type { GroupLayer } from "~/server/http/actor";
 import {
   countProjectIssues,
   getIssue,
@@ -26,7 +27,7 @@ const page = ({
     headers: { "x-total-count": total },
   });
 
-export const IssuesHandlers = HttpApiBuilder.group(
+export const IssuesHandlers: GroupLayer<"issues"> = HttpApiBuilder.group(
   FlintApi,
   "issues",
   (handlers) =>

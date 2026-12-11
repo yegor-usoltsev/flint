@@ -12,14 +12,23 @@ import {
   deleteIssue,
   restoreIssue,
   updateIssue,
-} from "~/server/issues/legacy";
-import { createLabel, deleteLabel, updateLabel } from "~/server/labels.server";
-import { addMember, removeMember, updateMember } from "~/server/members.server";
+} from "~/server/legacy";
 import {
+  addMember,
+  createLabel,
   createProject,
+  createWorkspace,
+  deleteLabel,
   deleteProject,
+  deleteWorkspace,
+  removeLogo,
+  removeMember,
+  setLogo,
+  updateLabel,
+  updateMember,
   updateProject,
-} from "~/server/projects.server";
+  updateWorkspace,
+} from "~/server/promises";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
 import * as realtime from "~/server/realtime.server";
 import { purgeIssue } from "~/server/trash.server";
@@ -32,13 +41,6 @@ import {
   restorePage,
   restoreRevision,
 } from "~/server/wiki.server";
-import {
-  createWorkspace,
-  deleteWorkspace,
-  removeLogo,
-  setLogo,
-  updateWorkspace,
-} from "~/server/workspaces.server";
 
 import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 

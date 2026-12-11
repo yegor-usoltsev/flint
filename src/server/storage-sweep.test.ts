@@ -1,10 +1,10 @@
 import { beforeEach, expect, test } from "bun:test";
 
 import { db } from "~/server/db.server";
+import { createWorkspace } from "~/server/promises";
 import { deleteObjects, s3 } from "~/server/s3.server";
 import { sweepStorage } from "~/server/storage-sweep.server";
 import { putPage } from "~/server/wiki.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
 import { createUser, resetDatabase } from "../../test/helpers";
 

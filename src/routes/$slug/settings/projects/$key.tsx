@@ -15,9 +15,10 @@ import {
 } from "~/components/settings-page";
 import { buttonVariants } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
-import { isNotFound, request } from "~/lib/api";
+import { present } from "~/contract/client";
+import type { UpdateProject } from "~/contract/projects";
+import { flint, isNotFound } from "~/lib/api";
 import type { ProjectDetail } from "~/lib/api-types";
-import type { Body } from "~/lib/endpoints";
 import { notifyError } from "~/lib/notify";
 import { projectQuery, projectsQuery } from "~/lib/queries";
 import { pageHead } from "~/lib/site";
@@ -29,11 +30,13 @@ const useProjectUpdate = (project: ProjectDetail) => {
   const { queryKey } = projectQuery(project.key);
 
   return useMutation({
-    mutationFn: async (changes: Body<"PATCH /projects/:key">) =>
-      await request("PATCH /projects/:key", {
-        body: changes,
-        params: { key: project.key },
-      }),
+    mutationFn: async (changes: UpdateProject): Promise<ProjectDetail> =>
+      await flint((client) =>
+        client.projects.update({
+          params: { key: project.key },
+          payload: present(changes),
+        })
+      ),
     onMutate: async (changes) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData(queryKey);
@@ -86,7 +89,9 @@ const ProjectSettings = ({ project }: { project: ProjectDetail }) => {
 
   const remove = useMutation({
     mutationFn: async () => {
-      await request("DELETE /projects/:key", { params: { key: project.key } });
+      await flint((client) =>
+        client.projects.delete({ params: { key: project.key } })
+      );
     },
     onError: notifyError("Project not deleted"),
     onSuccess: async () => {

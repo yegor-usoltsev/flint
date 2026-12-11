@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { createIssue } from "~/server/issues/legacy";
-import { createProject } from "~/server/projects.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import { createIssue } from "~/server/legacy";
+import { createProject, createWorkspace } from "~/server/promises";
 
 import {
   appRequest,

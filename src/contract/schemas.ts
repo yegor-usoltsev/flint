@@ -1,5 +1,7 @@
 import { Schema, SchemaTransformation } from "effect";
 
+import { colors } from "~/lib/colors";
+
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
 export const uuid = (what: string) =>
@@ -69,3 +71,21 @@ export type StatusCategory = typeof StatusCategorySchema.Type;
 
 export const list = <S extends Schema.Top>(item: S) =>
   Schema.mutable(Schema.Array(item));
+
+export const ColorSchema = Schema.Literals(colors).annotate({
+  message: `Color must be one of ${colors.join(", ")}`,
+});
+
+export const requiredText = (what: string, maxLength: number) =>
+  Schema.String.annotate({ message: `${what} must be text` }).pipe(
+    Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
+    Schema.check(
+      Schema.isNonEmpty({ message: `${what} is required` }),
+      Schema.isMaxLength(maxLength, {
+        message: `${what} must be at most ${maxLength} characters`,
+      })
+    )
+  );
+
+export const requiredKey = <S extends Schema.Top>(what: string, schema: S) =>
+  schema.annotateKey({ messageMissingKey: `${what} is required` });

@@ -9,9 +9,8 @@ import { branchName } from "~/lib/branch";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
 import { db } from "~/server/db.server";
-import { createIssue } from "~/server/issues/legacy";
-import { createProject } from "~/server/projects.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import { createIssue } from "~/server/legacy";
+import { createProject, createWorkspace } from "~/server/promises";
 
 import {
   appRequest,

@@ -4,9 +4,6 @@ import { beforeEach, expect, test } from "bun:test";
 import * as v from "valibot";
 
 import { Route as unknownRoute } from "~/routes/api/v1/$";
-import { Route as meRoute } from "~/routes/api/v1/me";
-import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
-import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
 import { apiHandler } from "~/server/api.server";
 import { db } from "~/server/db.server";
 
@@ -14,6 +11,7 @@ import {
   appRequest,
   callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
@@ -21,8 +19,7 @@ import {
 beforeEach(resetDatabase);
 
 const postToken = async (headers: Record<string, string>, body: string) =>
-  await callRoute(
-    tokensRoute,
+  await fetchApi(
     appRequest("/api/v1/me/tokens", {
       body,
       headers: { "content-type": "application/json", ...headers },
@@ -31,7 +28,7 @@ const postToken = async (headers: Record<string, string>, body: string) =>
   );
 
 const getMe = async (headers: Record<string, string>) =>
-  await callRoute(meRoute, appRequest("/api/v1/me", { headers }));
+  await fetchApi(appRequest("/api/v1/me", { headers }));
 
 const sameOrigin = { "sec-fetch-site": "same-origin" };
 
@@ -80,13 +77,11 @@ const createToken = async (cookie: string, name: string) => {
 };
 
 const revokeToken = async (cookie: string, id: string) =>
-  await callRoute(
-    tokenRoute,
+  await fetchApi(
     appRequest(`/api/v1/me/tokens/${id}`, {
       headers: { cookie, ...sameOrigin },
       method: "DELETE",
-    }),
-    { tokenId: id }
+    })
   );
 
 test("requests without credentials get the error envelope", async () => {
@@ -106,8 +101,7 @@ test("an API token is shown once and authenticates as its user", async () => {
   expect(token).toStartWith("flint_");
   expect(listed.prefix).toBe(token.slice(0, 14));
 
-  const list = await callRoute(
-    tokensRoute,
+  const list = await fetchApi(
     appRequest("/api/v1/me/tokens", { headers: { cookie } })
   );
 
@@ -194,8 +188,7 @@ test("users cannot see or revoke each other's tokens", async () => {
 
   const { id } = await createToken(alice, "a");
 
-  const list = await callRoute(
-    tokensRoute,
+  const list = await fetchApi(
     appRequest("/api/v1/me/tokens", { headers: { cookie: bob } })
   );
 
@@ -264,8 +257,7 @@ test("unexpected errors and unknown endpoints keep the envelope", async () => {
 
   const unknown = await callRoute(unknownRoute, appRequest("/api/v1/nope"));
 
-  const wrongMethod = await callRoute(
-    meRoute,
+  const wrongMethod = await fetchApi(
     appRequest("/api/v1/me", { method: "PUT" })
   );
 
@@ -292,8 +284,7 @@ test("JSON over 1 KB is gzipped for clients that accept it", async () => {
   );
 
   const list = async (headers: Record<string, string>) =>
-    await callRoute(
-      tokensRoute,
+    await fetchApi(
       appRequest("/api/v1/me/tokens", { headers: { cookie, ...headers } })
     );
 

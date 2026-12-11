@@ -11,7 +11,7 @@ import { PriorityIcon } from "~/components/priority-icon";
 import { StatusIcon } from "~/components/status-icon";
 import { Swatch } from "~/components/swatch";
 import { UserAvatar } from "~/components/user-avatar";
-import { api } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type { IssueSummary, Label, Member, Status } from "~/lib/api-types";
 import { colors } from "~/lib/colors";
 import { notifyError } from "~/lib/notify";
@@ -95,13 +95,12 @@ export const useCreateLabel = (onCreated: (label: Label) => void) => {
 
   return useMutation({
     mutationFn: async (name: string) =>
-      await api<Label>(`/workspaces/${workspace.slug}/labels`, {
-        body: {
-          color: colorFor(name),
-          name,
-        },
-        method: "POST",
-      }),
+      await flint((client) =>
+        client.labels.create({
+          params: { slug: workspace.slug },
+          payload: { color: colorFor(name), name },
+        })
+      ),
     onError: notifyError("Could not create the label"),
     onSuccess: (label) => {
       queryClient.setQueryData<Label[]>(queryKey, (current) => [

@@ -7,8 +7,15 @@ import { FlintApi } from "~/contract/api";
 import { AuthenticationLive } from "~/server/http/auth";
 import { finishResponse } from "~/server/http/compress";
 import { IssuesHandlers } from "~/server/issues/http";
+import { LabelsHandlers } from "~/server/labels";
+import { MeHandlers } from "~/server/me";
+import { MembersHandlers } from "~/server/members";
+import { PresenceHandlers } from "~/server/presence";
+import { ProjectsHandlers } from "~/server/projects";
 import { startServerRuntime } from "~/server/runtime";
 import type { ServerRuntime } from "~/server/runtime";
+import { TokensHandlers } from "~/server/tokens";
+import { WorkspacesHandlers } from "~/server/workspaces";
 
 const routes: { method: string; pattern: RegExp }[] = [];
 
@@ -46,7 +53,21 @@ const unmatched = HttpRouter.add("*", "/*", (request) =>
 const ApiRoutes = Layer.mergeAll(
   HttpApiBuilder.layer(FlintApi),
   unmatched
-).pipe(Layer.provide(IssuesHandlers), Layer.provide(AuthenticationLive));
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      IssuesHandlers,
+      LabelsHandlers,
+      MeHandlers,
+      MembersHandlers,
+      PresenceHandlers,
+      ProjectsHandlers,
+      TokensHandlers,
+      WorkspacesHandlers
+    )
+  ),
+  Layer.provide(AuthenticationLive)
+);
 
 const makeWebHandler = (runtime: ServerRuntime) =>
   HttpRouter.toWebHandler(

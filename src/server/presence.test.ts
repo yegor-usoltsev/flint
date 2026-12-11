@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { ApiError } from "~/server/api.server";
-import { addMember } from "~/server/members.server";
+import { isApiFailure, statusOf } from "~/contract/errors";
 import {
+  addMember,
+  createWorkspace,
   listPresence,
   presenceTtlMs,
   sweepPresence,
   updatePresence,
-} from "~/server/presence.server";
+} from "~/server/promises";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
 import * as realtime from "~/server/realtime.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
 import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 
@@ -106,7 +106,7 @@ const status = async (call: Promise<unknown>) => {
 
     return 200;
   } catch (error) {
-    return error instanceof ApiError ? error.status : 500;
+    return isApiFailure(error) ? statusOf[error._tag] : 500;
   }
 };
 

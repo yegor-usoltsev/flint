@@ -3,16 +3,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { Route as labelRoute } from "~/routes/api/v1/labels/$labelId";
-import { Route as meRoute } from "~/routes/api/v1/me";
-import { Route as projectRoute } from "~/routes/api/v1/projects/$key/index";
-import { Route as workspaceRoute } from "~/routes/api/v1/workspaces/$slug/index";
-import { Route as labelsRoute } from "~/routes/api/v1/workspaces/$slug/labels";
-import { Route as memberRoute } from "~/routes/api/v1/workspaces/$slug/members/$username";
-import { Route as membersRoute } from "~/routes/api/v1/workspaces/$slug/members/index";
-import { Route as projectsRoute } from "~/routes/api/v1/workspaces/$slug/projects";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { Route as workspacesRoute } from "~/routes/api/v1/workspaces/index";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 import { signIn } from "~/server/users.server";
@@ -20,10 +11,10 @@ import { signIn } from "~/server/users.server";
 import {
   addGiteaUser,
   appRequest,
-  callApi,
   callRoute,
   createUser,
   resetDatabase,
+  sendApi,
   stubGiteaUsers,
   sessionCookieFor,
 } from "../../test/helpers";
@@ -41,7 +32,7 @@ const login = async (username: string) =>
   await sessionCookieFor(await createUser(username));
 
 const createWorkspace = async (cookie: string, slug: string) =>
-  await callApi(workspacesRoute, cookie, "POST", "/api/v1/workspaces", {
+  await sendApi(cookie, "POST", "/api/v1/workspaces", {
     body: { name: slug.toUpperCase(), slug },
   });
 
@@ -51,13 +42,10 @@ const addMember = async (
   username: string,
   role = "member"
 ) =>
-  await callApi(
-    membersRoute,
-    cookie,
-    "POST",
-    `/api/v1/workspaces/${slug}/members`,
-    { body: { role, username }, params: { slug } }
-  );
+  await sendApi(cookie, "POST", `/api/v1/workspaces/${slug}/members`, {
+    body: { role, username },
+    params: { slug },
+  });
 
 const memberCall = async (
   cookie: string,
@@ -66,32 +54,21 @@ const memberCall = async (
   username: string,
   body?: Record<string, string>
 ) =>
-  await callApi(
-    memberRoute,
+  await sendApi(
     cookie,
     method,
     `/api/v1/workspaces/${slug}/members/${username}`,
     { body, params: { slug, username } }
   );
 
-const listOf = async (
-  route: Parameters<typeof callApi>[0],
-  cookie: string,
-  slug: string,
-  what: string
-) =>
-  await callApi(route, cookie, "GET", `/api/v1/workspaces/${slug}/${what}`, {
-    params: { slug },
-  });
+const listOf = async (cookie: string, slug: string, what: string) =>
+  await sendApi(cookie, "GET", `/api/v1/workspaces/${slug}/${what}`);
 
 const createProject = async (cookie: string, slug: string, key: string) =>
-  await callApi(
-    projectsRoute,
-    cookie,
-    "POST",
-    `/api/v1/workspaces/${slug}/projects`,
-    { body: { color: "blue", key, name: `Project ${key}` }, params: { slug } }
-  );
+  await sendApi(cookie, "POST", `/api/v1/workspaces/${slug}/projects`, {
+    body: { color: "blue", key, name: `Project ${key}` },
+    params: { slug },
+  });
 
 const projectCall = async (
   cookie: string,
@@ -99,19 +76,16 @@ const projectCall = async (
   key: string,
   body?: Record<string, string>
 ) =>
-  await callApi(projectRoute, cookie, method, `/api/v1/projects/${key}`, {
+  await sendApi(cookie, method, `/api/v1/projects/${key}`, {
     body,
     params: { key },
   });
 
 const createLabel = async (cookie: string, slug: string, name: string) =>
-  await callApi(
-    labelsRoute,
-    cookie,
-    "POST",
-    `/api/v1/workspaces/${slug}/labels`,
-    { body: { color: "red", name }, params: { slug } }
-  );
+  await sendApi(cookie, "POST", `/api/v1/workspaces/${slug}/labels`, {
+    body: { color: "red", name },
+    params: { slug },
+  });
 
 const labelCall = async (
   cookie: string,
@@ -119,13 +93,12 @@ const labelCall = async (
   labelId: string,
   body?: Record<string, string>
 ) =>
-  await callApi(labelRoute, cookie, method, `/api/v1/labels/${labelId}`, {
+  await sendApi(cookie, method, `/api/v1/labels/${labelId}`, {
     body,
     params: { labelId },
   });
 
-const me = async (cookie: string) =>
-  await callApi(meRoute, cookie, "GET", "/api/v1/me");
+const me = async (cookie: string) => await sendApi(cookie, "GET", "/api/v1/me");
 
 const IdSchema = v.object({ id: v.string() });
 
@@ -176,7 +149,7 @@ test("any user creates a workspace and becomes its admin", async () => {
     });
   }
 
-  expect(await listOf(membersRoute, root, "acme", "members")).toMatchObject({
+  expect(await listOf(root, "acme", "members")).toMatchObject({
     body: [
       { displayName: "root", pending: false, role: "admin", username: "root" },
     ],
@@ -192,7 +165,7 @@ const workspaceCall = async (
   slug: string,
   body?: Record<string, string>
 ) =>
-  await callApi(workspaceRoute, cookie, method, `/api/v1/workspaces/${slug}`, {
+  await sendApi(cookie, method, `/api/v1/workspaces/${slug}`, {
     body,
     params: { slug },
   });
@@ -255,7 +228,7 @@ test("adding someone who never signed in keeps an invite until the first login",
   expect(await me(dave)).toMatchObject({
     body: { workspaces: [{ role: "member", slug: "acme" }] },
   });
-  expect(await listOf(membersRoute, alice, "acme", "members")).toMatchObject({
+  expect(await listOf(alice, "acme", "members")).toMatchObject({
     body: [
       { pending: false, username: "alice" },
       { pending: false, username: "dave" },
@@ -304,21 +277,15 @@ test("non-members cannot read or change another workspace", async () => {
   const label = idOf(await createLabel(root, "acme", "Regression"));
 
   for (const what of ["members", "projects", "labels"] as const) {
-    const route = {
-      labels: labelsRoute,
-      members: membersRoute,
-      projects: projectsRoute,
-    }[what];
-
     // oxlint-disable-next-line no-await-in-loop -- Each case is checked in turn.
-    expect(await listOf(route, bob, "acme", what)).toMatchObject({
+    expect(await listOf(bob, "acme", what)).toMatchObject({
       body: { error: { code: "not_found" } },
       status: 404,
     });
   }
 
   expect(
-    await callApi(workspaceRoute, bob, "GET", "/api/v1/workspaces/acme", {
+    await sendApi(bob, "GET", "/api/v1/workspaces/acme", {
       params: { slug: "acme" },
     })
   ).toMatchObject({ status: 404 });
@@ -357,7 +324,7 @@ test("a removed member loses access", async () => {
     status: 204,
   });
   expect(await projectCall(alice, "GET", "ENG")).toMatchObject({ status: 404 });
-  expect(await listOf(labelsRoute, alice, "acme", "labels")).toMatchObject({
+  expect(await listOf(alice, "acme", "labels")).toMatchObject({
     status: 404,
   });
   expect(await me(alice)).toMatchObject({ body: { workspaces: [] } });
@@ -444,10 +411,10 @@ test("projects get an instance-unique key and the default statuses", async () =>
   ).toMatchObject({
     status: 400,
   });
-  expect(await listOf(projectsRoute, root, "acme", "projects")).toMatchObject({
+  expect(await listOf(root, "acme", "projects")).toMatchObject({
     body: [{ key: "ENG", name: "Core" }],
   });
-  expect(await listOf(projectsRoute, bob, "globex", "projects")).toMatchObject({
+  expect(await listOf(bob, "globex", "projects")).toMatchObject({
     body: [],
   });
 });
@@ -472,7 +439,7 @@ test("only admins delete a project, and its issues go with it", async () => {
 test("a new workspace starts with the Bug, Feature and Improvement labels", async () => {
   const { alice } = await setup();
 
-  expect(await listOf(labelsRoute, alice, "acme", "labels")).toMatchObject({
+  expect(await listOf(alice, "acme", "labels")).toMatchObject({
     body: [
       { color: "red", issueCount: 0, name: "Bug" },
       { color: "purple", issueCount: 0, name: "Feature" },
@@ -501,7 +468,7 @@ test("labels are renamed, recolored and deleted with unique names", async () => 
   expect(await labelCall(alice, "DELETE", crash)).toMatchObject({
     status: 204,
   });
-  expect(await listOf(labelsRoute, alice, "acme", "labels")).toMatchObject({
+  expect(await listOf(alice, "acme", "labels")).toMatchObject({
     body: [{ name: "Bug" }, { name: "Feature" }, { name: "Improvement" }],
   });
 });
@@ -541,7 +508,7 @@ test("withdrawing or re-roling an invite during its first login is serialized", 
     ])
   );
 
-  const members = await listOf(membersRoute, root, "acme", "members");
+  const members = await listOf(root, "acme", "members");
 
   expect(
     v
@@ -622,7 +589,7 @@ test("adding a member finds the account through Gitea, or among Flint's accounts
   expect(await addMember(root, "acme", "hank")).toMatchObject({
     status: 404,
   });
-  expect(await listOf(membersRoute, root, "acme", "members")).toMatchObject({
+  expect(await listOf(root, "acme", "members")).toMatchObject({
     body: [
       { username: "alice" },
       { username: "erin-old" },
@@ -642,7 +609,7 @@ test("adding a member fails while Gitea is down instead of matching the name", a
     body: { error: { code: "bad_gateway" } },
     status: 502,
   });
-  expect(await listOf(membersRoute, root, "acme", "members")).toMatchObject({
+  expect(await listOf(root, "acme", "members")).toMatchObject({
     body: [{ username: "alice" }, { username: "root" }],
   });
 });
@@ -675,7 +642,7 @@ test("adding a member refuses a name another account still holds in the workspac
     body: { error: { code: "conflict" } },
     status: 409,
   });
-  expect(await listOf(membersRoute, root, "acme", "members")).toMatchObject({
+  expect(await listOf(root, "acme", "members")).toMatchObject({
     body: [
       { username: "alice" },
       { username: "carol" },
@@ -825,7 +792,7 @@ test("a member and an invite with one name change or remove neither", async () =
     status: 204,
   });
   expect(await me(frank)).toMatchObject({ body: { workspaces: [] } });
-  expect(await listOf(membersRoute, root, "acme", "members")).toMatchObject({
+  expect(await listOf(root, "acme", "members")).toMatchObject({
     body: [
       { username: "alice" },
       { pending: false, role: "member", username: "erna" },

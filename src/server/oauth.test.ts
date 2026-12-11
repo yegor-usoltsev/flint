@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { Route as callbackRoute } from "~/routes/api/auth/callback";
 import { Route as loginRoute } from "~/routes/api/auth/login";
 import { Route as logoutRoute } from "~/routes/api/auth/logout";
-import { Route as meRoute } from "~/routes/api/v1/me";
 import { workspaceRole } from "~/server/access.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
@@ -13,6 +12,7 @@ import {
   appRequest,
   callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
@@ -83,7 +83,7 @@ const login = async (state?: string, start = "/api/auth/login") => {
 };
 
 const getMe = async (cookie: string) =>
-  await callRoute(meRoute, appRequest("/api/v1/me", { headers: { cookie } }));
+  await fetchApi(appRequest("/api/v1/me", { headers: { cookie } }));
 
 test("login redirects to Gitea with PKCE and a one-time state", async () => {
   const response = await callRoute(loginRoute, appRequest("/api/auth/login"));

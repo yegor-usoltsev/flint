@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { ByteSize, Cause, Effect, Layer } from "effect";
 import {
   HttpIncomingMessage,
@@ -22,14 +20,12 @@ import {
 } from "~/contract/errors";
 import { Config } from "~/server/config";
 import { Db } from "~/server/db/db";
+import { hashToken } from "~/server/secrets";
 
 export const maxJsonBytes = 4 * 1024 * 1024;
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const sessionCookie = "flint_session";
-
-const hashToken = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 const unauthorized = (message: string) =>
   new Unauthorized({ code: "unauthorized", message });

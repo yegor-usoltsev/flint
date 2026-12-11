@@ -29,6 +29,15 @@ const summary = (id: string) => ({
   version: 1,
 });
 
+const project = {
+  color: "blue",
+  icon: "box",
+  id: "p",
+  key: "ENG",
+  name: "Engineering",
+  workspaceSlug: "acme",
+};
+
 const pathOf = (input: RequestInfo | URL) => {
   const url = new URL(
     input instanceof Request ? input.url : input.toString(),
@@ -54,11 +63,23 @@ test("My issues preloads assigned rows in one workspace request", async () => {
         requested.push(path);
 
         const body = {
-          "/api/v1/me": { id: "alice" },
+          "/api/v1/me": {
+            avatarUrl: "",
+            displayName: "Alice",
+            email: "alice@example.test",
+            giteaUrl: "http://gitea.test",
+            id: "alice",
+            isInstanceAdmin: false,
+            jev: false,
+            semanticSearch: false,
+            trashDays: 30,
+            username: "alice",
+            workspaces: [],
+          },
           "/api/v1/workspaces/acme/projects?counts=false": [
-            { id: "p", key: "ENG" },
+            { ...project, createdAt: "2026-01-01T00:00:00.000Z" },
           ],
-          "/api/v1/projects/ENG": { id: "p", key: "ENG", statuses: [] },
+          "/api/v1/projects/ENG": { ...project, statuses: [] },
           "/api/v1/workspaces/acme/issues?assignee=me&offset=0": [
             summary("mine"),
           ],

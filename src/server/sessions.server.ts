@@ -1,7 +1,6 @@
-import { createHash, randomBytes } from "node:crypto";
-
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
+import { hashToken, newSecret } from "~/server/secrets";
 
 const isSecure = () => env.APP_URL.startsWith("https:");
 const legacyCookie = "flint_session";
@@ -10,11 +9,6 @@ export const hostCookie = (name: string) =>
   isSecure() ? `__Host-${name}` : name;
 
 const sessionCookie = () => hostCookie(legacyCookie);
-
-export const newSecret = () => randomBytes(32).toString("base64url");
-
-export const hashToken = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 export const readCookie = (request: Request, name: string) =>
   new Bun.CookieMap(request.headers.get("cookie") ?? "").get(name);

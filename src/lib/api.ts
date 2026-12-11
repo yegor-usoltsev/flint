@@ -1,11 +1,13 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { Effect } from "effect";
+import { HttpApiClient } from "effect/http-api";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
+import { FlintApi } from "~/contract/api";
 import { makeFlintClient, RequestHeaders, runFlint } from "~/contract/client";
 import type { Failure, FlintClient } from "~/contract/client";
-import type { ApiErrorBody, Me } from "~/lib/api-types";
+import type { ApiErrorBody } from "~/lib/api-types";
 import { clearStoredDrafts } from "~/lib/draft-storage";
 import { endpointPath } from "~/lib/endpoints";
 import type { Endpoint, RequestOptions, ResponseOf } from "~/lib/endpoints";
@@ -112,6 +114,12 @@ export const request = async <E extends Endpoint>(
 
 let flintClient: FlintClient | undefined;
 
+let urls:
+  | ReturnType<typeof HttpApiClient.urlBuilder<typeof FlintApi>>
+  | undefined;
+
+export const apiUrl = () => (urls ??= HttpApiClient.urlBuilder(FlintApi));
+
 const errorOf = (failure: Failure) => {
   if (failure.kind === "api") {
     return new ApiError(failure.status, failure.envelope.error);
@@ -148,7 +156,7 @@ export const flint = async <A, E>(
 export const meQuery = queryOptions({
   queryFn: async () => {
     try {
-      return await api<Me>("/me");
+      return await flint((client) => client.me.get());
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         return null;

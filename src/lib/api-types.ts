@@ -7,98 +7,32 @@ import type {
   IssueSummary as ContractIssueSummary,
   StatusCount as ContractStatusCount,
 } from "~/contract/issues";
-import type { Role, StatusCategory, UserRef } from "~/contract/schemas";
-import type { Color } from "~/lib/colors";
+import type {
+  Label as ContractLabel,
+  LabelSummary as ContractLabelSummary,
+} from "~/contract/labels";
+import type { Me as ContractMe } from "~/contract/me";
+import type { Member as ContractMember } from "~/contract/members";
+import type { Presence as ContractPresence } from "~/contract/presence";
+import type {
+  Project as ContractProject,
+  ProjectDetail as ContractProjectDetail,
+  ProjectSummary as ContractProjectSummary,
+  Status as ContractStatus,
+} from "~/contract/projects";
+import type { UserRef } from "~/contract/schemas";
+import type {
+  ApiToken as ContractApiToken,
+  CreatedApiToken as ContractCreatedApiToken,
+} from "~/contract/tokens";
+import type {
+  Workspace as ContractWorkspace,
+  WorkspaceRef as ContractWorkspaceRef,
+} from "~/contract/workspaces";
 import type { Priority } from "~/lib/priorities";
-import type { ProjectIcon } from "~/lib/project-icons";
 
 export interface ApiErrorBody {
   error: { code: string; current?: unknown; message: string };
-}
-
-export interface Me {
-  avatarUrl: string;
-  displayName: string;
-  email: string;
-  giteaUrl: string;
-  id: string;
-  isInstanceAdmin: boolean;
-  jev: boolean;
-  semanticSearch: boolean;
-  trashDays: number;
-  username: string;
-  workspaces: Workspace[];
-}
-
-export interface WorkspaceRef {
-  id: string;
-  name: string;
-  slug: string;
-}
-
-export interface Workspace extends WorkspaceRef {
-  color: Color;
-  logoUrl: string | null;
-  role: Role;
-}
-
-export interface Member {
-  avatarUrl: string;
-  displayName: string;
-  joinedAt: string;
-  pending: boolean;
-  role: Role;
-  userId: string | null;
-  username: string;
-}
-
-export interface Project {
-  color: Color;
-  icon: ProjectIcon;
-  id: string;
-  key: string;
-  name: string;
-  workspaceSlug: string;
-}
-
-export interface Status {
-  category: StatusCategory;
-  color: Color;
-  id: string;
-  name: string;
-  position: number;
-}
-
-export interface ProjectSummary extends Project {
-  createdAt: string;
-  openIssues?: number;
-}
-
-export interface ProjectDetail extends Project {
-  statuses: Status[];
-}
-
-export interface Label {
-  color: Color;
-  id: string;
-  name: string;
-}
-
-export interface LabelSummary extends Label {
-  issueCount?: number;
-}
-
-export interface ApiToken {
-  createdAt: string;
-  id: string;
-  lastUsedAt: string | null;
-  name: string;
-  prefix: string;
-  workspaces: WorkspaceRef[] | null;
-}
-
-export interface CreatedApiToken extends ApiToken {
-  token: string;
 }
 
 export interface JevTriage {
@@ -204,11 +138,6 @@ export interface Attachment {
   url: string;
 }
 
-export interface Presence {
-  targetId: string;
-  userIds: string[];
-}
-
 export type RealtimeEntity =
   | "attachment"
   | "comment"
@@ -253,3 +182,29 @@ export type IssueEventValue = IssueEvent["fromValue"];
 export type StatusCount = Types.Mutable<ContractStatusCount>;
 
 export type { Role, StatusCategory, UserRef } from "~/contract/schemas";
+
+export type Me = Types.Mutable<ContractMe>;
+
+export type WorkspaceRef = Types.Mutable<ContractWorkspaceRef>;
+
+export type Workspace = Types.Mutable<ContractWorkspace>;
+
+export type Member = Types.Mutable<ContractMember>;
+
+export type Project = Types.Mutable<ContractProject>;
+
+export type Status = Types.Mutable<ContractStatus>;
+
+export type ProjectSummary = Types.Mutable<ContractProjectSummary>;
+
+export type ProjectDetail = Types.Mutable<ContractProjectDetail>;
+
+export type Label = Types.Mutable<ContractLabel>;
+
+export type LabelSummary = Types.Mutable<ContractLabelSummary>;
+
+export type ApiToken = Types.Mutable<ContractApiToken>;
+
+export type CreatedApiToken = Types.Mutable<ContractCreatedApiToken>;
+
+export type Presence = Types.Mutable<ContractPresence>;
