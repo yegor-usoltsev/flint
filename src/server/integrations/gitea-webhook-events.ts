@@ -58,24 +58,23 @@ const handlePush = Effect.fn("handlePush")(function* (
     texts: [commit.message],
   }));
 
-  const [issues, moved] = yield* Effect.all([
-    linkIssues(push.repository, [
-      {
-        link: branchLink(push.repository, branch, push.pusher?.login ?? null),
-        refs: [branch],
-        texts: [],
-      },
-      ...commits,
-    ]),
-    db<IssueRef>`
-      update git_links g set head_sha = ${push.after}, updated_at = now()
-      from issues i join projects p on p.id = i.project_id
-      where g.issue_id = i.id and g.kind = 'commit'
-        and g.repo_full_name = ${push.repository.full_name} and g.ref = ${branch}
-        and g.head_sha is distinct from ${push.after}
-      returning i.id, p.key || '-' || i.number as key,
-        i.project_id as "projectId", p.workspace_id as "workspaceId"
-    `,
+  const moved = yield* db<IssueRef>`
+    update git_links g set head_sha = ${push.after}, updated_at = now()
+    from issues i join projects p on p.id = i.project_id
+    where g.issue_id = i.id and g.kind = 'commit'
+      and g.repo_full_name = ${push.repository.full_name} and g.ref = ${branch}
+      and g.head_sha is distinct from ${push.after}
+    returning i.id, p.key || '-' || i.number as key,
+      i.project_id as "projectId", p.workspace_id as "workspaceId"
+  `;
+
+  const issues = yield* linkIssues(push.repository, [
+    {
+      link: branchLink(push.repository, branch, push.pusher?.login ?? null),
+      refs: [branch],
+      texts: [],
+    },
+    ...commits,
   ]);
 
   const skipped = (push.total_commits ?? 0) - pushed.length;
