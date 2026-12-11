@@ -1,4 +1,5 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
+import path from "node:path";
 
 import { Effect } from "effect";
 
@@ -193,5 +194,50 @@ test("an orphan report whose listing fails queues nothing", async () => {
   } finally {
     listing.mockRestore();
     await deleteObjects(await stored(prefix));
+  }
+});
+
+const orphanScript = async (...args: string[]) => {
+  const child = Bun.spawn(
+    [
+      "bun",
+      path.join(import.meta.dir, "../../../scripts/storage-orphans.ts"),
+      ...args,
+    ],
+    { env: process.env, stderr: "pipe", stdout: "pipe" }
+  );
+
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+
+  return { code, output: stdout + stderr };
+};
+
+test("a plain orphan run and one with only --delete leave another deployment's objects on a shared bucket alone", async () => {
+  const prefix = `other-deployment-${Bun.randomUUIDv7()}/`;
+  const theirs = `${prefix}live-file`;
+
+  await s3.write(theirs, "belongs to another database");
+
+  try {
+    const report = await orphanScript(`--prefix=${prefix}`);
+    const refused = await orphanScript("--delete", `--prefix=${prefix}`);
+
+    await drainDeletions(true);
+
+    expect(report.code).toBe(0);
+    expect(report.output).toContain(theirs);
+    expect(report.output).toContain("--bucket-belongs-to-this-deployment");
+    expect(refused.code).not.toBe(0);
+    expect(refused.output).toContain("Refusing to delete");
+    expect(
+      await db`select 1 from object_deletions where storage_key = ${theirs}`
+    ).toHaveLength(0);
+    expect(await s3.exists(theirs)).toBe(true);
+  } finally {
+    await deleteObjects([theirs]);
   }
 });
