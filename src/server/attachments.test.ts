@@ -1218,3 +1218,78 @@ test("an upload whose connection dies between its S3 put and its commit leaves n
 
   expect(await s3.exists(written[0] ?? "")).toBe(false);
 });
+
+const workspaceIdOf = async (slug: string) => {
+  const [row] = await db<{ id: string }[]>`
+    select id from workspaces where slug = ${slug}
+  `;
+
+  return row?.id ?? "";
+};
+
+test("a workspace deleted between the S3 put and the row insert leaves no row, and the failed upload queues its object at once", async () => {
+  const { alice } = await setup();
+  const workspaceId = await workspaceIdOf("acme");
+  const written: string[] = [];
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    const size = await write(key, ...rest);
+
+    written.push(key);
+    await db`delete from workspaces where id = ${workspaceId}`;
+
+    return size;
+  });
+
+  const answer = await upload(alice, new File([text], "late.txt"));
+
+  mock.restore();
+  expect(answer.status).toBe(404);
+  expect(written).toHaveLength(1);
+  expect(await storedKeys()).toEqual([]);
+
+  await drainDeletions();
+  expect(await s3.exists(written[0] ?? "")).toBe(false);
+});
+
+test("an object that an upload left under a deleted workspace is swept through the prefix its deletion registered", async () => {
+  await setup();
+
+  const workspaceId = await workspaceIdOf("globex");
+  const key = `${workspaceId}/${Bun.randomUUIDv7()}`;
+  const stale = `${workspaceId}/${Bun.randomUUIDv7()}`;
+
+  await db`delete from workspaces where id = ${workspaceId}`;
+  expect(
+    await db`select 1 from pending_prefixes where workspace_id = ${workspaceId}`
+  ).toHaveLength(1);
+
+  try {
+    await s3.write(key, "left by an upload that died after the delete");
+    await s3.write(stale, "left by another one");
+
+    await sweepStorage(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
+    await drainDeletions();
+    expect(await s3.exists(key)).toBe(true);
+    expect(
+      await db`select 1 from pending_prefixes where workspace_id = ${workspaceId}`
+    ).toHaveLength(1);
+
+    await sweepStorage(new Date(Date.now() + 60_000));
+    await drainDeletions();
+    expect(await s3.exists(key)).toBe(false);
+    expect(await s3.exists(stale)).toBe(false);
+
+    await db`
+      update pending_prefixes set created_at = now() - interval '3 days'
+      where workspace_id = ${workspaceId}
+    `;
+    await sweepStorage(new Date(Date.now() + 60_000));
+    expect(
+      await db`select 1 from pending_prefixes where workspace_id = ${workspaceId}`
+    ).toHaveLength(0);
+  } finally {
+    await deleteObjects([key, stale]);
+  }
+});
