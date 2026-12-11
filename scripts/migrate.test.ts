@@ -6,7 +6,7 @@ import { SQL } from "bun";
 
 const scratch = new URL(process.env["DATABASE_URL"] ?? "");
 
-scratch.pathname = `${scratch.pathname}_migrations`;
+scratch.pathname = `${scratch.pathname}_migrations_${process.pid}`;
 
 const name = scratch.pathname.slice(1);
 const maintenance = new URL(scratch);
