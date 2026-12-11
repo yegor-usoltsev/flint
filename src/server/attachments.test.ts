@@ -28,7 +28,7 @@ import {
   purgePage,
   putPage,
 } from "../../test/promises";
-import { runTest } from "../../test/runtime";
+import { lockTable, runTest } from "../../test/runtime";
 import { deleteObjects, drainDeletions, s3 } from "../../test/s3";
 import { looseStruct, parse } from "../../test/schema";
 
@@ -1155,4 +1155,29 @@ test("an upload that is not multipart/form-data answers 400 invalid_request", as
     status: 400,
   });
   expect(await storedKeys()).toEqual([]);
+});
+
+test("a file download whose client disconnects stops its database lookup", async () => {
+  const { alice } = await setup();
+  const attachment = await uploaded(alice, new File([text], "notes.txt"));
+  const attachments = await lockTable("attachments");
+  const controller = new AbortController();
+
+  const pending = callRoute(
+    fileRoute,
+    appRequest(`/files/${attachment.id}`, {
+      headers: { cookie: alice },
+      signal: controller.signal,
+    }),
+    { fileId: attachment.id }
+  ).catch(() => null);
+
+  try {
+    await attachments.blocked();
+    controller.abort();
+    await attachments.cleared();
+  } finally {
+    await attachments.release();
+    await pending;
+  }
 });

@@ -72,7 +72,9 @@ const storedThumbnail = Effect.fn("storedThumbnail")(function* (
     storage.get(storageKey).pipe(
       Effect.catch(Effect.die),
       Effect.flatMap((bytes) =>
-        Effect.promise(async () => await thumbnailOf(bytes))
+        Effect.uninterruptible(
+          Effect.promise(async () => await thumbnailOf(bytes))
+        )
       )
     )
   );

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 
 import { db } from "../../../test/db";
 import { createUser, resetDatabase } from "../../../test/helpers";
@@ -101,5 +101,36 @@ test("the sweep deletes objects without rows and unused logo rows, but only in i
       ...(await stored(prefix)),
       ...(await stored(foreign)),
     ]);
+  }
+});
+
+test("a failing bucket listing still lets the sweep retry queued deletions, and queues no orphans", async () => {
+  const prefix = await setup();
+  const retried = `${prefix}retried`;
+
+  await s3.write(retried, "left over from a failed deletion");
+  await db`
+    insert into object_deletions (storage_key, attempts, last_error)
+    values (${retried}, 2, 'earlier failure')
+  `;
+
+  const listing = spyOn(s3, "list").mockRejectedValue(new Error("no listing"));
+
+  try {
+    let failure = "";
+
+    try {
+      await sweepStorage(new Date(Date.now() + 60_000));
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(failure).toContain("list");
+    expect(await s3.exists(retried)).toBe(false);
+    expect(await s3.exists(`${prefix}orphan`)).toBe(true);
+    expect(await db`select 1 from object_deletions`).toHaveLength(0);
+  } finally {
+    listing.mockRestore();
+    await deleteObjects(await stored(prefix));
   }
 });

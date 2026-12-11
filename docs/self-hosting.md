@@ -8,7 +8,7 @@ docker run -d --name flint -p 3000:3000 --env-file flint.env yusoltsev/flint:lat
 
 The image is also on `ghcr.io/yegor-usoltsev/flint`. Each start applies pending migrations (the first creates the `vector` extension), and `/api/health` answers 200 when PostgreSQL and the bucket are reachable, 503 otherwise. It checks them at most once every two seconds, so frequent probes do not run up bucket requests.
 
-Flint queues the object of every deleted attachment in the table `object_deletions` in the same transaction (a database trigger does it for every path: deleting an attachment, an issue, a page, a project or a workspace) and deletes it from the bucket right after the commit. It deletes an object only when no attachment row references its key, and a failed deletion stays queued with its error. Every `FLINT_STORAGE_SWEEP_CRON`, Flint retries the queue, deletes unlinked uploads of a new issue that was never created after `FLINT_DRAFT_UPLOAD_RETENTION_DAYS`, and queues bucket objects older than a day that no attachment references, looking only under the ids of the workspaces in its own database, so deployments with separate databases can share a bucket. When listing the bucket fails, the sweep queues nothing from that listing. A copy of the database has the same workspace ids and would delete the original's newer files, so point a restored or cloned copy at its own bucket.
+Flint queues the object of every deleted attachment in the table `object_deletions` in the same transaction (a database trigger does it for every path: deleting an attachment, an issue, a page, a project or a workspace) and deletes it from the bucket right after the commit. A deletion claims its queued rows under a row lock, so several containers can share one database, and it deletes an object only when no attachment row references its key; a failed deletion stays queued with its error. Every `FLINT_STORAGE_SWEEP_CRON`, Flint retries the queue, deletes unlinked uploads of a new issue that was never created after `FLINT_DRAFT_UPLOAD_RETENTION_DAYS`, and queues bucket objects older than a day that no attachment references, looking only under the ids of the workspaces in its own database, so deployments with separate databases can share a bucket. When listing the bucket fails, the sweep still retries the queue and queues no orphans. A copy of the database has the same workspace ids and would delete the original's newer files, so point a restored or cloned copy at its own bucket.
 
 Put a reverse proxy in front that terminates TLS and serves HTTP/2, because browsers without SharedWorker open an event stream per tab, kept for 30 seconds after the tab is hidden, and can exhaust the six HTTP/1.1 connections per host. Do not buffer `/api/v1/workspaces/*/stream`, and keep idle connections open longer than its 5-second pings. Have the proxy send `Strict-Transport-Security: max-age=31536000`, so browsers stop trying plain HTTP after the first visit; add `includeSubDomains` only when every subdomain serves HTTPS.
 
@@ -89,7 +89,7 @@ Cron schedules use the container's time zone, UTC unless `TZ` is set. After sett
 
 ## Upgrading to the next major version
 
-The next major version renames environment variables, adds migration `0010_object_deletions.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
+The next major version renames environment variables, adds migrations `0010_object_deletions.sql` and `0011_queued_keys_stay_unused.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
 
 | Old name                       | New name                             |
 | ------------------------------ | ------------------------------------ |
@@ -113,7 +113,7 @@ The next major version renames environment variables, adds migration `0010_objec
 
 `DATABASE_URL`, `GITEA_*`, `S3_*` and `PORT` keep their names. Values are validated at startup, and the container stops with one line per problem, such as `FLINT_MAX_UPLOAD_BYTES: must be at least 1048576 (1 MB)`.
 
-Migration `0010` only adds the `object_deletions` table and a trigger on `attachments`; it changes no existing row, so going back to the previous version still works, and the next start of the new version deletes what the trigger queued meanwhile, except objects an attachment still references.
+Migration `0010` adds the `object_deletions` table and a trigger on `attachments` that queues the key of a deleted row; `0011` adds a trigger that rejects inserting an attachment under a key that is queued for deletion (a storage key is never reused, and `storage_key` was already unique). Neither changes an existing row, so going back to the previous version still works, and the next start of the new version deletes what the trigger queued meanwhile, except objects an attachment still references.
 
 Changes for API clients and the CLI:
 

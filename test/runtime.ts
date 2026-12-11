@@ -30,7 +30,9 @@ const blockedQueries = Effect.flatMap(Db, (db) =>
   `.pipe(Effect.map(([row]) => row?.count ?? 0))
 );
 
-export const lockTable = async (table: "issues" | "projects") => {
+export const lockTable = async (
+  table: "attachments" | "issues" | "projects"
+) => {
   const locked = Deferred.makeUnsafe<true>();
   const release = Deferred.makeUnsafe<true>();
 
@@ -55,6 +57,17 @@ export const lockTable = async (table: "issues" | "projects") => {
           Effect.repeat({
             schedule: Schedule.spaced("10 millis"),
             until: (count) => count > 0,
+          }),
+          Effect.timeout("3 seconds")
+        )
+      );
+    },
+    cleared: async () => {
+      await testRuntime.runPromise(
+        blockedQueries.pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced("10 millis"),
+            until: (count) => count === 0,
           }),
           Effect.timeout("3 seconds")
         )

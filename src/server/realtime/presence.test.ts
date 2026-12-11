@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Effect } from "effect";
+import { Effect, Layer, ManagedRuntime } from "effect";
+import { TestClock } from "effect/testing";
 
 import { isApiFailure, statusOf } from "~/contract/errors";
+import { Realtime } from "~/server/realtime/hub";
+import { Presence, PresenceLayer } from "~/server/realtime/presence";
 
 import {
   createUser,
@@ -124,4 +127,48 @@ test("outsiders get 404 and leave no presence", async () => {
   expect(await status(listPresence(mallory, "acme"))).toBe(404);
   expect(await listPresence(alice, "acme")).toEqual([]);
   expect(published()).toEqual([]);
+});
+
+test("the periodic sweep removes tabs that expired after it started, without a manual sweep", async () => {
+  const userIds: (readonly string[] | undefined)[] = [];
+
+  const runtime = ManagedRuntime.make(
+    PresenceLayer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          TestClock.layer(),
+          Layer.succeed(Realtime, {
+            ...hub,
+            publish: (_workspaceId, event) =>
+              Effect.sync(() => {
+                userIds.push(event.userIds);
+              }),
+          })
+        )
+      )
+    )
+  );
+
+  try {
+    const presence = await runtime.runPromise(Presence);
+
+    await runtime.runPromise(
+      presence.set("workspace", "tab", {
+        expiresAt: Date.now() - 1,
+        targetIds: ["page"],
+        userId: "viewer",
+      })
+    );
+    expect(presence.list("workspace")).toHaveLength(1);
+
+    await runtime.runPromise(
+      Effect.andThen(TestClock.adjust("10 seconds"), Effect.yieldNow)
+    );
+    await Bun.sleep(5);
+
+    expect(presence.list("workspace")).toEqual([]);
+    expect(userIds).toEqual([["viewer"], []]);
+  } finally {
+    await runtime.dispose();
+  }
 });

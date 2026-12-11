@@ -39,6 +39,7 @@ import {
   uploadFile,
 } from "../../test/promises";
 import { hub } from "../../test/runtime";
+import { drainDeletions } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -123,6 +124,8 @@ test("every change publishes its event only after its transaction commits", asyn
   ) => {
     const before = published.length;
     const result = await action();
+
+    await drainDeletions();
 
     if (!published.slice(before).some((event) => event.entity === entity)) {
       missing.push(name);

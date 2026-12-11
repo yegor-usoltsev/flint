@@ -126,16 +126,18 @@ const encode = async (bytes: Uint8Array, maxSide: number) => {
 };
 
 export const normalizeImage = (bytes: Uint8Array, maxSide: number) =>
-  Effect.promise(async () => {
-    try {
-      return await encode(bytes, maxSide);
-    } catch (error) {
-      return error instanceof TooLarge ||
-        (error instanceof Error && hasTooManyPixels(error))
-        ? tooManyPixels()
-        : invalid("The image cannot be decoded");
-    }
-  }).pipe(
+  Effect.uninterruptible(
+    Effect.promise(async () => {
+      try {
+        return await encode(bytes, maxSide);
+      } catch (error) {
+        return error instanceof TooLarge ||
+          (error instanceof Error && hasTooManyPixels(error))
+          ? tooManyPixels()
+          : invalid("The image cannot be decoded");
+      }
+    })
+  ).pipe(
     Effect.flatMap((result) =>
       result instanceof TooLarge || result instanceof InvalidRequest
         ? Effect.fail(result)

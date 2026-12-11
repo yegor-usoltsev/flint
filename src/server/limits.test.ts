@@ -3,6 +3,7 @@ import { expect, mock, spyOn, test } from "bun:test";
 import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
 
 import { checkHealth } from "~/server/http/health";
+import { normalizeImage } from "~/server/images";
 import { fairQueue, keyedSlots, perMinute } from "~/server/limits";
 
 import {
@@ -335,4 +336,58 @@ test("a keyed slot answers at once when full and is freed on every way out of it
 
   expect(Exit.isFailure(failing)).toBe(true);
   expect(Exit.isSuccess(await hold("alice", 1))).toBe(true);
+});
+
+test("an interrupted image job keeps the image worker until its native encoding settles", async () => {
+  const noise = await Bun.file(
+    `${import.meta.dir}/../../test/fixtures/noise.png`
+  ).bytes();
+
+  const large = await new Bun.Image(noise)
+    .resize(4000, 4000, { fit: "fill" })
+    .jpeg({ quality: 90 })
+    .bytes();
+
+  const log: string[] = [];
+  const started = Promise.withResolvers<undefined>();
+  const finished = Promise.withResolvers<undefined>();
+  // oxlint-disable-next-line typescript/unbound-method -- The wrapper below calls it with its own receiver.
+  const encode = Bun.Image.prototype.bytes;
+  const bytes = spyOn(Bun.Image.prototype, "bytes");
+
+  bytes.mockImplementation(async function native(this: Bun.Image) {
+    log.push("native start");
+    started.resolve(undefined);
+
+    const encoded = await encode.call(this);
+
+    log.push("native finish");
+    finished.resolve(undefined);
+
+    return encoded;
+  });
+
+  try {
+    const queue = fairQueue();
+    const first = Effect.runFork(queue("first", normalizeImage(large, 2560)));
+
+    await started.promise;
+
+    const next = Effect.runPromise(
+      queue(
+        "next",
+        Effect.sync(() => {
+          log.push("next slot granted");
+        })
+      )
+    );
+
+    await run(Fiber.interrupt(first));
+    await next;
+    await finished.promise;
+
+    expect(log).toEqual(["native start", "native finish", "next slot granted"]);
+  } finally {
+    bytes.mockRestore();
+  }
 });

@@ -296,3 +296,36 @@ test("a handler cached by a previous evaluation of its module is replaced and di
   expect(globalThis.flintApiHandler.runtime).toBe(cached.runtime);
   expect(disposed).toHaveBeenCalledTimes(1);
 });
+
+const head = async (path: string, headers: Record<string, string> = {}) => {
+  const response = await fetchApi(
+    appRequest(path, { headers, method: "HEAD" })
+  );
+
+  return {
+    body: await response.text(),
+    type: response.headers.get("content-type"),
+    status: response.status,
+  };
+};
+
+test("HEAD answers as GET does, without a body, as it did before the contract", async () => {
+  const { alice } = await setup();
+
+  const read = await head("/api/v1/me", { cookie: alice });
+
+  expect(read.status).toBe(200);
+  expect(read.body).toBe("");
+  expect(read.type).toStartWith("application/json");
+
+  const anonymous = await head("/api/v1/me");
+  const unknown = await head("/api/v1/nope", { cookie: alice });
+
+  const postOnly = await head("/api/v1/issues/ENG-1/restore", {
+    cookie: alice,
+  });
+
+  expect([anonymous.status, unknown.status, postOnly.status]).toEqual([
+    401, 404, 405,
+  ]);
+});

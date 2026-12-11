@@ -99,15 +99,20 @@ export const PresenceLayer = Layer.effect(
         );
       });
 
-    const sweep = (now = Date.now()) =>
-      Effect.forEach(
-        [...workspaces].flatMap(([workspaceId, tabs]) =>
-          [...tabs].flatMap(([key, tab]) =>
-            tab.expiresAt <= now ? [{ key, workspaceId }] : []
-          )
-        ),
-        ({ key, workspaceId }) => set(workspaceId, key, undefined),
-        { discard: true }
+    const expired = (at: number) =>
+      [...workspaces].flatMap(([workspaceId, tabs]) =>
+        [...tabs].flatMap(([key, tab]) =>
+          tab.expiresAt <= at ? [{ key, workspaceId }] : []
+        )
+      );
+
+    const sweep = (now?: number) =>
+      Effect.suspend(() =>
+        Effect.forEach(
+          expired(now ?? Date.now()),
+          ({ key, workspaceId }) => set(workspaceId, key, undefined),
+          { discard: true }
+        )
       );
 
     const sweeper: Effect.Effect<void> = Effect.sleep(sweepInterval).pipe(

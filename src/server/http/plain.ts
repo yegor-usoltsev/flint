@@ -109,5 +109,6 @@ export const plainRoute =
       authenticate(HttpServerRequest.fromWeb(request)).pipe(
         Effect.flatMap((actor) => handle({ actor, params, request })),
         Effect.catchCause(failureResponse)
-      )
+      ),
+      { signal: request.signal }
     );

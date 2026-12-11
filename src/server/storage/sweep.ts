@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 
 import { Config } from "~/server/config";
 import { Db, sql } from "~/server/db/db";
@@ -70,14 +70,30 @@ export const sweepStorage = Effect.fn("sweepStorage")(function* (
 
   const orphansBefore = new Date(Math.max(cutoff.getTime(), Date.now() - day));
   const workspaces = yield* db<{ id: string }>`select id from workspaces`;
-  let objects = 0;
 
-  for (const { id } of workspaces) {
-    objects += yield* sweepPrefix(`${id}/`, orphansBefore);
-  }
+  const listed = yield* Effect.exit(
+    Effect.gen(function* () {
+      let objects = 0;
+
+      for (const { id } of workspaces) {
+        objects += yield* sweepPrefix(`${id}/`, orphansBefore);
+      }
+
+      return objects;
+    })
+  );
 
   const drained = yield* deletions.drain({ retry: true });
-  const result = { objects, rows: rows.length };
+
+  if (Exit.isFailure(listed)) {
+    yield* Effect.logWarning("Storage sweep could not list the bucket", {
+      ...drained,
+    });
+
+    return yield* Effect.failCause(listed.cause);
+  }
+
+  const result = { objects: listed.value, rows: rows.length };
 
   yield* Effect.logInfo("Storage sweep finished", { ...result, ...drained });
 

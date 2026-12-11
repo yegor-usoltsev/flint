@@ -135,21 +135,29 @@ const withWikiPath = (request: Request) => {
   return new Request(url, request);
 };
 
-const withEnvelope = (request: Request, response: Response) =>
-  response.status === 404 &&
-  request.method !== "HEAD" &&
-  !response.headers.has("content-type")
+const withEnvelope = (response: Response) =>
+  response.status === 404 && !response.headers.has("content-type")
     ? Response.json(
         { error: { code: "not_found", message: "No such API endpoint" } },
         { status: 404 }
       )
     : response;
 
-export const handleApi = async (request: Request) => {
+export const handleApi = async (request: Request): Promise<Response> => {
+  if (request.method === "HEAD") {
+    const response = await handleApi(new Request(request, { method: "GET" }));
+
+    return new Response(null, {
+      headers: response.headers,
+      status: response.status,
+      statusText: response.statusText,
+    });
+  }
+
   const web = await webHandler();
 
   return await finishResponse(
     request,
-    withEnvelope(request, await web.handler(withWikiPath(request)))
+    withEnvelope(await web.handler(withWikiPath(request)))
   );
 };

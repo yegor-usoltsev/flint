@@ -76,6 +76,7 @@ export default defineConfig(({ mode }) => ({
     }),
     nitro({
       compressPublicAssets: { brotli: true, gzip: true },
+      errorHandler: "./src/server/routes/api-error.ts",
       plugins: [
         "./src/server/plugins/runtime.ts",
         "./src/server/plugins/security-headers.ts",
