@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 
-import { Db } from "~/server/db/db";
+import { Db, DbFromPool, DbPool, makePool } from "~/server/db/db";
 import { insertDemoProject } from "~/server/demo-data";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on createIssue needs the module namespace.
 import * as issuesWrite from "~/server/issues/write";
+import { ObjectDeletionsLayer } from "~/server/storage/deletions";
+import { createWorkspace } from "~/server/workspaces";
 
 import { db } from "../../test/db";
 import {
@@ -329,4 +331,56 @@ test("a seed that succeeds leaves no queue entries, and one that is discarded le
   await drainDeletions();
 
   expect(await liveQueue()).toEqual([]);
+});
+
+test("demo data is seeded on a pool of one connection", async () => {
+  const userId = await createUser("alice");
+  const pool = makePool(process.env["DATABASE_URL"] ?? "", 1);
+
+  const oneConnection = ObjectDeletionsLayer.pipe(
+    Layer.provideMerge(DbFromPool),
+    Layer.provideMerge(Layer.succeed(DbPool, pool))
+  );
+
+  try {
+    const outcome = await Promise.race([
+      runTest(
+        createWorkspace(
+          { userId },
+          { demo: true, name: "Acme", slug: "acme" }
+        ).pipe(Effect.provide(oneConnection), Effect.as("created"))
+      ),
+      Bun.sleep(10_000).then(() => "stuck waiting for a second connection"),
+    ]);
+
+    expect(outcome).toBe("created");
+    expect(
+      await db`select 1 from attachments a join workspaces w on w.id = a.workspace_id where w.slug = 'acme'`
+    ).toHaveLength(4);
+  } finally {
+    await pool.close({ timeout: 1 });
+  }
+}, 20_000);
+
+test("a demo upload that loses its intent answers 503 as declared and creates no workspace", async () => {
+  const cookie = await sessionCookieFor(await createUser("alice"));
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    await write(key, ...rest);
+    await db`delete from object_deletions where storage_key = ${key}`;
+
+    return 0;
+  });
+
+  const answer = await create(cookie, "acme", "Acme");
+
+  mock.restore();
+  expect(answer).toMatchObject({
+    body: { error: { code: "unavailable" } },
+    status: 503,
+  });
+  expect(await db`select 1 from workspaces where slug = 'acme'`).toHaveLength(
+    0
+  );
 });

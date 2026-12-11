@@ -21,6 +21,8 @@ const screenshots = {
 
 type Screenshot = keyof typeof screenshots;
 
+export const demoUploadCount = Object.keys(screenshots).length;
+
 export const insertDemoProject = Effect.fn("insertDemoProject")(function* (
   workspaceId: string,
   workspaceName: string
@@ -169,7 +171,8 @@ More in ${guideLink}.`,
 export const addDemoData = Effect.fn("addDemoData")(function* (
   actor: Actor,
   slug: string,
-  key: string
+  key: string,
+  uploadIds: readonly string[]
 ) {
   const config = yield* Config;
   const db = yield* Db;
@@ -185,13 +188,14 @@ export const addDemoData = Effect.fn("addDemoData")(function* (
 
   const images = new Map<string, string>();
 
-  for (const [name, alt] of Object.entries(screenshots)) {
+  for (const [index, [name, alt]] of Object.entries(screenshots).entries()) {
     const attachment = yield* uploadFile(
       actor,
       { pageId: page.id },
       new File([Bun.file(`assets/screenshots/${name}.webp`)], `${name}.webp`, {
         type: "image/webp",
-      })
+      }),
+      uploadIds[index]
     );
 
     images.set(name, `![${alt}](${attachment.url})`);

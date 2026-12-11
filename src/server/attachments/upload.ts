@@ -76,7 +76,8 @@ const logoError = () => invalid("A logo must be a JPEG, PNG or WebP image");
 const prepareUpload = Effect.fn("prepareUpload")(function* (
   actor: Actor,
   attachmentTarget: AttachmentTarget,
-  request: HttpServerRequest.HttpServerRequest
+  request: HttpServerRequest.HttpServerRequest,
+  intendedId: string | undefined
 ) {
   const target = yield* findTarget(actor, attachmentTarget);
 
@@ -89,7 +90,7 @@ const prepareUpload = Effect.fn("prepareUpload")(function* (
   }
 
   const file = yield* readUpload(request);
-  const id = Bun.randomUUIDv7();
+  const id = intendedId ?? Bun.randomUUIDv7();
   const key = `${target.workspaceId}/${id}`;
   const claimedType = cleanContentType(file.contentType);
   const logo = "logoOf" in attachmentTarget;
@@ -109,8 +110,25 @@ const prepareUpload = Effect.fn("prepareUpload")(function* (
     return yield* logoError();
   }
 
-  return { body, contentType, filename, id, key, size, target };
+  return {
+    body,
+    contentType,
+    filename,
+    id,
+    intended: intendedId !== undefined,
+    key,
+    size,
+    target,
+  };
 });
+
+export const lostIntent = (error: SqlError) => error.errno === "F1001";
+
+export const uploadExpired = () =>
+  new Unavailable({
+    code: "unavailable",
+    message: "The upload took too long to save; send the file again",
+  });
 
 const saveUpload = Effect.fn("saveUpload")(function* (
   actor: Actor,
@@ -119,6 +137,7 @@ const saveUpload = Effect.fn("saveUpload")(function* (
     contentType,
     filename,
     id,
+    intended,
     key,
     size,
     target,
@@ -127,7 +146,10 @@ const saveUpload = Effect.fn("saveUpload")(function* (
   const storage = yield* Storage;
   const deletions = yield* ObjectDeletions;
 
-  yield* deletions.intend(key).pipe(Effect.catch(Effect.die));
+  if (!intended) {
+    yield* deletions.intend(key).pipe(Effect.catch(Effect.die));
+  }
+
   yield* storage
     .put(key, body, { type: contentType })
     .pipe(Effect.catch(Effect.die));
@@ -150,7 +172,7 @@ const saveUpload = Effect.fn("saveUpload")(function* (
     })
   ).pipe(
     Effect.onError(() =>
-      ObjectDeletions.enqueue([key]).pipe(
+      (intended ? Effect.void : ObjectDeletions.enqueue([key])).pipe(
         Effect.andThen(ObjectDeletions.wake),
         Effect.catchCause((cause) =>
           Effect.logError(
@@ -169,15 +191,7 @@ const saveUpload = Effect.fn("saveUpload")(function* (
           );
         }
 
-        return Effect.fail(
-          error.errno === "F1001"
-            ? new Unavailable({
-                code: "unavailable",
-                message:
-                  "The upload took too long to save; send the file again",
-              })
-            : error
-        );
+        return Effect.fail(lostIntent(error) ? uploadExpired() : error);
       }
     )
   );
@@ -201,7 +215,8 @@ const upload = Effect.fn("upload")(function* (
   actor: Actor,
   attachmentTarget: AttachmentTarget,
   request: HttpServerRequest.HttpServerRequest,
-  fromClient: boolean
+  fromClient: boolean,
+  intendedId?: string
 ) {
   const { uploadsPerUser } = yield* Config;
 
@@ -217,7 +232,7 @@ const upload = Effect.fn("upload")(function* (
           })
         ),
         bodySlots.withPermits(1)(
-          prepareUpload(actor, attachmentTarget, request)
+          prepareUpload(actor, attachmentTarget, request, intendedId)
         )
       );
 
@@ -237,7 +252,8 @@ export const uploadAttachment = (
 export const uploadFile = Effect.fn("uploadFile")(function* (
   actor: Actor,
   target: AttachmentTarget,
-  file: File
+  file: File,
+  intendedId?: string
 ) {
   const { appUrl } = yield* Config;
   const form = new FormData();
@@ -261,6 +277,7 @@ export const uploadFile = Effect.fn("uploadFile")(function* (
         method: "POST",
       })
     ),
-    false
+    false,
+    intendedId
   );
 });

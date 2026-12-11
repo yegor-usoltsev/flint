@@ -15,9 +15,17 @@ import {
   requireWorkspace,
   workspaceColumns,
 } from "~/server/access";
-import { uploadAttachment } from "~/server/attachments/upload";
-import { Db, onUniqueViolation, sql } from "~/server/db/db";
-import { addDemoData, insertDemoProject } from "~/server/demo-data";
+import {
+  lostIntent,
+  uploadAttachment,
+  uploadExpired,
+} from "~/server/attachments/upload";
+import { Db, onUniqueViolation, SqlError, sql } from "~/server/db/db";
+import {
+  addDemoData,
+  demoUploadCount,
+  insertDemoProject,
+} from "~/server/demo-data";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { Realtime } from "~/server/realtime/hub";
@@ -131,6 +139,17 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
   }
 
   const id = Bun.randomUUIDv7();
+  const deletions = yield* ObjectDeletions;
+
+  const uploadIds = demo
+    ? Array.from({ length: demoUploadCount }, () => Bun.randomUUIDv7())
+    : [];
+
+  yield* Effect.forEach(
+    uploadIds,
+    (uploadId) => deletions.intend(`${id}/${uploadId}`),
+    { discard: true }
+  );
 
   yield* Db.transaction(
     Effect.gen(function* () {
@@ -156,12 +175,18 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
       if (demo) {
         const key = yield* insertDemoProject(id, name);
 
-        yield* addDemoData(actor, slug, key).pipe(Effect.orDie);
+        yield* addDemoData(actor, slug, key, uploadIds).pipe(Effect.orDie);
       }
 
       return id;
     })
-  ).pipe(Effect.onError(() => (demo ? discardSeededUploads(id) : Effect.void)));
+  ).pipe(
+    Effect.onError(() => (demo ? discardSeededUploads(id) : Effect.void)),
+    Effect.catchIf(
+      (error): error is SqlError => error instanceof SqlError,
+      (error) => Effect.fail(lostIntent(error) ? uploadExpired() : error)
+    )
+  );
 
   return yield* requireWorkspace(actor, slug);
 });
