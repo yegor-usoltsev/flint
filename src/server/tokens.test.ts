@@ -2,10 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { Schema } from "effect";
 
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-
 import {
-  callApi,
   createUser,
   resetDatabase,
   sendApi,
@@ -93,7 +90,7 @@ test("a workspace token sees only its workspace, even for an instance admin", as
       sendApi(auth, "DELETE", `/api/v1/comments/${comment.id}`),
       sendApi(auth, "GET", `/api/v1/wiki/${page.id}`),
       sendApi(auth, "GET", "/api/v1/workspaces/globex/search?q=x"),
-      callApi(streamRoute, auth, "GET", "/", { params: { slug: "globex" } }),
+      sendApi(auth, "GET", "/api/v1/workspaces/globex/stream"),
     ]);
 
     for (const response of denied) {
@@ -184,9 +181,7 @@ test("a token for several workspaces reaches exactly those", async () => {
     await sendApi(auth, "GET", "/api/v1/workspaces/initech/search?q=x")
   ).toMatchObject({ status: 404 });
   expect(
-    await callApi(streamRoute, auth, "GET", "/", {
-      params: { slug: "initech" },
-    })
+    await sendApi(auth, "GET", "/api/v1/workspaces/initech/stream")
   ).toMatchObject({ status: 404 });
 
   const create = async (body: { name: string; workspaces?: string[] }) =>

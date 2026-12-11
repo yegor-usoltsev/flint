@@ -38,7 +38,6 @@ import { Route as SlugSettingsProjectsIndexRouteImport } from './routes/$slug/se
 import { Route as SlugSettingsProjectsKeyRouteImport } from './routes/$slug/settings/projects/$key'
 import { Route as SlugSettingsAccountApiKeysIndexRouteImport } from './routes/$slug/settings/account/api-keys/index'
 import { Route as SlugSettingsAccountApiKeysNewRouteImport } from './routes/$slug/settings/account/api-keys/new'
-import { Route as ApiV1WorkspacesSlugStreamRouteImport } from './routes/api/v1/workspaces/$slug/stream'
 
 const SlugRoute = SlugRouteImport.update({
   id: '/$slug',
@@ -189,12 +188,6 @@ const SlugSettingsAccountApiKeysNewRoute =
     path: '/account/api-keys/new',
     getParentRoute: () => SlugSettingsRoute,
   } as any)
-const ApiV1WorkspacesSlugStreamRoute =
-  ApiV1WorkspacesSlugStreamRouteImport.update({
-    id: '/api/v1/workspaces/$slug/stream',
-    path: '/api/v1/workspaces/$slug/stream',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/$slug': typeof SlugRouteWithChildren
@@ -224,7 +217,6 @@ export interface FileRoutesByFullPath {
   '/$slug/settings/projects/$key': typeof SlugSettingsProjectsKeyRoute
   '/$slug/settings/projects/': typeof SlugSettingsProjectsIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/$slug/settings/account/api-keys/': typeof SlugSettingsAccountApiKeysIndexRoute
 }
 export interface FileRoutesByTo {
@@ -253,7 +245,6 @@ export interface FileRoutesByTo {
   '/$slug/settings/projects/$key': typeof SlugSettingsProjectsKeyRoute
   '/$slug/settings/projects': typeof SlugSettingsProjectsIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/$slug/settings/account/api-keys': typeof SlugSettingsAccountApiKeysIndexRoute
 }
 export interface FileRoutesById {
@@ -286,7 +277,6 @@ export interface FileRoutesById {
   '/$slug/settings/projects/$key': typeof SlugSettingsProjectsKeyRoute
   '/$slug/settings/projects/': typeof SlugSettingsProjectsIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/$slug/settings/account/api-keys/': typeof SlugSettingsAccountApiKeysIndexRoute
 }
 export interface FileRouteTypes {
@@ -319,7 +309,6 @@ export interface FileRouteTypes {
     | '/$slug/settings/projects/$key'
     | '/$slug/settings/projects/'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/workspaces/$slug/stream'
     | '/$slug/settings/account/api-keys/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -348,7 +337,6 @@ export interface FileRouteTypes {
     | '/$slug/settings/projects/$key'
     | '/$slug/settings/projects'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/workspaces/$slug/stream'
     | '/$slug/settings/account/api-keys'
   id:
     | '__root__'
@@ -380,7 +368,6 @@ export interface FileRouteTypes {
     | '/$slug/settings/projects/$key'
     | '/$slug/settings/projects/'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/workspaces/$slug/stream'
     | '/$slug/settings/account/api-keys/'
   fileRoutesById: FileRoutesById
 }
@@ -396,7 +383,6 @@ export interface RootRouteChildren {
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiWebhooksGiteaRoute: typeof ApiWebhooksGiteaRoute
-  ApiV1WorkspacesSlugStreamRoute: typeof ApiV1WorkspacesSlugStreamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -604,13 +590,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SlugSettingsAccountApiKeysNewRouteImport
       parentRoute: typeof SlugSettingsRoute
     }
-    '/api/v1/workspaces/$slug/stream': {
-      id: '/api/v1/workspaces/$slug/stream'
-      path: '/api/v1/workspaces/$slug/stream'
-      fullPath: '/api/v1/workspaces/$slug/stream'
-      preLoaderRoute: typeof ApiV1WorkspacesSlugStreamRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -688,7 +667,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiWebhooksGiteaRoute: ApiWebhooksGiteaRoute,
-  ApiV1WorkspacesSlugStreamRoute: ApiV1WorkspacesSlugStreamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -5,7 +5,6 @@ import type { HttpApiGroup } from "effect/http-api";
 import { HttpApi } from "effect/http-api";
 
 import { FlintApi } from "~/contract/api";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
 
@@ -276,6 +275,7 @@ const contractCalls = (
       body: { title: "Sort me" },
       path: `${project}/triage`,
     },
+    "GET /api/v1/workspaces/:slug/stream": { path: `${workspace}/stream` },
     "GET /api/v1/workspaces/:slug/search": {
       path: `${workspace}/search?q=secret`,
     },
@@ -318,10 +318,6 @@ const contractCalls = (
 
 const allCalls = (ids: Ids): [string, Call][] => [
   ...Object.entries(contractCalls(ids)),
-  [
-    "GET /workspaces/:slug/stream",
-    { params: { slug: "acme" }, route: streamRoute },
-  ],
   [
     "GET /files/:fileId",
     { params: { fileId: ids.attachmentId }, route: fileRoute },
@@ -452,7 +448,8 @@ test("the same reads succeed for an admin of the workspace", async () => {
 
   const reads = allCalls(ids).filter(
     ([endpoint]) =>
-      endpoint.startsWith("GET ") && endpoint !== "GET /workspaces/:slug/stream"
+      endpoint.startsWith("GET ") &&
+      endpoint !== "GET /api/v1/workspaces/:slug/stream"
   );
 
   const answers = await Promise.all(

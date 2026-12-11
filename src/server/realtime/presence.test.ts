@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { isApiFailure, statusOf } from "~/contract/errors";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
-import * as realtime from "~/server/realtime.server";
+import { Effect } from "effect";
 
-import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
+import { isApiFailure, statusOf } from "~/contract/errors";
+
+import {
+  createUser,
+  resetDatabase,
+  stubGiteaUsers,
+} from "../../../test/helpers";
 import {
   addMember,
   createWorkspace,
@@ -12,7 +16,8 @@ import {
   presenceTtlMs,
   sweepPresence,
   updatePresence,
-} from "../../test/promises";
+} from "../../../test/promises";
+import { hub } from "../../../test/runtime";
 
 const issueId = "01a1abf7-471a-72d0-9d84-03cee588953d";
 const projectId = "01a1761a-d79c-72ae-aa56-1c8b5eeb281c";
@@ -20,13 +25,13 @@ const tabA = "01a1761a-0000-7000-8000-00000000000a";
 const tabB = "01a1761a-0000-7000-8000-00000000000b";
 
 beforeEach(async () => {
-  sweepPresence(Number.POSITIVE_INFINITY);
+  await sweepPresence(Number.POSITIVE_INFINITY);
   await resetDatabase();
   stubGiteaUsers();
 });
 
-afterEach(() => {
-  sweepPresence(Number.POSITIVE_INFINITY);
+afterEach(async () => {
+  await sweepPresence(Number.POSITIVE_INFINITY);
   mock.restore();
 });
 
@@ -38,9 +43,7 @@ const setup = async () => {
   await createWorkspace(alice, { name: "Acme", slug: "acme" });
   await addMember(alice, "acme", { role: "member", username: "bob" });
 
-  const events = spyOn(realtime, "publish").mockImplementation(() => {
-    /* recorded */
-  });
+  const events = spyOn(hub, "publish").mockReturnValue(Effect.void);
 
   const published = () =>
     events.mock.calls.map(([, event]) => [event.id, event.userIds]);
@@ -84,12 +87,12 @@ test("a tab that stops reporting expires in one sweep", async () => {
   });
   await updatePresence(bob, "acme", { tab: tabA, targetIds: [projectId] });
   clock.mockReturnValue(start + presenceTtlMs / 2);
-  sweepPresence();
+  await sweepPresence();
   await updatePresence(bob, "acme", { tab: tabA, targetIds: [projectId] });
 
   expect(published()).toHaveLength(3);
 
-  sweepPresence(start + presenceTtlMs);
+  await sweepPresence(start + presenceTtlMs);
 
   expect(published().slice(3)).toEqual([
     [projectId, [bob.userId]],

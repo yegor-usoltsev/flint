@@ -6,7 +6,6 @@ import type { Envelope } from "~/contract/errors";
 import type {
   Issue as ContractIssue,
   IssueEvent as ContractIssueEvent,
-  IssueField,
   IssueSummary as ContractIssueSummary,
   StatusCount as ContractStatusCount,
 } from "~/contract/issues";
@@ -23,6 +22,7 @@ import type {
   ProjectSummary as ContractProjectSummary,
   Status as ContractStatus,
 } from "~/contract/projects";
+import type { RealtimeEvent as ContractRealtimeEvent } from "~/contract/realtime";
 import type {
   IssueHit as ContractIssueHit,
   SearchResults as ContractSearchResults,
@@ -53,29 +53,9 @@ export type ApiErrorBody = Types.Mutable<Envelope>;
 
 export type Attachment = Types.Mutable<ContractAttachment>;
 
-export type RealtimeEntity =
-  | "attachment"
-  | "comment"
-  | "issue"
-  | "label"
-  | "member"
-  | "presence"
-  | "project"
-  | "wiki"
-  | "workspace";
+export type RealtimeEvent = Types.Mutable<ContractRealtimeEvent>;
 
-export interface RealtimeEvent {
-  actorId?: string;
-  entity: RealtimeEntity;
-  fields?: IssueField[];
-  id: string;
-  issue?: IssueSummary;
-  issueId?: string;
-  page?: WikiPageSummary;
-  pageId?: string;
-  projectId: string | null;
-  userIds?: string[];
-}
+export type { RealtimeEntity } from "~/contract/realtime";
 
 export type {
   CommitCheck,

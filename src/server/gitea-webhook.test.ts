@@ -5,7 +5,6 @@ import path from "node:path";
 import { Schema } from "effect";
 
 import { branchName } from "~/lib/branch";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
 import { db } from "~/server/db.server";
 
@@ -13,6 +12,7 @@ import {
   appRequest,
   callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sendApi,
   sessionCookieFor,
@@ -688,13 +688,11 @@ test("a status for a linked pull request head publishes the issue after it commi
   const { root } = await setup();
   const controller = new AbortController();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest("/api/v1/workspaces/acme/stream", {
       headers: { cookie: root },
       signal: controller.signal,
-    }),
-    { slug: "acme" }
+    })
   );
 
   const reader = response.body

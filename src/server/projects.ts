@@ -12,11 +12,12 @@ import type {
   UpdateProject,
 } from "~/contract/projects";
 import { findProject, requireRole, requireWorkspace } from "~/server/access";
-import { deleteStoredObjects, publishEvent } from "~/server/bridge";
+import { deleteStoredObjects } from "~/server/bridge";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { moveAfter } from "~/server/order";
+import { Realtime } from "~/server/realtime/hub";
 
 const defaultStatuses = [
   { category: "backlog", color: "gray", name: "Backlog" },
@@ -38,7 +39,7 @@ const findStatuses = Effect.fn("findStatuses")(function* (projectId: string) {
 });
 
 const projectChanged = (workspaceId: string, id: string) =>
-  publishEvent(workspaceId, { entity: "project", id, projectId: id });
+  Realtime.publish(workspaceId, { entity: "project", id, projectId: id });
 
 export const listProjects = Effect.fn("listProjects")(function* (
   actor: Actor,

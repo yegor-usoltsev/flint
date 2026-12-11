@@ -82,8 +82,11 @@ export const deleteSession = async (request: Request) => {
 
   await db`delete from sessions where token_hash = any(${db.array(hashes, "text")})`;
 
-  return [
-    serializeCookie(sessionCookie(), "", { maxAge: 0, path: "/" }),
-    ...clearLegacySession(),
-  ];
+  return {
+    cookies: [
+      serializeCookie(sessionCookie(), "", { maxAge: 0, path: "/" }),
+      ...clearLegacySession(),
+    ],
+    sessionIds: hashes,
+  };
 };

@@ -6,7 +6,9 @@ import * as v from "valibot";
 import { env } from "~/server/env.server";
 import { errorResponse, isSameOrigin } from "~/server/http/plain";
 import { log } from "~/server/log.server";
+import { Realtime } from "~/server/realtime/hub";
 import { newSecret } from "~/server/secrets";
+import { startServerRuntime } from "~/server/server-runtime";
 import {
   clearLegacySession,
   createSession,
@@ -189,7 +191,14 @@ export const logout = async ({ request }: { request: Request }) => {
 
   const headers = new Headers({ "Cache-Control": "no-store" });
 
-  for (const cookie of await deleteSession(request)) {
+  const [{ cookies, sessionIds }, runtime] = await Promise.all([
+    deleteSession(request),
+    startServerRuntime(),
+  ]);
+
+  await runtime.runPromise(Realtime.closeSessions(sessionIds));
+
+  for (const cookie of cookies) {
     headers.append("Set-Cookie", cookie);
   }
 

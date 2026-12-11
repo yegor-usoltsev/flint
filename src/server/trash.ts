@@ -6,12 +6,13 @@ import type { Actor } from "~/contract/auth";
 import { conflict, notFound } from "~/contract/errors";
 import type { Trash, TrashedIssue, TrashedPage } from "~/contract/trash";
 import { requireRole, requireWorkspace, userRef } from "~/server/access";
-import { deleteStoredObjects, publishEvent } from "~/server/bridge";
+import { deleteStoredObjects } from "~/server/bridge";
 import { Config } from "~/server/config";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { findIssue } from "~/server/issues/read";
+import { Realtime } from "~/server/realtime/hub";
 import { findTrashedPage, pageChanged } from "~/server/wiki/write";
 
 const deletedBy = sql`
@@ -66,7 +67,7 @@ const announce = (entity: "issue" | "wiki", items: Purged["items"]) =>
   Effect.forEach(
     items,
     ({ id, projectId, workspaceId }) =>
-      publishEvent(workspaceId, { entity, id, projectId }),
+      Realtime.publish(workspaceId, { entity, id, projectId }),
     { discard: true }
   );
 

@@ -36,18 +36,18 @@ import {
   updateMember as updateMemberEffect,
 } from "~/server/members";
 import {
-  listPresence as listPresenceEffect,
-  updatePresence as updatePresenceEffect,
-} from "~/server/presence";
-import {
   createProject as createProjectEffect,
   deleteProject as deleteProjectEffect,
   getProject as getProjectEffect,
   listProjects as listProjectsEffect,
   updateProject as updateProjectEffect,
 } from "~/server/projects";
-import { appRuntime } from "~/server/runtime";
-import type { CoreServices } from "~/server/runtime";
+import {
+  listPresence as listPresenceEffect,
+  sweepPresence as sweepPresenceEffect,
+  updatePresence as updatePresenceEffect,
+} from "~/server/realtime/presence";
+import type { ServerServices } from "~/server/runtime";
 import { search as searchEffect } from "~/server/search";
 import {
   createToken as createTokenEffect,
@@ -84,14 +84,16 @@ import {
   updateWorkspace as updateWorkspaceEffect,
 } from "~/server/workspaces";
 
-export { presenceTtlMs, sweepPresence } from "~/server/presence";
+import { testRuntime } from "./runtime";
+
+export { presenceTtlMs } from "~/server/realtime/presence";
 
 const promised =
   <Args extends unknown[], A, E>(
-    effect: (...args: Args) => Effect.Effect<A, E, CoreServices>
+    effect: (...args: Args) => Effect.Effect<A, E, ServerServices>
   ) =>
   async (...args: Args) =>
-    await appRuntime().runPromise(effect(...args));
+    await testRuntime.runPromise(effect(...args));
 
 export const getMe = promised(getMeEffect);
 
@@ -133,6 +135,7 @@ export const revokeToken = promised(revokeTokenEffect);
 
 export const updatePresence = promised(updatePresenceEffect);
 export const listPresence = promised(listPresenceEffect);
+export const sweepPresence = promised(sweepPresenceEffect);
 
 export const putPage = promised(putPageEffect);
 export const patchPage = promised(patchPageEffect);

@@ -13,8 +13,9 @@ import type {
   WikiPageSummary,
 } from "~/contract/wiki";
 import { isUuid, requireWorkspace, workspaceRole } from "~/server/access";
-import { publishEvent, refreshEmbeddingLater } from "~/server/bridge";
+import { refreshEmbeddingLater } from "~/server/bridge";
 import { Db, sql } from "~/server/db/db";
+import { Realtime } from "~/server/realtime/hub";
 import { findByPath, findPageById, selectPage } from "~/server/wiki/read";
 
 const decodePath = Schema.decodeUnknownEffect(WikiPathSchema);
@@ -184,7 +185,7 @@ const summaryOf = ({
 }: WikiPage): WikiPageSummary => summary;
 
 export const pageChanged = (workspaceId: string, id: string) =>
-  publishEvent(workspaceId, { entity: "wiki", id, projectId: null });
+  Realtime.publish(workspaceId, { entity: "wiki", id, projectId: null });
 
 type WriteOptions = Pick<
   PutPage,
@@ -325,7 +326,7 @@ const writePage = Effect.fn("writePage")(function* (
 
       yield* Db.afterCommit(
         Effect.andThen(
-          publishEvent(workspace.id, {
+          Realtime.publish(workspace.id, {
             entity: "wiki",
             id,
             page: summaryOf(saved),

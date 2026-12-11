@@ -1,7 +1,8 @@
 import { definePlugin } from "nitro";
 
 import { log } from "~/server/log";
-import { shutdown, startServerRuntime } from "~/server/runtime";
+import { shutdown } from "~/server/runtime";
+import { startServerRuntime } from "~/server/server-runtime";
 
 const start = async () => {
   try {

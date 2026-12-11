@@ -1,6 +1,7 @@
 import { Deferred, Effect } from "effect";
 
-import { shutdown, startServerRuntime } from "~/server/runtime";
+import { shutdown } from "~/server/runtime";
+import { startServerRuntime } from "~/server/server-runtime";
 
 const server = await startServerRuntime();
 const started = Deferred.makeUnsafe<true>();

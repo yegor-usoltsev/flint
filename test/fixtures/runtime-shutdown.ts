@@ -2,7 +2,8 @@ import { Effect } from "effect";
 
 import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
-import { shutdown, startServerRuntime } from "~/server/runtime";
+import { shutdown } from "~/server/runtime";
+import { startServerRuntime } from "~/server/server-runtime";
 
 import { outcome } from "../runtime";
 

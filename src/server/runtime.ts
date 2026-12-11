@@ -5,6 +5,8 @@ import type { ConfigError } from "~/server/config";
 import { DbLayer } from "~/server/db/db";
 import type { Db, DbPool } from "~/server/db/db";
 import { log, LogLayer } from "~/server/log";
+import type { Realtime } from "~/server/realtime/hub";
+import type { Presence } from "~/server/realtime/presence";
 import { StorageLayer } from "~/server/storage/storage";
 import type { Storage, StorageClient } from "~/server/storage/storage";
 
@@ -15,7 +17,7 @@ export const CoreLayer: Layer.Layer<CoreServices, ConfigError> = Layer.mergeAll(
   StorageLayer
 ).pipe(Layer.provideMerge(Config.layer), Layer.provideMerge(LogLayer));
 
-const ServerExtras = Layer.empty;
+export type ServerServices = CoreServices | Presence | Realtime;
 
 export type AppRuntime = ManagedRuntime.ManagedRuntime<
   CoreServices,
@@ -23,7 +25,7 @@ export type AppRuntime = ManagedRuntime.ManagedRuntime<
 >;
 
 export type ServerRuntime = ManagedRuntime.ManagedRuntime<
-  CoreServices,
+  ServerServices,
   ConfigError
 >;
 
@@ -80,19 +82,9 @@ export const shutdown = async (timeout: Duration.Input = "10 seconds") => {
   await holder.shutdown;
 };
 
-export const startServerRuntime = async (): Promise<ServerRuntime> => {
-  const core = appRuntime();
-
-  holder.server ??= ManagedRuntime.make(
-    ServerExtras.pipe(
-      Layer.provideMerge(Layer.effectContext(core.contextEffect))
-    )
-  );
-
-  await holder.server.context();
-
-  return holder.server;
-};
+export const serverRuntime = (
+  make: (core: AppRuntime) => ServerRuntime
+): ServerRuntime => (holder.server ??= make(appRuntime()));
 
 export const runApp = async <A, E>(
   effect: Effect.Effect<A, E, CoreServices>

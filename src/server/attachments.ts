@@ -22,7 +22,7 @@ import {
   userRef,
   workspaceRole,
 } from "~/server/access";
-import { deleteStoredObjects, publishEvent } from "~/server/bridge";
+import { deleteStoredObjects } from "~/server/bridge";
 import { Config } from "~/server/config";
 import { Db, jsonDates, SqlError, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
@@ -30,6 +30,7 @@ import type { GroupLayer } from "~/server/http/actor";
 import { imageSides, normalizeImage, normalizedTypes } from "~/server/images";
 import { findIssue, selectIssue } from "~/server/issues/read";
 import { fairQueue, keyedSlots } from "~/server/limits";
+import { Realtime } from "~/server/realtime/hub";
 import { Storage } from "~/server/storage/storage";
 import { findPageById } from "~/server/wiki/read";
 
@@ -261,7 +262,7 @@ const notifyChange = (target: Target, id: string) => {
     event.pageId = target.pageId;
   }
 
-  return publishEvent(target.workspaceId, event);
+  return Realtime.publish(target.workspaceId, event);
 };
 
 export const listAttachments = Effect.fn("listAttachments")(function* (

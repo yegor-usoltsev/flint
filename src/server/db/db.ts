@@ -108,15 +108,18 @@ export interface Database {
     strings: TemplateStringsArray,
     ...values: unknown[]
   ): Effect.Effect<Row[], SqlError>;
-  readonly afterCommit: (effect: Hook) => Effect.Effect<void>;
+  readonly afterCommit: <R = never>(
+    effect: Effect.Effect<void, unknown, R>
+  ) => Effect.Effect<void, never, R>;
   readonly transaction: <A, E, R>(
     effect: Effect.Effect<A, E, R>
   ) => Effect.Effect<A, E | SqlError, R>;
 }
 
 export class Db extends Context.Service<Db, Database>()("flint/Db") {
-  static readonly afterCommit = (effect: Hook) =>
-    Effect.flatMap(Db, (db) => db.afterCommit(effect));
+  static readonly afterCommit = <R = never>(
+    effect: Effect.Effect<void, unknown, R>
+  ) => Effect.flatMap(Db, (db) => db.afterCommit(effect));
 
   static readonly transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.flatMap(Db, (db) => db.transaction(effect));
@@ -124,7 +127,7 @@ export class Db extends Context.Service<Db, Database>()("flint/Db") {
 
 export class DbPool extends Context.Service<DbPool, SQL>()("flint/DbPool") {}
 
-const runHook = (hook: Hook) =>
+const runHook = <R>(hook: Effect.Effect<void, unknown, R>) =>
   Effect.catchCause(hook, (cause) =>
     Effect.logError("afterCommit hook failed", cause)
   );
@@ -271,16 +274,18 @@ const joinHooks = (frame: Frame) => (hooks: readonly Hook[]) =>
 
 const transactionDb = (frame: Frame): Database =>
   Object.assign(query(frame.tx, frame), {
-    afterCommit: (hook: Hook) =>
-      Effect.suspend(() => {
-        if (frame.ended) {
-          return escaped();
-        }
+    afterCommit: <R>(hook: Effect.Effect<void, unknown, R>) =>
+      Effect.flatMap(Effect.context<R>(), (context) =>
+        Effect.suspend(() => {
+          if (frame.ended) {
+            return escaped();
+          }
 
-        frame.hooks.push(hook);
+          frame.hooks.push(Effect.provideContext(hook, context));
 
-        return Effect.void;
-      }),
+          return Effect.void;
+        })
+      ),
     transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       exclusive(frame)(
         Effect.suspend(() =>
@@ -300,7 +305,8 @@ const transactionDb = (frame: Frame): Database =>
 
 const poolDb = (pool: SQL): Database =>
   Object.assign(query(pool, undefined), {
-    afterCommit: (hook: Hook) => Effect.uninterruptible(runHook(hook)),
+    afterCommit: <R>(hook: Effect.Effect<void, unknown, R>) =>
+      Effect.uninterruptible(runHook(hook)),
     transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       openTransaction(
         async (body) => {

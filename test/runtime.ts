@@ -1,14 +1,17 @@
 import { Deferred, Effect, Fiber, Schedule } from "effect";
 
 import { Db, sql } from "~/server/db/db";
-import { appRuntime } from "~/server/runtime";
-import type { CoreServices } from "~/server/runtime";
+import { Realtime } from "~/server/realtime/hub";
+import type { ServerServices } from "~/server/runtime";
+import { startServerRuntime } from "~/server/server-runtime";
 
-export const testRuntime = appRuntime();
+export const testRuntime = await startServerRuntime();
 
 export const runTest = async <A, E>(
-  effect: Effect.Effect<A, E, CoreServices>
+  effect: Effect.Effect<A, E, ServerServices>
 ) => await testRuntime.runPromise(effect);
+
+export const hub = await runTest(Realtime);
 
 export const outcome = async (pending: PromiseLike<unknown>) => {
   try {

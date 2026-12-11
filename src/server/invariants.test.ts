@@ -714,35 +714,32 @@ test.failing(
   }
 );
 
-test.failing(
-  "FLN-66: a stream stops at once after its session logs out or its token is revoked, while another session still receives",
-  async () => {
-    const { alice, aliceId, bob } = await setup();
-    const otherSession = await sessionCookieFor(aliceId);
-    const agent = await createToken(otherSession, "agent");
-    const tokenStream = await openStream(`Bearer ${agent.token}`);
-    const sessionStream = await openStream(alice);
-    const otherStream = await openStream(otherSession);
+test("FLN-66: a stream stops at once after its session logs out or its token is revoked, while another session still receives", async () => {
+  const { alice, aliceId, bob } = await setup();
+  const otherSession = await sessionCookieFor(aliceId);
+  const agent = await createToken(otherSession, "agent");
+  const tokenStream = await openStream(`Bearer ${agent.token}`);
+  const sessionStream = await openStream(alice);
+  const otherStream = await openStream(otherSession);
 
-    expect(
-      await call(otherSession, "DELETE", `/api/v1/me/tokens/${agent.id}`)
-    ).toHaveProperty("status", 204);
-    expect(
-      await fetchApi(
-        appRequest("/api/auth/logout", {
-          headers: authHeaders(alice),
-          method: "POST",
-        })
-      )
-    ).toHaveProperty("status", 204);
+  expect(
+    await call(otherSession, "DELETE", `/api/v1/me/tokens/${agent.id}`)
+  ).toHaveProperty("status", 204);
+  expect(
+    await fetchApi(
+      appRequest("/api/auth/logout", {
+        headers: authHeaders(alice),
+        method: "POST",
+      })
+    )
+  ).toHaveProperty("status", 204);
 
-    const issue = await createIssue(bob, "Private");
+  const issue = await createIssue(bob, "Private");
 
-    expect(await otherStream.nextData()).toMatchObject({ id: issue.id });
-    expect(await tokenStream.nextData()).toBeNull();
-    expect(await sessionStream.nextData()).toBeNull();
-  }
-);
+  expect(await otherStream.nextData()).toMatchObject({ id: issue.id });
+  expect(await tokenStream.nextData()).toBeNull();
+  expect(await sessionStream.nextData()).toBeNull();
+});
 
 test("FLN-76: a validation error message is plain text without the × marker or the field path", async () => {
   const { alice } = await setup();

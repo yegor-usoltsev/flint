@@ -11,18 +11,14 @@ import {
   requireRole,
   requireWorkspace,
 } from "~/server/access";
-import {
-  closeMemberStreams,
-  publishEvent,
-  publishToUserEvent,
-} from "~/server/bridge";
 import { Config } from "~/server/config";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { Realtime } from "~/server/realtime/hub";
 
 const memberChanged = (workspaceId: string, username: string) =>
-  publishEvent(workspaceId, {
+  Realtime.publish(workspaceId, {
     entity: "member",
     id: username,
     projectId: null,
@@ -305,7 +301,7 @@ export const addMember = Effect.fn("addMember")(function* (
       yield* Db.afterCommit(
         Effect.andThen(
           memberChanged(workspace.id, member.username),
-          userId === null ? Effect.void : publishToUserEvent(userId, event)
+          userId === null ? Effect.void : Realtime.publishToUser(userId, event)
         )
       );
 
@@ -403,7 +399,7 @@ const removeUser = Effect.fn("removeUser")(function* (
       memberChanged(workspaceId, username),
       stays?.admin === true
         ? Effect.void
-        : closeMemberStreams(workspaceId, userId)
+        : Realtime.closeMember(workspaceId, userId)
     )
   );
 });

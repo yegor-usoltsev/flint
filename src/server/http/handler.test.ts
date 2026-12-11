@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
+import { Effect } from "effect";
+
 import { handleApi } from "~/server/http/handler";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
-import * as realtime from "~/server/realtime.server";
 
 import {
   appRequest,
@@ -18,7 +18,7 @@ import {
   createProject,
   createWorkspace,
 } from "../../../test/promises";
-import { lockTable } from "../../../test/runtime";
+import { hub, lockTable } from "../../../test/runtime";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -246,8 +246,10 @@ test("a write whose client disconnects mid-request still commits and publishes i
   const { alice } = await setup();
   const published: string[] = [];
 
-  spyOn(realtime, "publish").mockImplementation((_workspaceId, event) => {
+  spyOn(hub, "publish").mockImplementation((_workspaceId, event) => {
     published.push(event.entity);
+
+    return Effect.void;
   });
 
   const projects = await lockTable("projects");

@@ -8,6 +8,8 @@ import type { Actor, Authentication } from "~/contract/auth";
 import type { Config } from "~/server/config";
 import { SqlError } from "~/server/db/db";
 import type { Db } from "~/server/db/db";
+import type { Realtime } from "~/server/realtime/hub";
+import type { Presence } from "~/server/realtime/presence";
 import type { Storage } from "~/server/storage/storage";
 
 const isSqlError = (error: unknown): error is SqlError =>
@@ -20,8 +22,10 @@ export const withActor = <A, E, R>(
     Effect.catchIf(isSqlError, Effect.die)
   );
 
+type HandlerServices = Config | Db | Presence | Realtime | Storage;
+
 export type GroupLayer<Name extends string> = Layer.Layer<
   HttpApiGroup.Service<"flint", Name>,
   never,
-  Authentication | HttpRouter.Request<"Requires", Config | Db | Storage>
+  Authentication | HttpRouter.Request<"Requires", HandlerServices>
 >;

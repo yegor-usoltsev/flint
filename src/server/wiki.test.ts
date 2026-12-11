@@ -3,13 +3,12 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { Schema } from "effect";
 
 import { newId } from "~/lib/ids";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { db } from "~/server/db.server";
 
 import {
   appRequest,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sendApi,
   sessionCookieFor,
@@ -553,13 +552,11 @@ test("writes and deletes publish wiki events; delete removes the history", async
   const { alice } = await setup();
   const controller = new AbortController();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest("/api/v1/workspaces/acme/stream", {
       headers: { cookie: alice },
       signal: controller.signal,
-    }),
-    { slug: "acme" }
+    })
   );
 
   const reader = response.body

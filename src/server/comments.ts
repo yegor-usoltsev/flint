@@ -10,12 +10,12 @@ import type {
 } from "~/contract/comments";
 import { conflict, forbidden, notFound } from "~/contract/errors";
 import { isUuid, userRef, workspaceRole } from "~/server/access";
-import { publishEvent } from "~/server/bridge";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { findIssue, selectIssue } from "~/server/issues/read";
 import { lockIssue, recordEvents } from "~/server/issues/write";
+import { Realtime } from "~/server/realtime/hub";
 
 const commentColumns = sql`
   c.id, c.issue_id as "issueId", c.body_md as body,
@@ -75,7 +75,7 @@ interface CommentEvent {
 }
 
 const commentChanged = (actor: Actor, id: string, target: CommentEvent) =>
-  publishEvent(target.workspaceId, {
+  Realtime.publish(target.workspaceId, {
     actorId: actor.userId,
     entity: "comment",
     id,

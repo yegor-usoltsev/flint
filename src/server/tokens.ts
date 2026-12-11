@@ -6,10 +6,10 @@ import type { Actor } from "~/contract/auth";
 import { forbidden, notFound } from "~/contract/errors";
 import type { ApiToken, CreatedApiToken, CreateToken } from "~/contract/tokens";
 import { isUuid, requireWorkspace } from "~/server/access";
-import { closeTokenStreams } from "~/server/bridge";
 import { Db, jsonDates, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { Realtime } from "~/server/realtime/hub";
 import { hashToken, newSecret } from "~/server/secrets";
 
 const tokenColumns = sql`
@@ -135,7 +135,7 @@ export const revokeToken = Effect.fn("revokeToken")(function* (
 
       yield* rows.length === 0
         ? notFound("Token")
-        : Db.afterCommit(closeTokenStreams(id));
+        : Db.afterCommit(Realtime.closeToken(id));
     })
   );
 });

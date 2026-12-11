@@ -11,11 +11,11 @@ import type {
   UpdateLabel,
 } from "~/contract/labels";
 import { isUuid, requireWorkspace, workspaceRole } from "~/server/access";
-import { publishEvent } from "~/server/bridge";
 import { Db, onUniqueViolation, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { moveAfter } from "~/server/order";
+import { Realtime } from "~/server/realtime/hub";
 
 const nameTaken = (name: string) =>
   conflict("conflict", `Label “${name}” exists`);
@@ -40,7 +40,7 @@ const findLabel = Effect.fn("findLabel")(function* (actor: Actor, id: string) {
 });
 
 const labelChanged = (workspaceId: string, id: string) =>
-  publishEvent(workspaceId, { entity: "label", id, projectId: null });
+  Realtime.publish(workspaceId, { entity: "label", id, projectId: null });
 
 export const listLabels = Effect.fn("listLabels")(function* (
   actor: Actor,
@@ -172,7 +172,7 @@ export const deleteLabel = Effect.fn("deleteLabel")(function* (
           Effect.forEach(
             issues,
             (issue) =>
-              publishEvent(workspaceId, {
+              Realtime.publish(workspaceId, {
                 entity: "issue",
                 id: issue.id,
                 projectId: issue.projectId,

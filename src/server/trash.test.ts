@@ -2,8 +2,6 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { isApiFailure, statusOf as statusByTag } from "~/contract/errors";
 import { db } from "~/server/db.server";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- spyOn needs the module namespace.
-import * as realtime from "~/server/realtime.server";
 import { deleteObjects, s3 } from "~/server/s3.server";
 
 import {
@@ -27,6 +25,7 @@ import {
   putPage,
   restorePage,
 } from "../../test/promises";
+import { hub } from "../../test/runtime";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -221,7 +220,7 @@ test("the daily purge removes only items older than the trash period", async () 
     where deleted_with is null
   `;
 
-  const published = spyOn(realtime, "publish");
+  const published = spyOn(hub, "publish");
 
   expect(await purgeTrash()).toEqual({ issues: 1, pages: 1 });
   expect(published.mock.calls.map(([, event]) => event.entity)).toEqual([

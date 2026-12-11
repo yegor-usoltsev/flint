@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { TransactionSQL } from "bun";
+import { Effect } from "effect";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
@@ -9,7 +10,8 @@ import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 import { errorResponse, readLimited } from "~/server/http/plain";
 import { log } from "~/server/log.server";
-import { publish } from "~/server/realtime.server";
+import { Realtime } from "~/server/realtime/hub";
+import { startServerRuntime } from "~/server/server-runtime";
 
 const maxPayloadBytes = 5 * 1024 * 1024;
 
@@ -553,15 +555,20 @@ export const receiveGiteaWebhook = async ({
       return Response.json({ status: "duplicate" });
     }
 
-    for (const issue of new Map(
-      outcome.issues.map((i) => [i.id, i])
-    ).values()) {
-      publish(issue.workspaceId, {
-        entity: "issue",
-        id: issue.id,
-        projectId: issue.projectId,
-      });
-    }
+    const runtime = await startServerRuntime();
+
+    await runtime.runPromise(
+      Effect.forEach(
+        new Map(outcome.issues.map((i) => [i.id, i])).values(),
+        (issue) =>
+          Realtime.publish(issue.workspaceId, {
+            entity: "issue",
+            id: issue.id,
+            projectId: issue.projectId,
+          }),
+        { discard: true }
+      )
+    );
 
     return Response.json({ status: outcome.status });
   } catch (error) {

@@ -14,9 +14,10 @@ import type {
 import type { StatusCategory } from "~/contract/schemas";
 import { countChecklist } from "~/lib/checklist";
 import { findProject, isInstanceAdmin } from "~/server/access";
-import { publishEvent, refreshEmbeddingLater } from "~/server/bridge";
+import { refreshEmbeddingLater } from "~/server/bridge";
 import { Db, sql } from "~/server/db/db";
 import { findIssue, selectIssue } from "~/server/issues/read";
+import { Realtime } from "~/server/realtime/hub";
 
 const findStatus = Effect.fn("findStatus")(function* (
   projectId: string,
@@ -278,7 +279,7 @@ export const createIssue = Effect.fn("createIssue")(function* (
 
       yield* Db.afterCommit(
         Effect.andThen(
-          publishEvent(workspaceId, {
+          Realtime.publish(workspaceId, {
             actorId: actor.userId,
             entity: "issue",
             id,
@@ -531,7 +532,7 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
 
       yield* Db.afterCommit(
         Effect.andThen(
-          publishEvent(issue.workspaceId, {
+          Realtime.publish(issue.workspaceId, {
             actorId: actor.userId,
             entity: "issue",
             fields: changedFields(row, next),
@@ -586,7 +587,7 @@ const setDeleted = Effect.fn("setDeleted")(function* (
       ]);
 
       yield* Db.afterCommit(
-        publishEvent(issue.workspaceId, {
+        Realtime.publish(issue.workspaceId, {
           entity: "issue",
           id: issue.id,
           projectId: issue.projectId,

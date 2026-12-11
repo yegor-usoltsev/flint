@@ -9,6 +9,7 @@ import { MeApi } from "~/contract/me";
 import { MembersApi } from "~/contract/members";
 import { PresenceApi } from "~/contract/presence";
 import { ProjectsApi } from "~/contract/projects";
+import { RealtimeApi } from "~/contract/realtime";
 import { SearchApi } from "~/contract/search";
 import { TokensApi } from "~/contract/tokens";
 import { TrashApi } from "~/contract/trash";
@@ -25,6 +26,7 @@ export class FlintApi extends HttpApi.make("flint")
   .add(MembersApi)
   .add(PresenceApi)
   .add(ProjectsApi)
+  .add(RealtimeApi)
   .add(SearchApi)
   .add(TokensApi)
   .add(TrashApi)

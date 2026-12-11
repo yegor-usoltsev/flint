@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { Schema } from "effect";
 
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 import { signIn } from "~/server/users.server";
@@ -10,12 +9,12 @@ import { signIn } from "~/server/users.server";
 import {
   addGiteaUser,
   appRequest,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sendApi,
-  stubGiteaUsers,
   sessionCookieFor,
+  stubGiteaUsers,
 } from "../../test/helpers";
 import { parse } from "../../test/schema";
 
@@ -680,13 +679,11 @@ test("a member added to a workspace hears it on a stream of another workspace", 
   const { bob, root } = await setup();
   const controller = new AbortController();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest("/api/v1/workspaces/globex/stream", {
       headers: { cookie: bob },
       signal: controller.signal,
-    }),
-    { slug: "globex" }
+    })
   );
 
   const reader = response.body
@@ -813,13 +810,11 @@ test("past FLINT_STREAMS_PER_USER a new event stream answers 429 and the open on
 
     controllers.push(controller);
 
-    const response = await callRoute(
-      streamRoute,
+    const response = await fetchApi(
       appRequest("/api/v1/workspaces/globex/stream", {
         headers: { cookie: bob },
         signal: controller.signal,
-      }),
-      { slug: "globex" }
+      })
     );
 
     const reader = response.body
@@ -879,13 +874,11 @@ test("an event stream aborted before it opens frees its slot", async () => {
       controller.abort();
     }
 
-    const response = await callRoute(
-      streamRoute,
+    const response = await fetchApi(
       appRequest("/api/v1/workspaces/globex/stream", {
         headers: { cookie: bob },
         signal: controller.signal,
-      }),
-      { slug: "globex" }
+      })
     );
 
     if (!aborted) {

@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
+import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 
 import { db } from "~/server/db.server";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
-import * as realtime from "~/server/realtime.server";
 
 import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 import {
@@ -40,6 +39,7 @@ import {
   updateWorkspace,
   uploadFile,
 } from "../../test/promises";
+import { hub } from "../../test/runtime";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -106,12 +106,16 @@ test("every change publishes its event only after its transaction commits", asyn
     published.push({ entity: event.entity, open: transactions.open });
   };
 
-  spyOn(realtime, "publish").mockImplementation((_workspaceId, event) => {
-    record(event);
-  });
-  spyOn(realtime, "publishToUser").mockImplementation((_userId, event) => {
-    record(event);
-  });
+  spyOn(hub, "publish").mockImplementation((_workspaceId, event) =>
+    Effect.sync(() => {
+      record(event);
+    })
+  );
+  spyOn(hub, "publishToUser").mockImplementation((_userId, event) =>
+    Effect.sync(() => {
+      record(event);
+    })
+  );
 
   const change = async <Result>(
     name: string,

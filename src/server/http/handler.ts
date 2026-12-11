@@ -12,11 +12,12 @@ import { IssuesHandlers } from "~/server/issues/http";
 import { LabelsHandlers } from "~/server/labels";
 import { MeHandlers } from "~/server/me";
 import { MembersHandlers } from "~/server/members";
-import { PresenceHandlers } from "~/server/presence";
 import { ProjectsHandlers } from "~/server/projects";
-import { startServerRuntime } from "~/server/runtime";
+import { PresenceHandlers } from "~/server/realtime/presence";
+import { RealtimeHandlers } from "~/server/realtime/stream";
 import type { ServerRuntime } from "~/server/runtime";
 import { SearchHandlers } from "~/server/search";
+import { startServerRuntime } from "~/server/server-runtime";
 import { TokensHandlers } from "~/server/tokens";
 import { TrashHandlers } from "~/server/trash";
 import { TriageHandlers } from "~/server/triage";
@@ -67,6 +68,7 @@ const ApiRoutes = Layer.mergeAll(
       MembersHandlers,
       PresenceHandlers,
       ProjectsHandlers,
+      RealtimeHandlers,
       SearchHandlers,
       TokensHandlers,
       TrashHandlers,

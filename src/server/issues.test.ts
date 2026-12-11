@@ -1,23 +1,20 @@
-import { afterEach, beforeEach, expect, jest, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { Schema } from "effect";
 
 import type { Comment, IssueEvent } from "~/lib/api-types";
 import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { db } from "~/server/db.server";
 
 import {
   appRequest,
-  callApi,
-  callRoute,
   createUser,
   fetchApi,
   resetDatabase,
   sendApi,
-  stubGiteaUsers,
   sessionCookieFor,
+  stubGiteaUsers,
 } from "../../test/helpers";
 import {
   addMember,
@@ -29,6 +26,7 @@ import {
   removeMember,
   revokeToken,
 } from "../../test/promises";
+import { hub, runTest } from "../../test/runtime";
 import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
@@ -38,7 +36,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   mock.restore();
-  jest.useRealTimers();
 });
 
 const setup = async () => {
@@ -1099,9 +1096,7 @@ test("non-members cannot reach issues, comments, lists or the stream", async () 
     await sendApi(bob, "GET", "/api/v1/workspaces/acme/issues", {
       params: { slug: "acme" },
     }),
-    await callApi(streamRoute, bob, "GET", "/api/v1/workspaces/acme/stream", {
-      params: { slug: "acme" },
-    }),
+    await sendApi(bob, "GET", "/api/v1/workspaces/acme/stream"),
   ];
 
   for (const response of denied) {
@@ -1118,15 +1113,13 @@ test("non-members cannot reach issues, comments, lists or the stream", async () 
 const openStream = async (auth: string, slug: string) => {
   const controller = new AbortController();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest(`/api/v1/workspaces/${slug}/stream`, {
       headers: auth.startsWith("Bearer ")
         ? { authorization: auth }
         : { cookie: auth },
       signal: controller.signal,
-    }),
-    { slug }
+    })
   );
 
   if (response.body === null) {
@@ -1153,23 +1146,19 @@ const openStream = async (auth: string, slug: string) => {
 test("a stream rejects an expected user that differs from the request cookie", async () => {
   const { alice, aliceId, bobId } = await setup();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest(`/api/v1/workspaces/acme/stream?userId=${bobId}`, {
       headers: { cookie: alice },
-    }),
-    { slug: "acme" }
+    })
   );
 
   await response.body?.cancel();
   expect(response.status).toBe(404);
 
-  const accepted = await callRoute(
-    streamRoute,
+  const accepted = await fetchApi(
     appRequest(`/api/v1/workspaces/acme/stream?userId=${aliceId}`, {
       headers: { cookie: alice },
-    }),
-    { slug: "acme" }
+    })
   );
 
   await accepted.body?.cancel();
@@ -1235,23 +1224,23 @@ const drain = async (stream: {
   return chunk === null ? [] : [chunk, ...(await drain(stream))];
 };
 
-test("a stream closes once its API token is revoked or its session ends", async () => {
-  jest.useFakeTimers();
+test("a stream closes once its API token is revoked, and at the next credential check once its session ends elsewhere", async () => {
   const { alice, aliceId, bob } = await setup();
   const agent = await createToken({ userId: aliceId }, { name: "agent" });
   const tokenStream = await openStream(`Bearer ${agent.token}`, "acme");
   const sessionStream = await openStream(alice, "acme");
   const otherStream = await openStream(bob, "globex");
+  const opening = "retry: 3000\n\nevent: ping\ndata:\n\n";
 
   await revokeToken({ userId: aliceId }, agent.id);
-  await db`delete from sessions where user_id = ${aliceId}`;
-  jest.advanceTimersByTime(30_000);
 
-  expect(await drain(tokenStream)).toContain("event: ping\ndata:\n\n");
-  expect(await drain(sessionStream)).toContain("event: ping\ndata:\n\n");
-  expect(await otherStream.next()).toBe(
-    "retry: 3000\n\nevent: ping\ndata:\n\n"
-  );
+  expect(await drain(tokenStream)).toEqual([opening]);
+
+  await db`delete from sessions where user_id = ${aliceId}`;
+  await runTest(hub.sweep);
+
+  expect(await drain(sessionStream)).toEqual([opening]);
+  expect(await otherStream.next()).toBe(opening);
   otherStream.abort();
 });
 

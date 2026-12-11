@@ -16,15 +16,12 @@ import {
   workspaceColumns,
 } from "~/server/access";
 import { uploadAttachment } from "~/server/attachments";
-import {
-  closeWorkspaceStreams,
-  deleteStoredObjects,
-  publishEvent,
-} from "~/server/bridge";
+import { deleteStoredObjects } from "~/server/bridge";
 import { Db, onUniqueViolation, sql } from "~/server/db/db";
 import { addDemoData, insertDemoProject } from "~/server/demo-data.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { Realtime } from "~/server/realtime/hub";
 import { Storage } from "~/server/storage/storage";
 
 const defaultLabels = [
@@ -37,7 +34,7 @@ const slugTaken = (slug: string) =>
   conflict("conflict", `Slug “${slug}” is taken`);
 
 const workspaceChanged = (id: string) =>
-  publishEvent(id, { entity: "workspace", id, projectId: null });
+  Realtime.publish(id, { entity: "workspace", id, projectId: null });
 
 export const listWorkspaces = Effect.fn("listWorkspaces")(function* (
   actor: Actor
@@ -94,7 +91,7 @@ export const deleteWorkspace = Effect.fn("deleteWorkspace")(function* (
           deleteStoredObjects(rows.map((row) => row.storageKey)),
           Effect.andThen(
             workspaceChanged(workspace.id),
-            closeWorkspaceStreams(workspace.id)
+            Realtime.closeWorkspace(workspace.id)
           )
         )
       );
