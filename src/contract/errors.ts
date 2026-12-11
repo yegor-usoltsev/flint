@@ -43,6 +43,11 @@ export class TooLarge extends Schema.TaggedError<TooLarge>()(
   fields
 ) {}
 
+export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaType>()(
+  "UnsupportedMediaType",
+  fields
+) {}
+
 export class RateLimited extends Schema.TaggedError<RateLimited>()(
   "RateLimited",
   fields
@@ -114,6 +119,11 @@ export const errors = {
   TooLarge: onWire(TooLarge, "TooLarge", 413),
   Unauthorized: onWire(Unauthorized, "Unauthorized", 401),
   Unavailable: onWire(Unavailable, "Unavailable", 503),
+  UnsupportedMediaType: onWire(
+    UnsupportedMediaType,
+    "UnsupportedMediaType",
+    415
+  ),
 };
 
 export type ApiFailure =
@@ -128,7 +138,8 @@ export type ApiFailure =
   | RateLimited
   | TooLarge
   | Unauthorized
-  | Unavailable;
+  | Unavailable
+  | UnsupportedMediaType;
 
 export const statusOf: Record<ApiFailure["_tag"], number> = {
   BadGateway: 502,
@@ -143,6 +154,7 @@ export const statusOf: Record<ApiFailure["_tag"], number> = {
   TooLarge: 413,
   Unauthorized: 401,
   Unavailable: 503,
+  UnsupportedMediaType: 415,
 };
 
 const failureTags = new Set<string>(Object.keys(statusOf));

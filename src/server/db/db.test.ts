@@ -252,6 +252,68 @@ test("a nested transaction that succeeds keeps its writes and hands its hooks to
   expect(fired).toEqual(["outer before", "inner", "outer after"]);
 });
 
+test("concurrent nested transactions and queries of one transaction do not share a savepoint", async () => {
+  const fired: string[] = [];
+
+  const record = recorder(fired);
+
+  await runTest(
+    Db.transaction(
+      Effect.gen(function* () {
+        const opened = yield* Deferred.make<true>();
+
+        const failing = Db.transaction(
+          Effect.gen(function* () {
+            yield* insert("failed");
+            yield* Db.afterCommit(record("failed"));
+            yield* Deferred.succeed(opened, true);
+            yield* Effect.sleep(50);
+
+            return yield* Effect.fail("inner failed" as const);
+          })
+        ).pipe(Effect.flip);
+
+        const sibling = Effect.andThen(
+          Deferred.await(opened),
+          Db.transaction(
+            Effect.andThen(insert("sibling"), Db.afterCommit(record("sibling")))
+          )
+        );
+
+        const plain = Effect.andThen(Deferred.await(opened), insert("plain"));
+
+        yield* Effect.all([failing, sibling, plain], {
+          concurrency: "unbounded",
+        });
+      })
+    ).pipe(Effect.timeout("5 seconds"))
+  );
+
+  const rows = await runTest(labels);
+
+  expect(rows.toSorted()).toEqual(["plain", "sibling"]);
+  expect(fired).toEqual(["sibling"]);
+});
+
+test("a Db captured outside a nested transaction still works inside it", async () => {
+  await runTest(
+    Db.transaction(
+      Effect.gen(function* () {
+        const outer = yield* Db;
+
+        yield* Db.transaction(
+          Effect.gen(function* () {
+            yield* outer`insert into db_service_test (label) values ('captured')`;
+            yield* outer.transaction(insert("captured nested"));
+          })
+        );
+      })
+    ).pipe(Effect.timeout("5 seconds"))
+  );
+
+  expect(await runTest(labels)).toEqual(["captured", "captured nested"]);
+});
+
 test("an outer rollback discards a nested transaction that succeeded", async () => {
   const fired: string[] = [];
 

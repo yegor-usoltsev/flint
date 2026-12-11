@@ -1,9 +1,10 @@
-import { Schema, SchemaTransformation } from "effect";
+import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
 import { errors } from "~/contract/errors";
 import {
   list,
+  normalizedText,
   requiredKey,
   RoleSchema,
   TimestampSchema,
@@ -23,21 +24,12 @@ const MemberRoleSchema = RoleSchema.annotate({
   message: "Role must be admin or member",
 });
 
-const UsernameSchema = Schema.String.annotate({
-  message: "Enter a Gitea username",
-}).pipe(
-  Schema.decodeTo(
-    Schema.String,
-    SchemaTransformation.transform({
-      decode: (name) => name.trim().replace(/^@/u, ""),
-      encode: (name) => name,
-    })
-  ),
-  Schema.check(
-    Schema.isPattern(/^\s*@?[\da-zA-Z][\w.-]{0,39}\s*$/u, {
-      message: "Enter a Gitea username",
-    })
-  )
+const UsernameSchema = normalizedText(
+  "Enter a Gitea username",
+  (name) => name.trim().replace(/^@/u, ""),
+  Schema.isPattern(/^[\da-zA-Z][\w.-]{0,39}$/u, {
+    message: "Enter a Gitea username",
+  })
 );
 
 export const AddMemberSchema = Schema.Struct({

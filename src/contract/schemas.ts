@@ -1,4 +1,5 @@
 import { Schema, SchemaTransformation } from "effect";
+import type { SchemaAST } from "effect";
 
 import { colors } from "~/lib/colors";
 
@@ -76,15 +77,35 @@ export const ColorSchema = Schema.Literals(colors).annotate({
   message: `Color must be one of ${colors.join(", ")}`,
 });
 
+const normalizing = (normalize: (value: string) => string) =>
+  SchemaTransformation.transform<string, string>({
+    decode: normalize,
+    encode: normalize,
+  });
+
+export const normalizedText = (
+  message: string,
+  normalize: (value: string) => string,
+  ...checks: readonly [SchemaAST.Check<string>, ...SchemaAST.Check<string>[]]
+) =>
+  Schema.String.annotate({ message }).pipe(
+    Schema.decodeTo(
+      Schema.String.pipe(Schema.check(...checks)),
+      normalizing(normalize)
+    ),
+    Schema.decodeTo(Schema.String, normalizing(normalize))
+  );
+
+export const trimmed = (value: string) => value.trim();
+
 export const requiredText = (what: string, maxLength: number) =>
-  Schema.String.annotate({ message: `${what} must be text` }).pipe(
-    Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
-    Schema.check(
-      Schema.isNonEmpty({ message: `${what} is required` }),
-      Schema.isMaxLength(maxLength, {
-        message: `${what} must be at most ${maxLength} characters`,
-      })
-    )
+  normalizedText(
+    `${what} must be text`,
+    trimmed,
+    Schema.isNonEmpty({ message: `${what} is required` }),
+    Schema.isMaxLength(maxLength, {
+      message: `${what} must be at most ${maxLength} characters`,
+    })
   );
 
 export const requiredKey = <S extends Schema.Top>(what: string, schema: S) =>

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
+import { handleApi } from "~/server/http/handler";
+// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
+import * as realtime from "~/server/realtime.server";
+
 import {
   appRequest,
   createUser,
@@ -14,6 +18,7 @@ import {
   createProject,
   createWorkspace,
 } from "../../../test/promises";
+import { lockTable } from "../../../test/runtime";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -141,6 +146,35 @@ test("a body that is not JSON or is too large is rejected before the handler", a
   });
 });
 
+test("another content type and an undecodable path answer in the JSON envelope", async () => {
+  const { alice } = await setup();
+
+  const plain = await fetchApi(
+    appRequest("/api/v1/projects/ENG/issues", {
+      body: JSON.stringify({ title: "Plain" }),
+      headers: { ...sameOrigin(alice), "content-type": "text/plain" },
+      method: "POST",
+    })
+  );
+
+  expect(plain.status).toBe(415);
+  expect(await plain.json()).toEqual({
+    error: {
+      code: "unsupported_media_type",
+      message: "Content-Type text/plain is not supported here",
+    },
+  });
+
+  const undecodable = await handleApi(
+    appRequest("/api/v1/projects/%zz", { headers: { cookie: alice } })
+  );
+
+  expect(undecodable.status).toBe(404);
+  expect(await undecodable.json()).toEqual({
+    error: { code: "not_found", message: "No such API endpoint" },
+  });
+});
+
 test("cookie writes keep the same-origin and expected-user checks", async () => {
   const { actor, alice } = await setup();
   const bob = await createUser("bob");
@@ -206,4 +240,57 @@ test("an unexpected defect answers a logged 500 with the envelope", async () => 
   expect(
     lines.some((line) => line.includes('"msg":"API request failed"'))
   ).toBe(true);
+});
+
+test("a write whose client disconnects mid-request still commits and publishes its event", async () => {
+  const { alice } = await setup();
+  const published: string[] = [];
+
+  spyOn(realtime, "publish").mockImplementation((_workspaceId, event) => {
+    published.push(event.entity);
+  });
+
+  const projects = await lockTable("projects");
+  const controller = new AbortController();
+
+  const pending = fetchApi(
+    appRequest("/api/v1/workspaces/acme/projects", {
+      body: JSON.stringify({ color: "blue", key: "OPS", name: "Ops" }),
+      headers: { ...sameOrigin(alice), "content-type": "application/json" },
+      method: "POST",
+      signal: controller.signal,
+    })
+  );
+
+  await projects.blocked();
+  controller.abort();
+  await projects.release();
+  await pending;
+
+  expect(published).toContain("project");
+  expect(await sendApi(alice, "GET", "/api/v1/projects/OPS")).toMatchObject({
+    body: { key: "OPS" },
+    status: 200,
+  });
+});
+
+test("a handler cached by a previous evaluation of its module is replaced and disposed, keeping the runtime", async () => {
+  await handleApi(appRequest("/api/v1/nope"));
+
+  const cached = globalThis.flintApiHandler;
+
+  if (cached === undefined) {
+    throw new Error("No cached handler");
+  }
+
+  const disposed = spyOn(cached.web, "dispose");
+
+  globalThis.flintApiHandler = { ...cached, module: Symbol("previous") };
+
+  const response = await handleApi(appRequest("/api/v1/nope"));
+
+  expect(response.status).toBe(404);
+  expect(globalThis.flintApiHandler.web).not.toBe(cached.web);
+  expect(globalThis.flintApiHandler.runtime).toBe(cached.runtime);
+  expect(disposed).toHaveBeenCalledTimes(1);
 });

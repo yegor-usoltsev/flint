@@ -125,13 +125,17 @@ export const createProject = Effect.fn("createProject")(function* (
 ) {
   const workspace = yield* requireWorkspace(actor, slug, "admin");
 
-  const id = yield* Db.transaction(insertProject(workspace.id, project));
+  const id = yield* Db.transaction(
+    Effect.tap(insertProject(workspace.id, project), (inserted) =>
+      inserted === null
+        ? Effect.void
+        : Db.afterCommit(projectChanged(workspace.id, inserted))
+    )
+  );
 
   if (id === null) {
     return yield* conflict("conflict", `Project key ${project.key} is taken`);
   }
-
-  yield* Db.afterCommit(projectChanged(workspace.id, id));
 
   return yield* getProject(actor, project.key);
 });

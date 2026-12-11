@@ -23,7 +23,7 @@ import { TriageHandlers } from "~/server/triage";
 import { WikiHandlers } from "~/server/wiki/http";
 import { WorkspacesHandlers } from "~/server/workspaces";
 
-const routes: { method: string; pattern: RegExp }[] = [];
+const routes: RegExp[] = [];
 
 HttpApi.reflect(FlintApi, {
   onEndpoint: ({ endpoint }) => {
@@ -34,16 +34,13 @@ HttpApi.reflect(FlintApi, {
       )
       .join("/");
 
-    routes.push({
-      method: endpoint.method,
-      pattern: new RegExp(`^${source}/?$`, "u"),
-    });
+    routes.push(new RegExp(`^${source}/?$`, "u"));
   },
   onGroup: constVoid,
 });
 
 export const ownsPath = (pathname: string) =>
-  routes.some(({ pattern }) => pattern.test(pathname));
+  routes.some((pattern) => pattern.test(pathname));
 
 const envelope = (status: number, code: string, message: string) =>
   HttpServerResponse.jsonUnsafe({ error: { code, message } }, { status });
@@ -91,9 +88,12 @@ const makeWebHandler = (runtime: ServerRuntime) =>
   );
 
 interface Holder {
+  module: symbol;
   runtime: ServerRuntime;
   web: ReturnType<typeof makeWebHandler>;
 }
+
+const thisModule = Symbol("flint/http/handler");
 
 declare global {
   var flintApiHandler: Holder | undefined;
@@ -103,13 +103,13 @@ const webHandler = async () => {
   const runtime = await startServerRuntime();
   const current = globalThis.flintApiHandler;
 
-  if (current?.runtime === runtime) {
+  if (current?.runtime === runtime && current.module === thisModule) {
     return current.web;
   }
 
   const web = makeWebHandler(runtime);
 
-  globalThis.flintApiHandler = { runtime, web };
+  globalThis.flintApiHandler = { module: thisModule, runtime, web };
   void current?.web.dispose();
 
   return web;
@@ -133,11 +133,21 @@ const withWikiPath = (request: Request) => {
   return new Request(url, request);
 };
 
+const withEnvelope = (request: Request, response: Response) =>
+  response.status === 404 &&
+  request.method !== "HEAD" &&
+  !response.headers.has("content-type")
+    ? Response.json(
+        { error: { code: "not_found", message: "No such API endpoint" } },
+        { status: 404 }
+      )
+    : response;
+
 export const handleApi = async (request: Request) => {
   const web = await webHandler();
 
   return await finishResponse(
     request,
-    await web.handler(withWikiPath(request))
+    withEnvelope(request, await web.handler(withWikiPath(request)))
   );
 };

@@ -46,3 +46,21 @@ test("shutdown of the process runtime is idempotent and closes the pool the old 
     runtime: "rejected",
   });
 });
+
+test("shutdown returns at its deadline even when a fiber refuses to stop", () => {
+  const child = Bun.spawnSync(
+    [
+      "bun",
+      path.join(
+        import.meta.dir,
+        "../../test/fixtures/runtime-shutdown-deadline.ts"
+      ),
+    ],
+    { env: process.env, stderr: "pipe", stdout: "pipe" }
+  );
+
+  expect(child.exitCode).toBe(0);
+  expect(
+    JSON.parse(child.stdout.toString().trim().split("\n").at(-1) ?? "")
+  ).toEqual({ withinDeadline: true });
+});

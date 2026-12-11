@@ -1,4 +1,4 @@
-import { Cause, Effect } from "effect";
+import { Effect } from "effect";
 import type { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
@@ -25,6 +25,7 @@ import { Db, onUniqueViolation, sql } from "~/server/db/db";
 import { addDemoData, insertDemoProject } from "~/server/demo-data.server";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
+import { Storage } from "~/server/storage/storage";
 
 const defaultLabels = [
   { color: "red", name: "Bug" },
@@ -116,6 +117,27 @@ const insertLabels = Effect.fn("insertLabels")(function* (workspaceId: string) {
   `;
 });
 
+const discardUnreferenced = Effect.fn("discardUnreferenced")(
+  function* (prefix: string) {
+    const storage = yield* Storage;
+    const db = yield* Db;
+    const { objects } = yield* storage.list({ maxKeys: 1000, prefix });
+    const keys = objects.map((object) => object.key);
+
+    const referenced = yield* db<{ storageKey: string }>`
+      select storage_key as "storageKey" from attachments
+      where storage_key = any(${sql.array(keys, "text")})
+    `;
+
+    const kept = new Set(referenced.map((row) => row.storageKey));
+
+    yield* deleteStoredObjects(keys.filter((key) => !kept.has(key)));
+  },
+  Effect.catchCause((cause) =>
+    Effect.logError("Discarding uploads failed", cause)
+  )
+);
+
 export const createWorkspace = Effect.fn("createWorkspace")(function* (
   actor: Actor,
   { color = "indigo", demo = false, name, slug }: CreateWorkspace
@@ -128,7 +150,7 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
 
   const id = Bun.randomUUIDv7();
 
-  const demoKey = yield* Db.transaction(
+  yield* Db.transaction(
     Effect.gen(function* () {
       const db = yield* Db;
 
@@ -149,20 +171,17 @@ export const createWorkspace = Effect.fn("createWorkspace")(function* (
       `;
       yield* insertLabels(id);
 
-      return demo ? yield* insertDemoProject(id, name) : null;
-    })
-  );
+      if (demo) {
+        const key = yield* insertDemoProject(id, name);
 
-  if (demoKey !== null) {
-    yield* addDemoData(actor, slug, demoKey).pipe(
-      Effect.catchCause((cause) =>
-        Effect.andThen(
-          Effect.ignore(deleteWorkspace(actor, slug)),
-          Effect.die(Cause.squash(cause))
-        )
-      )
-    );
-  }
+        yield* addDemoData(actor, slug, key).pipe(Effect.orDie);
+      }
+
+      return id;
+    })
+  ).pipe(
+    Effect.onError(() => (demo ? discardUnreferenced(`${id}/`) : Effect.void))
+  );
 
   return yield* requireWorkspace(actor, slug);
 });
@@ -173,18 +192,22 @@ export const updateWorkspace = Effect.fn("updateWorkspace")(function* (
   changes: UpdateWorkspace
 ) {
   const workspace = yield* requireWorkspace(actor, slug, "admin");
-  const db = yield* Db;
 
-  yield* db`
-    update workspaces set
-      name = coalesce(${changes.name ?? null}, name),
-      slug = coalesce(${changes.slug ?? null}, slug),
-      color = coalesce(${changes.color ?? null}, color),
-      updated_at = now()
-    where id = ${workspace.id}
-  `.pipe(onUniqueViolation(() => slugTaken(changes.slug ?? slug)));
+  yield* Db.transaction(
+    Effect.gen(function* () {
+      const db = yield* Db;
 
-  yield* Db.afterCommit(workspaceChanged(workspace.id));
+      yield* db`
+        update workspaces set
+          name = coalesce(${changes.name ?? null}, name),
+          slug = coalesce(${changes.slug ?? null}, slug),
+          color = coalesce(${changes.color ?? null}, color),
+          updated_at = now()
+        where id = ${workspace.id}
+      `;
+      yield* Db.afterCommit(workspaceChanged(workspace.id));
+    })
+  ).pipe(onUniqueViolation(() => slugTaken(changes.slug ?? slug)));
 
   return yield* requireWorkspace(actor, changes.slug ?? slug);
 });

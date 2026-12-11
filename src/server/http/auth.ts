@@ -17,6 +17,7 @@ import {
   issueMessage,
   TooLarge,
   Unauthorized,
+  UnsupportedMediaType,
 } from "~/contract/errors";
 import { Config } from "~/server/config";
 import { Db } from "~/server/db/db";
@@ -168,6 +169,12 @@ const tooLarge = new TooLarge({
   message: "Request body is too large",
 });
 
+const unsupportedMediaType = (request: HttpServerRequest.HttpServerRequest) =>
+  new UnsupportedMediaType({
+    code: "unsupported_media_type",
+    message: `Content-Type ${request.headers["content-type"] ?? "(none)"} is not supported here`,
+  });
+
 const tooLargeBody = (cause: Cause.Cause<unknown>) =>
   cause.reasons.some(
     (reason) =>
@@ -235,13 +242,23 @@ export const AuthenticationLive = Layer.effect(
           Effect.catchTag("SqlError", (error) => Effect.die(error))
         );
 
-        return yield* httpEffect.pipe(
+        const handled = httpEffect.pipe(
           Effect.provideService(CurrentActor, actor),
           Effect.provideService(
             HttpIncomingMessage.MaxBodySize,
             ByteSize.bytes(maxJsonBytes)
           )
         );
+
+        const response = yield* safeMethods.has(request.method)
+          ? handled
+          : Effect.uninterruptible(handled);
+
+        if (response.status === 415) {
+          return yield* unsupportedMediaType(request);
+        }
+
+        return response;
       }).pipe(Effect.catchCause(toApiFailure));
   })
 );

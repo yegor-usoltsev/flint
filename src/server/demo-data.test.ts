@@ -5,15 +5,19 @@ import { Effect } from "effect";
 import { db } from "~/server/db.server";
 import { Db } from "~/server/db/db";
 import { insertDemoProject } from "~/server/demo-data.server";
+// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on createIssue needs the module namespace.
+import * as issuesWrite from "~/server/issues/write";
 import { s3 } from "~/server/s3.server";
 
 import {
+  appRequest,
   createUser,
+  fetchApi,
   resetDatabase,
   sendApi,
   sessionCookieFor,
 } from "../../test/helpers";
-import { runTest } from "../../test/runtime";
+import { lockTable, runTest } from "../../test/runtime";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -188,4 +192,66 @@ test("a taken slug creates nothing more, and a failed seed leaves no workspace",
   `;
 
   expect(left?.count).toBe(0);
+});
+
+test("a seed that fails after its uploads leaves neither the workspace nor its files", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+  const keys: string[] = [];
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    keys.push(key);
+
+    return await write(key, ...rest);
+  });
+  spyOn(issuesWrite, "createIssue").mockImplementation(() =>
+    Effect.die(new Error("seed failed"))
+  );
+
+  expect(await create(alice, "globex", "Globex")).toMatchObject({
+    status: 500,
+  });
+
+  mock.restore();
+
+  const [left] = await db<{ count: number }[]>`
+    select count(*)::int as count from workspaces where slug = 'globex'
+  `;
+
+  expect(left?.count).toBe(0);
+  expect(keys).toHaveLength(4);
+  expect(
+    await Promise.all(keys.map(async (key) => await s3.exists(key)))
+  ).toEqual([false, false, false, false]);
+});
+
+test("a client that disconnects while demo data is seeded still gets a complete workspace", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+  const issues = await lockTable("issues");
+  const controller = new AbortController();
+
+  const pending = fetchApi(
+    appRequest("/api/v1/workspaces", {
+      body: JSON.stringify({ demo: true, name: "Acme Corp", slug: "acme" }),
+      headers: {
+        "content-type": "application/json",
+        cookie: alice,
+        "sec-fetch-site": "same-origin",
+      },
+      method: "POST",
+      signal: controller.signal,
+    })
+  );
+
+  await issues.blocked();
+  controller.abort();
+  await issues.release();
+  await pending;
+
+  const { files, issues: seeded, pages, projects } = await contentOf("acme");
+
+  expect(projects).toHaveLength(1);
+  expect(seeded).toHaveLength(5);
+  expect(pages).toHaveLength(1);
+  expect(files).toBe(4);
 });

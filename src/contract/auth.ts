@@ -25,6 +25,7 @@ export class Authentication extends HttpApiMiddleware.Service<
     errors.Forbidden,
     errors.Conflict,
     errors.TooLarge,
+    errors.UnsupportedMediaType,
     errors.Internal,
   ],
 }) {}

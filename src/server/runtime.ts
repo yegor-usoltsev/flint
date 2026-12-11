@@ -1,4 +1,4 @@
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Duration, Effect, Layer, ManagedRuntime } from "effect";
 
 import { Config } from "~/server/config";
 import type { ConfigError } from "~/server/config";
@@ -47,26 +47,22 @@ const holder = globalThis.flintRuntime;
 export const appRuntime = (): AppRuntime =>
   (holder.core ??= makeRuntime(CoreLayer));
 
-const shutdownTimeout = "10 seconds";
+export const shutdown = async (timeout: Duration.Input = "10 seconds") => {
+  const { core, server } = holder;
 
-export const shutdown = async () => {
   holder.shutdown ??= Effect.runPromise(
-    Effect.gen(function* () {
-      const { core, server } = holder;
-
-      if (server !== null) {
-        yield* server.disposeEffect;
-      }
-
-      if (core !== null) {
-        yield* core.disposeEffect;
-      }
+    Effect.promise(async () => {
+      await server?.dispose();
+      await core?.dispose();
     }).pipe(
-      Effect.timeoutOption(shutdownTimeout),
+      Effect.timeoutOption(timeout),
       Effect.tap((done) =>
         Effect.sync(() => {
           if (done._tag === "None") {
-            log.warn({ timeout: shutdownTimeout }, "Shutdown timed out");
+            log.warn(
+              { timeout: Duration.format(Duration.fromInputUnsafe(timeout)) },
+              "Shutdown timed out"
+            );
           }
         })
       ),

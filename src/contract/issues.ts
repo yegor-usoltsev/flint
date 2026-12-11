@@ -6,7 +6,10 @@ import { errors } from "~/contract/errors";
 import {
   booleanParam,
   list,
+  normalizedText,
+  requiredText,
   TimestampSchema,
+  trimmed,
   UserRefSchema,
   uuid,
   wholeNumberParam,
@@ -164,17 +167,7 @@ export const IssueFieldSchema = Schema.Literals([
   "title",
 ]);
 
-export const TitleSchema = Schema.String.annotate({
-  message: "Title must be text",
-}).pipe(
-  Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
-  Schema.check(
-    Schema.isNonEmpty({ message: "Title is required" }),
-    Schema.isMaxLength(500, {
-      message: "Title must be at most 500 characters",
-    })
-  )
-);
+export const TitleSchema = requiredText("Title", 500);
 
 export const DescriptionSchema = Schema.String.annotate({
   message: "Description must be text",
@@ -283,13 +276,12 @@ const filterFields = {
     )
   ),
   q: Schema.optional(
-    Schema.String.pipe(
-      Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
-      Schema.check(
-        Schema.isMaxLength(200, {
-          message: "The search text must be at most 200 characters",
-        })
-      )
+    normalizedText(
+      "The search text must be text",
+      trimmed,
+      Schema.isMaxLength(200, {
+        message: "The search text must be at most 200 characters",
+      })
     )
   ),
   status: filter("status"),

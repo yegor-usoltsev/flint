@@ -1,4 +1,4 @@
-import { Schema, SchemaTransformation } from "effect";
+import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
 import { errors } from "~/contract/errors";
@@ -6,6 +6,7 @@ import {
   booleanParam,
   ColorSchema,
   list,
+  normalizedText,
   requiredKey,
   requiredText,
   StatusCategorySchema,
@@ -49,16 +50,12 @@ export const ProjectDetailSchema = Schema.Struct({
 
 const ProjectNameSchema = requiredText("Name", 60);
 
-export const ProjectKeySchema = Schema.String.annotate({
-  message: "Key must be text",
-}).pipe(
-  Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
-  Schema.decodeTo(Schema.String, SchemaTransformation.toUpperCase()),
-  Schema.check(
-    Schema.isPattern(/^\s*[A-Z][A-Z0-9]{1,4}\s*$/iu, {
-      message: "Key must be 2-5 letters or digits, starting with a letter",
-    })
-  )
+export const ProjectKeySchema = normalizedText(
+  "Key must be text",
+  (key) => key.trim().toUpperCase(),
+  Schema.isPattern(/^[A-Z][A-Z0-9]{1,4}$/u, {
+    message: "Key must be 2-5 letters or digits, starting with a letter",
+  })
 );
 
 export const CreateProjectSchema = Schema.Struct({

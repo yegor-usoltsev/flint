@@ -1,4 +1,4 @@
-import { Schema, SchemaTransformation } from "effect";
+import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
 import { UploadPayloadSchema } from "~/contract/attachments";
@@ -6,6 +6,7 @@ import { errors } from "~/contract/errors";
 import {
   ColorSchema,
   list,
+  normalizedText,
   requiredKey,
   requiredText,
   RoleSchema,
@@ -29,23 +30,16 @@ export const WorkspaceSchema = Schema.Struct({
 
 const WorkspaceNameSchema = requiredText("Name", 60);
 
-export const SlugSchema = Schema.String.annotate({
-  message: "Slug must be text",
-}).pipe(
-  Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
-  Schema.decodeTo(Schema.String, SchemaTransformation.toLowerCase()),
-  Schema.check(
-    Schema.isPattern(/^\s*[a-z0-9]+(?:-[a-z0-9]+)*\s*$/iu, {
-      message: "Slug must be lowercase letters, digits and single dashes",
-    }),
-    Schema.isMaxLength(40, { message: "Slug must be at most 40 characters" }),
-    Schema.makeFilter(
-      (slug: string) => !reservedSlugs.has(slug.trim().toLowerCase()),
-      {
-        message: "This slug is reserved",
-      }
-    )
-  )
+export const SlugSchema = normalizedText(
+  "Slug must be text",
+  (slug) => slug.trim().toLowerCase(),
+  Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, {
+    message: "Slug must be lowercase letters, digits and single dashes",
+  }),
+  Schema.isMaxLength(40, { message: "Slug must be at most 40 characters" }),
+  Schema.makeFilter((slug: string) => !reservedSlugs.has(slug), {
+    message: "This slug is reserved",
+  })
 );
 
 export const CreateWorkspaceSchema = Schema.Struct({

@@ -106,7 +106,7 @@ const deleteIssues = Effect.fn("deleteIssues")(function* (
   yield* afterPurge("issue", row);
 
   return row?.items.length ?? 0;
-});
+}, Db.transaction);
 
 export const purgeIssue = Effect.fn("purgeIssue")(function* (
   actor: Actor,
@@ -158,15 +158,9 @@ export const purgePage = Effect.fn("purgePage")(function* (
       pageChanged(page.workspaceId, pageId)
     )
   );
-});
+}, Db.transaction);
 
-export const purgeTrash = Effect.fn("purgeTrash")(function* (before?: Date) {
-  const { trashRetentionDays } = yield* Config;
-
-  const cutoff =
-    before ?? new Date(Date.now() - trashRetentionDays * 24 * 60 * 60 * 1000);
-
-  const issues = yield* deleteIssues(null, cutoff);
+const deletePages = Effect.fn("deletePages")(function* (cutoff: Date) {
   const db = yield* Db;
 
   const [pages] = yield* db<Purged>`
@@ -189,7 +183,18 @@ export const purgeTrash = Effect.fn("purgeTrash")(function* (before?: Date) {
 
   yield* afterPurge("wiki", pages);
 
-  const result = { issues, pages: pages?.items.length ?? 0 };
+  return pages?.items.length ?? 0;
+}, Db.transaction);
+
+export const purgeTrash = Effect.fn("purgeTrash")(function* (before?: Date) {
+  const { trashRetentionDays } = yield* Config;
+
+  const cutoff =
+    before ?? new Date(Date.now() - trashRetentionDays * 24 * 60 * 60 * 1000);
+
+  const issues = yield* deleteIssues(null, cutoff);
+  const pages = yield* deletePages(cutoff);
+  const result = { issues, pages };
 
   yield* Effect.logInfo("Trash purged", result);
 

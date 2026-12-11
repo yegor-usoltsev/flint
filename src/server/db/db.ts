@@ -1,6 +1,15 @@
 import { SQL } from "bun";
 import type { TransactionSQL } from "bun";
-import { Context, Data, Effect, Exit, Layer, Option, Schema } from "effect";
+import {
+  Context,
+  Data,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Schema,
+  Semaphore,
+} from "effect";
 
 import { Config } from "~/server/config";
 
@@ -67,8 +76,32 @@ type Hook = Effect.Effect<void, unknown>;
 interface Frame {
   ended: boolean;
   readonly hooks: Hook[];
+  readonly lock: Semaphore.Semaphore;
   readonly tx: TransactionSQL;
 }
+
+const HeldFrames = Context.Reference<ReadonlySet<Frame>>(
+  "flint/Db/HeldFrames",
+  {
+    defaultValue: () => new Set(),
+  }
+);
+
+const exclusive =
+  (frame: Frame | undefined) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    frame === undefined
+      ? effect
+      : Effect.flatMap(HeldFrames, (held) =>
+          held.has(frame) ? effect : Semaphore.withPermit(frame.lock, effect)
+        );
+
+const holding =
+  (frame: Frame) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(HeldFrames, (held) =>
+      Effect.provideService(effect, HeldFrames, new Set([...held, frame]))
+    );
 
 export interface Database {
   <Row = never>(
@@ -130,14 +163,16 @@ const runQuery = async <Row>(
 const query =
   (client: SQL, frame: Frame | undefined) =>
   <Row>(strings: TemplateStringsArray, ...values: unknown[]) =>
-    Effect.suspend(() =>
-      frame?.ended === true
-        ? escaped()
-        : Effect.tryPromise({
-            catch: toSqlError,
-            try: async (signal) =>
-              await runQuery<Row>(client, strings, values, signal),
-          })
+    exclusive(frame)(
+      Effect.suspend(() =>
+        frame?.ended === true
+          ? escaped()
+          : Effect.tryPromise({
+              catch: toSqlError,
+              try: async (signal) =>
+                await runQuery<Row>(client, strings, values, signal),
+            })
+      )
     );
 
 const rollback = new Error("Flint rolled the transaction back");
@@ -199,7 +234,12 @@ const openTransaction = <A, E, R>(
         return yield* Effect.failCause(ready.cause);
       }
 
-      const frame: Frame = { ended: false, hooks: [], tx: ready.value };
+      const frame: Frame = {
+        ended: false,
+        hooks: [],
+        lock: Semaphore.makeUnsafe(1),
+        tx: ready.value,
+      };
 
       const exit = yield* Effect.exit(
         restore(Effect.provideService(effect, Db, bind(frame)))
@@ -242,17 +282,19 @@ const transactionDb = (frame: Frame): Database =>
         return Effect.void;
       }),
     transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.suspend(() =>
-        frame.ended
-          ? escaped()
-          : openTransaction(
-              async (body) => {
-                await frame.tx.savepoint(body);
-              },
-              effect,
-              transactionDb,
-              joinHooks(frame)
-            )
+      exclusive(frame)(
+        Effect.suspend(() =>
+          frame.ended
+            ? escaped()
+            : openTransaction(
+                async (body) => {
+                  await frame.tx.savepoint(body);
+                },
+                holding(frame)(effect),
+                transactionDb,
+                joinHooks(frame)
+              )
+        )
       ),
   });
 

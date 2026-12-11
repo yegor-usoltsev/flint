@@ -1,9 +1,15 @@
-import { Schema, SchemaTransformation } from "effect";
+import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import { errors } from "~/contract/errors";
 import { IssueSummarySchema } from "~/contract/issues";
-import { list, TimestampSchema, wholeNumberParam } from "~/contract/schemas";
+import {
+  list,
+  normalizedText,
+  TimestampSchema,
+  trimmed,
+  wholeNumberParam,
+} from "~/contract/schemas";
 
 export const IssueHitSchema = Schema.Struct({
   ...IssueSummarySchema.fields,
@@ -31,14 +37,13 @@ export const SearchQuerySchema = Schema.Struct({
       message: "mode must be fts or hybrid",
     })
   ),
-  q: Schema.String.annotate({ message: "Enter something to search for" }).pipe(
-    Schema.decodeTo(Schema.String, SchemaTransformation.trim()),
-    Schema.check(
-      Schema.isNonEmpty({ message: "Enter something to search for" }),
-      Schema.isMaxLength(200, {
-        message: "The search text must be at most 200 characters",
-      })
-    )
+  q: normalizedText(
+    "Enter something to search for",
+    trimmed,
+    Schema.isNonEmpty({ message: "Enter something to search for" }),
+    Schema.isMaxLength(200, {
+      message: "The search text must be at most 200 characters",
+    })
   ),
   type: Schema.optional(
     Schema.Literals(["all", "issues", "wiki"]).annotate({

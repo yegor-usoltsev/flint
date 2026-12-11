@@ -24,7 +24,7 @@ import {
 } from "~/server/access";
 import { deleteStoredObjects, publishEvent } from "~/server/bridge";
 import { Config } from "~/server/config";
-import { Db, jsonDates, sql } from "~/server/db/db";
+import { Db, jsonDates, SqlError, sql } from "~/server/db/db";
 import { withActor } from "~/server/http/actor";
 import type { GroupLayer } from "~/server/http/actor";
 import { imageSides, normalizeImage, normalizedTypes } from "~/server/images";
@@ -284,13 +284,11 @@ export const listAttachments = Effect.fn("listAttachments")(function* (
 
 const logoError = () => invalid("A logo must be a JPEG, PNG or WebP image");
 
-const storeAttachment = Effect.fn("storeAttachment")(function* (
+const prepareUpload = Effect.fn("prepareUpload")(function* (
   actor: Actor,
   attachmentTarget: AttachmentTarget,
   request: HttpServerRequest.HttpServerRequest
 ) {
-  const db = yield* Db;
-  const storage = yield* Storage;
   const target = yield* findTarget(actor, attachmentTarget);
 
   if (target.issueId !== null) {
@@ -322,27 +320,51 @@ const storeAttachment = Effect.fn("storeAttachment")(function* (
     return yield* logoError();
   }
 
+  return { body, contentType, filename, id, key, size, target };
+});
+
+const saveUpload = Effect.fn("saveUpload")(function* (
+  actor: Actor,
+  {
+    body,
+    contentType,
+    filename,
+    id,
+    key,
+    size,
+    target,
+  }: Effect.Success<ReturnType<typeof prepareUpload>>
+) {
+  const storage = yield* Storage;
+
   yield* storage
     .put(key, body, { type: contentType })
     .pipe(Effect.catch(Effect.die));
 
-  yield* db`
-    insert into attachments (
-      id, workspace_id, issue_id, wiki_page_id, uploader_id, storage_key,
-      filename, content_type, size_bytes
-    ) values (
-      ${id}, ${target.workspaceId}, ${target.issueId}, ${target.pageId},
-      ${actor.userId}, ${key}, ${filename}, ${contentType}, ${size}
-    )
-  `.pipe(
-    Effect.onError(() => deleteStoredObjects([key])),
+  yield* Db.transaction(
+    Effect.gen(function* () {
+      const db = yield* Db;
+
+      yield* db`
+        insert into attachments (
+          id, workspace_id, issue_id, wiki_page_id, uploader_id, storage_key,
+          filename, content_type, size_bytes
+        ) values (
+          ${id}, ${target.workspaceId}, ${target.issueId}, ${target.pageId},
+          ${actor.userId}, ${key}, ${filename}, ${contentType}, ${size}
+        )
+      `.pipe(Effect.onError(() => deleteStoredObjects([key])));
+
+      yield* Db.afterCommit(notifyChange(target, id));
+    })
+  ).pipe(
     Effect.catchIf(
-      (error) => error.errno === "23503",
+      (error) => error instanceof SqlError && error.errno === "23503",
       () => notFound(target.issueId === null ? "Wiki page" : "Issue")
     )
   );
 
-  yield* notifyChange(target, id);
+  const db = yield* Db;
 
   const [attachment] = yield* db<Attachment>`
     select ${attachmentColumns}
@@ -357,30 +379,42 @@ const storeAttachment = Effect.fn("storeAttachment")(function* (
   return jsonDates(attachment);
 });
 
-export const uploadAttachment = Effect.fn("uploadAttachment")(function* (
+const upload = Effect.fn("upload")(function* (
   actor: Actor,
   attachmentTarget: AttachmentTarget,
-  request: HttpServerRequest.HttpServerRequest
+  request: HttpServerRequest.HttpServerRequest,
+  fromClient: boolean
 ) {
   const { uploadsPerUser } = yield* Config;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      yield* uploading.take(
-        actor.userId,
-        uploadsPerUser,
-        new RateLimited({
-          code: "rate_limited",
-          message: `Up to ${uploadsPerUser} uploads run at once; wait for one to finish`,
-        })
+      const read = Effect.andThen(
+        uploading.take(
+          actor.userId,
+          uploadsPerUser,
+          new RateLimited({
+            code: "rate_limited",
+            message: `Up to ${uploadsPerUser} uploads run at once; wait for one to finish`,
+          })
+        ),
+        bodySlots.withPermits(1)(
+          prepareUpload(actor, attachmentTarget, request)
+        )
       );
 
-      return yield* bodySlots.withPermits(1)(
-        storeAttachment(actor, attachmentTarget, request)
-      );
+      const prepared = yield* fromClient ? Effect.interruptible(read) : read;
+
+      return yield* saveUpload(actor, prepared);
     })
   );
 });
+
+export const uploadAttachment = (
+  actor: Actor,
+  target: AttachmentTarget,
+  request: HttpServerRequest.HttpServerRequest
+) => upload(actor, target, request, true);
 
 export const uploadFile = Effect.fn("uploadFile")(function* (
   actor: Actor,
@@ -396,7 +430,7 @@ export const uploadFile = Effect.fn("uploadFile")(function* (
     async () => await new Response(form).blob()
   );
 
-  return yield* uploadAttachment(
+  return yield* upload(
     actor,
     target,
     HttpServerRequest.fromWeb(
@@ -408,7 +442,8 @@ export const uploadFile = Effect.fn("uploadFile")(function* (
         },
         method: "POST",
       })
-    )
+    ),
+    false
   );
 });
 
@@ -453,16 +488,25 @@ export const deleteAttachment = Effect.fn("deleteAttachment")(function* (
   actor: Actor,
   id: string
 ) {
-  const db = yield* Db;
   const file = yield* findFile(actor, id);
 
   if (file.issueId === null && file.pageId === null) {
     yield* requireRole(file.role, "admin");
   }
 
-  yield* db`delete from attachments where id = ${id}`;
-  yield* deleteStoredObjects([file.storageKey]);
-  yield* notifyChange(file, id);
+  yield* Db.transaction(
+    Effect.gen(function* () {
+      const db = yield* Db;
+
+      yield* db`delete from attachments where id = ${id}`;
+      yield* Db.afterCommit(
+        Effect.andThen(
+          deleteStoredObjects([file.storageKey]),
+          notifyChange(file, id)
+        )
+      );
+    })
+  );
 });
 
 export const AttachmentsHandlers: GroupLayer<"attachments"> =

@@ -169,3 +169,91 @@ test("web and CLI clients send FormData bodies as multipart", async () => {
     url: "http://flint.test/api/v1/workspaces/acme/logo",
   });
 });
+
+const padded = (text: string) => `  ${text}  `;
+
+const rejection = (error: Error) => error;
+
+const sentPayload = async ([input, init]: Parameters<typeof fetch>) => {
+  if (init?.body === undefined || init.body === null) {
+    const url = input instanceof Request ? input.url : String(input);
+
+    return Object.fromEntries(new URL(url).searchParams);
+  }
+
+  const parsed: unknown = JSON.parse(await new Response(init.body).text());
+
+  return parsed;
+};
+
+test("the typed client accepts what the server accepts after normalizing, and sends it normalized", async () => {
+  const spy = spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}));
+
+  const calls = [
+    flint((client) =>
+      client.labels.create({
+        params: { slug: "acme" },
+        payload: { color: "blue", name: padded("x".repeat(40)) },
+      })
+    ),
+    flint((client) =>
+      client.workspaces.create({
+        payload: { name: padded("Acme"), slug: padded("Acme-Team") },
+      })
+    ),
+    flint((client) =>
+      client.projects.create({
+        params: { slug: "acme" },
+        payload: { color: "blue", key: padded("eng"), name: "Eng" },
+      })
+    ),
+    flint((client) =>
+      client.members.add({
+        params: { slug: "acme" },
+        payload: { username: padded("@alice") },
+      })
+    ),
+    flint((client) =>
+      client.issues.create({
+        params: { key: "ENG" },
+        payload: { title: padded("t".repeat(500)) },
+      })
+    ),
+    flint((client) =>
+      client.search.search({
+        params: { slug: "acme" },
+        query: { q: padded("q".repeat(200)) },
+      })
+    ),
+  ];
+
+  await Promise.all(calls.map(async (call) => await call.catch(() => null)));
+
+  const sent = await Promise.all(spy.mock.calls.map(sentPayload));
+
+  spy.mockRestore();
+
+  expect(sent).toEqual([
+    { color: "blue", name: "x".repeat(40) },
+    { name: "Acme", slug: "acme-team" },
+    { color: "blue", key: "ENG", name: "Eng" },
+    { username: "alice" },
+    { title: "t".repeat(500) },
+    { q: "q".repeat(200) },
+  ]);
+
+  const tooLong = await flint((client) =>
+    client.labels.create({
+      params: { slug: "acme" },
+      payload: { color: "blue", name: padded("x".repeat(41)) },
+    })
+  )
+    .then(() => null)
+    .catch(rejection);
+
+  expect(tooLong).toMatchObject({
+    code: "invalid_request",
+    message: "Name must be at most 40 characters",
+    status: 400,
+  });
+});

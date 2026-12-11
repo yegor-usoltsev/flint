@@ -5,6 +5,7 @@ import { errors } from "~/contract/errors";
 import { SortKeySchema } from "~/contract/issues";
 import {
   list,
+  normalizedText,
   requiredKey,
   requiredText,
   TimestampSchema,
@@ -56,19 +57,16 @@ export const WikiRevisionSchema = Schema.Struct({
   body: Schema.String,
 });
 
-export const WikiPathSchema = Schema.String.annotate({
-  message: "Path must be text",
-}).pipe(
-  Schema.decodeTo(Schema.String, SchemaTransformation.toLowerCase()),
-  Schema.check(
-    Schema.isMaxLength(maxWikiPath, {
-      message: `Path must be at most ${maxWikiPath} characters`,
-    }),
-    Schema.isPattern(/^[a-z0-9][\w.-]*(?:\/[a-z0-9][\w.-]*)*$/iu, {
-      message:
-        "Path must be segments of letters, digits, '.', '_' or '-' separated by '/'",
-    })
-  )
+export const WikiPathSchema = normalizedText(
+  "Path must be text",
+  (path) => path.toLowerCase(),
+  Schema.isMaxLength(maxWikiPath, {
+    message: `Path must be at most ${maxWikiPath} characters`,
+  }),
+  Schema.isPattern(/^[a-z0-9][\w.-]*(?:\/[a-z0-9][\w.-]*)*$/u, {
+    message:
+      "Path must be segments of letters, digits, '.', '_' or '-' separated by '/'",
+  })
 );
 
 const WikiTitleSchema = requiredText("Title", 200);

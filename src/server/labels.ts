@@ -73,28 +73,33 @@ export const createLabel = Effect.fn("createLabel")(function* (
   { color, name }: CreateLabel
 ) {
   const workspace = yield* requireWorkspace(actor, slug);
-  const db = yield* Db;
 
-  const [label] = yield* db<Label>`
-    insert into labels (id, workspace_id, name, color, position)
-    values (
-      ${Bun.randomUUIDv7()}, ${workspace.id}, ${name}, ${color},
-      (
-        select coalesce(max(position) + 1, 0) from labels
-        where workspace_id = ${workspace.id}
-      )
-    )
-    on conflict (workspace_id, lower(name)) do nothing
-    returning id, name, color
-  `;
+  return yield* Db.transaction(
+    Effect.gen(function* () {
+      const db = yield* Db;
 
-  if (label === undefined) {
-    return yield* nameTaken(name);
-  }
+      const [label] = yield* db<Label>`
+        insert into labels (id, workspace_id, name, color, position)
+        values (
+          ${Bun.randomUUIDv7()}, ${workspace.id}, ${name}, ${color},
+          (
+            select coalesce(max(position) + 1, 0) from labels
+            where workspace_id = ${workspace.id}
+          )
+        )
+        on conflict (workspace_id, lower(name)) do nothing
+        returning id, name, color
+      `;
 
-  yield* Db.afterCommit(labelChanged(workspace.id, label.id));
+      if (label === undefined) {
+        return yield* nameTaken(name);
+      }
 
-  return label;
+      yield* Db.afterCommit(labelChanged(workspace.id, label.id));
+
+      return label;
+    })
+  );
 });
 
 export const updateLabel = Effect.fn("updateLabel")(function* (
