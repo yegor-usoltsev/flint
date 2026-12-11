@@ -12,7 +12,9 @@
   <a href="https://hub.docker.com/r/yusoltsev/flint/tags"><img src="https://img.shields.io/docker/image-size/yusoltsev/flint?sort=semver&amp;arch=amd64" alt="Docker Image Size"></a>
 </p>
 
-<p align="center"><img src="assets/screenshots/issue.webp" width="500" alt="An issue in Flint with its pull request, branch, commit and passing CI check"></p>
+| Board | Issue with its pull request |
+| :-: | :-: |
+| ![The Engineering project as a board with Backlog, Todo, In Progress and In Review columns, cards with labels, priorities and assignees](assets/screenshots/board.webp) | ![An issue with its checklist, comments and the Gitea pull request, branch, commit and passing CI check in the Development panel](assets/screenshots/issue.webp) |
 
 Flint is a self-hosted issue tracker and Markdown wiki for teams on [Gitea](https://about.gitea.com). People sign in with their Gitea accounts, and any branch, commit or pull request that mentions `ENG-12` shows up on that issue with its CI checks. A CLI does everything the UI does, so coding agents can work in Flint too.
 
