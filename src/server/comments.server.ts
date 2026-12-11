@@ -17,7 +17,7 @@ import {
   lockIssue,
   recordEvents,
   selectIssue,
-} from "~/server/issues.server";
+} from "~/server/issues/legacy";
 import { publish } from "~/server/realtime.server";
 
 const BodySchema = v.pipe(

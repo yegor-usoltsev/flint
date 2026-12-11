@@ -12,6 +12,9 @@ import { hasPendingIssueWrites, writeIssue } from "~/lib/use-update-issue";
 
 import { memoryStorage } from "../../test/storage";
 
+const todo = "01a10000-0000-7000-8000-000000000001";
+const doing = "01a10000-0000-7000-8000-000000000002";
+
 const base: Issue = {
   assigneeId: null,
   canceledAt: null,
@@ -32,7 +35,7 @@ const base: Issue = {
   projectId: "p",
   pullRequestState: null,
   sortKey: "a0",
-  statusId: "todo",
+  statusId: todo,
   title: "One",
   updatedAt: "2026-01-01T00:00:00Z",
   version: 1,
@@ -154,7 +157,7 @@ describe("issue deletion", () => {
     const toasts = collectToasts();
 
     queryClient.setQueryData(["issues", "p"], [base]);
-    writeIssue(queryClient, base, { statusId: "doing" });
+    writeIssue(queryClient, base, { statusId: doing });
 
     const deleting = deleteIssues(queryClient, "acme", [base]);
 
@@ -176,7 +179,7 @@ describe("issue deletion", () => {
       "DELETE /api/v1/issues/ENG-1",
       "POST /api/v1/issues/ENG-1/restore",
     ]);
-    expect(server()).toMatchObject({ deletedAt: null, statusId: "doing" });
+    expect(server()).toMatchObject({ deletedAt: null, statusId: doing });
   });
 
   test("deleting an issue someone already deleted hides it without Undo or error", async () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-import { createIssue, deleteIssue, updateIssue } from "~/server/issues.server";
+import { createIssue, deleteIssue, updateIssue } from "~/server/issues/legacy";
 import { createLabel, listLabels, updateLabel } from "~/server/labels.server";
 import { addMember, listMembers } from "~/server/members.server";
 import {

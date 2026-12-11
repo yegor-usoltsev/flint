@@ -1,6 +1,5 @@
 import { expect, mock, spyOn, test } from "bun:test";
 
-import { Route as issuesRoute } from "~/routes/api/v1/projects/$key/issues";
 import { checkHealth } from "~/server/health.server";
 import { perMinute, roundRobin } from "~/server/limits.server";
 import { createProject } from "~/server/projects.server";
@@ -8,9 +7,9 @@ import { s3 } from "~/server/s3.server";
 import { createWorkspace } from "~/server/workspaces.server";
 
 import {
-  callApi,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
@@ -112,10 +111,7 @@ test("a JSON body over 4 MB is refused before parsing, and a label list over 100
   const auth = await sessionCookieFor(rootId);
 
   const post = async (body: { labelIds?: string[]; title: string }) =>
-    await callApi(issuesRoute, auth, "POST", "/api/v1/projects/ENG/issues", {
-      body,
-      params: { key: "ENG" },
-    });
+    await sendApi(auth, "POST", "/api/v1/projects/ENG/issues", { body });
 
   expect(await post({ title: "x".repeat(5 * 1024 * 1024) })).toMatchObject({
     body: { error: { code: "too_large" } },

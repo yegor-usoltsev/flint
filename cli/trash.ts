@@ -4,6 +4,7 @@ import type { TrashedPage } from "../src/lib/api-types.ts";
 import {
   action,
   call,
+  flint,
   confirm,
   localTime,
   readConfig,
@@ -77,9 +78,9 @@ const restoreItem = async (item: string): Promise<Output> => {
   const config = await readConfig();
 
   if (kindOf(item) === "issue") {
-    const issue = await call(config, "POST /issues/:issueKey/restore", {
-      params: { issueKey: item },
-    });
+    const issue = await flint(config, (client) =>
+      client.issues.restore({ params: { issueKey: item } })
+    );
 
     return { result: issue, text: () => `Restored ${issue.key}` };
   }

@@ -6,7 +6,7 @@ import { Route as restorePageRoute } from "~/routes/api/v1/wiki/$pageId/restore"
 import { Route as trashRoute } from "~/routes/api/v1/workspaces/$slug/trash";
 import { ApiError } from "~/server/api.server";
 import { db } from "~/server/db.server";
-import { createIssue, deleteIssue } from "~/server/issues.server";
+import { createIssue, deleteIssue } from "~/server/issues/legacy";
 import { addMember } from "~/server/members.server";
 import { createProject } from "~/server/projects.server";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- spyOn needs the module namespace.

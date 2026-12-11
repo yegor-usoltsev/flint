@@ -148,15 +148,29 @@ const setup = () => {
   return { fetched, queryClient, shown, was };
 };
 
+const activityEvent = {
+  actor: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  fromValue: null,
+  id: "e1",
+  kind: "title",
+  toValue: "New",
+  viaApi: false,
+  viaJev: false,
+};
+
 const serve = (answer: (path: string) => Response) => {
   const paths: string[] = [];
 
   spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(
       async (input: RequestInfo | URL) => {
-        const path = (
-          input instanceof Request ? input.url : input.toString()
-        ).replace("/api/v1", "");
+        const url = new URL(
+          input instanceof Request ? input.url : input.toString(),
+          "http://flint.test"
+        );
+
+        const path = `${url.pathname}${url.search}`.replace("/api/v1", "");
 
         paths.push(path);
 
@@ -189,7 +203,7 @@ test("an edit patches every cached copy and refetches no list", async () => {
   shown(["workspaces", "acme", "labels"], []);
   shown(["timeline", "1"], timeline);
 
-  const paths = serve(() => Response.json([{ id: "e1" }]));
+  const paths = serve(() => Response.json([activityEvent]));
 
   await applyEvents(queryClient, "acme", [
     edited(row("1", { priority: 2, title: "New", version: 2 }), [
@@ -215,7 +229,7 @@ test("an edit patches every cached copy and refetches no list", async () => {
   );
   expect(queryClient.getQueryData(["timeline", "1"])).toEqual({
     comments: timeline.comments,
-    events: [{ id: "e1" }],
+    events: [activityEvent],
   });
 });
 
@@ -268,7 +282,7 @@ test("a scheduled activity load keeps the answer of the one in flight", async ()
   await applyEvents(queryClient, "acme", [
     edited(row("1", { title: "3", version: 3 }), ["title"]),
   ]);
-  slow.resolve(Response.json([{ id: "e1" }]));
+  slow.resolve(Response.json([activityEvent]));
   await first;
   expect(queryClient.getQueryData(["timeline", "1"])).toMatchObject({
     events: [{ id: "e1" }],

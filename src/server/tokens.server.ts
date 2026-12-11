@@ -39,7 +39,7 @@ const withinActor = (actor: Actor) => db`
       t.restricted and not exists (
         select 1 from api_token_workspaces a
         where a.token_id = t.id
-          and a.workspace_id <> all(${db.array(actor.workspaceIds ?? [], "uuid")})
+          and a.workspace_id <> all(${db.array([...(actor.workspaceIds ?? [])], "uuid")})
       )
     )
   )

@@ -1,5 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 
+import { HttpApiClient } from "effect/http-api";
+
+import { FlintApi } from "~/contract/api";
 import { api, isNotFound, request } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
 import { endpointPath } from "~/lib/endpoints";
@@ -13,10 +16,10 @@ test("typed queries reach the URL", () => {
     query: { mode: "fts", q: "login" },
   };
 
-  const issues: RequestOptions<"GET /projects/:key/issues"> = {
+  const issues = HttpApiClient.urlBuilder(FlintApi).issues.listProject({
     params: { key: "ENG" },
     query: { label: ["bug", "ui"], status: ["todo"] },
-  };
+  });
 
   expect(
     endpointPath("GET /workspaces/:slug/search", search.params, search.query)
@@ -24,9 +27,9 @@ test("typed queries reach the URL", () => {
     method: "GET",
     path: "/workspaces/acme/search?mode=fts&q=login",
   });
-  expect(
-    endpointPath("GET /projects/:key/issues", issues.params, issues.query).path
-  ).toBe("/projects/ENG/issues?label=bug&label=ui&status=todo");
+  expect(issues).toBe(
+    "/api/v1/projects/ENG/issues?label=bug&label=ui&status=todo"
+  );
 });
 
 test("dot segments never reach a request path", () => {

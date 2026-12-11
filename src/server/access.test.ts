@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
+import { constVoid } from "effect/Function";
+import type { HttpApiGroup } from "effect/http-api";
+import { HttpApi } from "effect/http-api";
+
+import { FlintApi } from "~/contract/api";
 import type { Endpoint } from "~/lib/endpoints";
 import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmentId";
 import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as activityRoute } from "~/routes/api/v1/issues/$issueKey/activity";
 import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
 import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
-import { Route as issueRoute } from "~/routes/api/v1/issues/$issueKey/index";
-import { Route as issueRestoreRoute } from "~/routes/api/v1/issues/$issueKey/restore";
 import { Route as labelRoute } from "~/routes/api/v1/labels/$labelId";
 import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
 import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
 import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
 import { Route as projectRoute } from "~/routes/api/v1/projects/$key/index";
-import { Route as issueCountsRoute } from "~/routes/api/v1/projects/$key/issue-counts";
-import { Route as projectIssuesRoute } from "~/routes/api/v1/projects/$key/issues";
 import { Route as projectTriageRoute } from "~/routes/api/v1/projects/$key/triage";
 import { Route as trashIssueRoute } from "~/routes/api/v1/trash/issues/$issueKey";
 import { Route as trashPageRoute } from "~/routes/api/v1/trash/wiki/$pageId";
@@ -26,7 +26,6 @@ import { Route as revisionRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$
 import { Route as revisionRestoreRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/restore";
 import { Route as revisionsRoute } from "~/routes/api/v1/wiki/$pageId/revisions/index";
 import { Route as workspaceRoute } from "~/routes/api/v1/workspaces/$slug/index";
-import { Route as workspaceIssuesRoute } from "~/routes/api/v1/workspaces/$slug/issues";
 import { Route as labelsRoute } from "~/routes/api/v1/workspaces/$slug/labels";
 import { Route as logoRoute } from "~/routes/api/v1/workspaces/$slug/logo";
 import { Route as memberRoute } from "~/routes/api/v1/workspaces/$slug/members/$username";
@@ -42,7 +41,7 @@ import { Route as fileRoute } from "~/routes/files/$fileId";
 import { uploadAttachment } from "~/server/attachments.server";
 import { createComment } from "~/server/comments.server";
 import { db } from "~/server/db.server";
-import { createIssue, deleteIssue } from "~/server/issues.server";
+import { createIssue, deleteIssue } from "~/server/issues/legacy";
 import { addMember } from "~/server/members.server";
 import { createProject } from "~/server/projects.server";
 import { createToken } from "~/server/tokens.server";
@@ -53,6 +52,7 @@ import {
   appRequest,
   callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sessionCookieFor,
   stubGiteaUsers,
@@ -69,13 +69,31 @@ afterEach(() => {
 
 type Route = Parameters<typeof callRoute>[0];
 
-interface Call {
+interface RouteCall {
   body?: object;
   file?: true;
   params: Record<string, string>;
   query?: string;
   route: Route;
 }
+
+interface ContractCall {
+  body?: object;
+  path: string;
+}
+
+type Call = ContractCall | RouteCall;
+
+type ContractEndpoint =
+  HttpApiGroup.Endpoints<
+    typeof FlintApi extends HttpApi.HttpApi<string, infer Groups>
+      ? Groups
+      : never
+  > extends infer E
+    ? E extends { method: infer Method extends string; path: infer Path }
+      ? `${Method} ${Path & string}`
+      : never
+    : never;
 
 type ScopedEndpoint = Exclude<
   Endpoint,
@@ -169,7 +187,32 @@ const setup = async () => {
 
 type Ids = Awaited<ReturnType<typeof setup>>["ids"];
 
-const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
+const contractCalls = (ids: Ids): Record<ContractEndpoint, ContractCall> => {
+  const issue = `/api/v1/issues/${ids.issueKey}`;
+
+  return {
+    "DELETE /api/v1/issues/:issueKey": { path: issue },
+    "GET /api/v1/issues/:issueKey": { path: issue },
+    "GET /api/v1/issues/:issueKey/activity": { path: `${issue}/activity` },
+    "GET /api/v1/projects/:key/issue-counts": {
+      path: "/api/v1/projects/ENG/issue-counts",
+    },
+    "GET /api/v1/projects/:key/issues": { path: "/api/v1/projects/ENG/issues" },
+    "GET /api/v1/workspaces/:slug/issues": {
+      path: "/api/v1/workspaces/acme/issues",
+    },
+    "PATCH /api/v1/issues/:issueKey": { body: { title: "Taken" }, path: issue },
+    "POST /api/v1/issues/:issueKey/restore": {
+      path: `/api/v1/issues/${ids.trashedKey}/restore`,
+    },
+    "POST /api/v1/projects/:key/issues": {
+      body: issueBody,
+      path: "/api/v1/projects/ENG/issues",
+    },
+  };
+};
+
+const scopedCalls = (ids: Ids): Record<ScopedEndpoint, RouteCall> => {
   const slug = { slug: "acme" };
   const key = { key: "ENG" };
   const issueKey = { issueKey: ids.issueKey };
@@ -187,7 +230,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       params: { commentId: ids.commentId },
       route: commentRoute,
     },
-    "DELETE /issues/:issueKey": { params: issueKey, route: issueRoute },
     "DELETE /labels/:labelId": {
       params: { labelId: ids.labelId },
       route: labelRoute,
@@ -220,11 +262,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       params: { commentId: ids.commentId },
       route: commentRoute,
     },
-    "GET /issues/:issueKey": { params: issueKey, route: issueRoute },
-    "GET /issues/:issueKey/activity": {
-      params: issueKey,
-      route: activityRoute,
-    },
     "GET /issues/:issueKey/attachments": {
       params: issueKey,
       route: issueAttachmentsRoute,
@@ -234,11 +271,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       route: commentsRoute,
     },
     "GET /projects/:key": { params: key, route: projectRoute },
-    "GET /projects/:key/issue-counts": {
-      params: key,
-      route: issueCountsRoute,
-    },
-    "GET /projects/:key/issues": { params: key, route: projectIssuesRoute },
     "GET /wiki/:pageId": { params: pageId, route: pageRoute },
     "GET /wiki/:pageId/attachments": {
       params: pageId,
@@ -250,10 +282,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       route: revisionRoute,
     },
     "GET /workspaces/:slug": { params: slug, route: workspaceRoute },
-    "GET /workspaces/:slug/issues": {
-      params: slug,
-      route: workspaceIssuesRoute,
-    },
     "GET /workspaces/:slug/labels": { params: slug, route: labelsRoute },
     "GET /workspaces/:slug/members": { params: slug, route: membersRoute },
     "GET /workspaces/:slug/presence": { params: slug, route: presenceRoute },
@@ -270,11 +298,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       body: { body: "edited" },
       params: { commentId: ids.commentId },
       route: commentRoute,
-    },
-    "PATCH /issues/:issueKey": {
-      body: { title: "Taken" },
-      params: issueKey,
-      route: issueRoute,
     },
     "PATCH /labels/:labelId": {
       body: { name: "Taken" },
@@ -311,10 +334,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       params: issueKey,
       route: commentsRoute,
     },
-    "POST /issues/:issueKey/restore": {
-      params: { issueKey: ids.trashedKey },
-      route: issueRestoreRoute,
-    },
     "POST /me/tokens": {
       body: { name: "into acme", workspace: "acme" },
       params: {},
@@ -324,11 +343,6 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
       file: true,
       params: key,
       route: projectAttachmentsRoute,
-    },
-    "POST /projects/:key/issues": {
-      body: issueBody,
-      params: key,
-      route: projectIssuesRoute,
     },
     "POST /projects/:key/triage": {
       body: { title: "Sort me" },
@@ -387,6 +401,7 @@ const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
 };
 
 const allCalls = (ids: Ids): [string, Call][] => [
+  ...Object.entries(contractCalls(ids)),
   ...Object.entries(scopedCalls(ids)),
   [
     "GET /workspaces/:slug/stream",
@@ -399,7 +414,7 @@ const allCalls = (ids: Ids): [string, Call][] => [
 ];
 
 const payload = async (
-  call: Call
+  call: Pick<RouteCall, "body" | "file">
 ): Promise<{
   body: ArrayBuffer | string | null;
   headers: Record<string, string>;
@@ -424,15 +439,16 @@ const send = async (auth: string, endpoint: string, call: Call) => {
     ? { authorization: auth }
     : { cookie: auth, "sec-fetch-site": "same-origin" };
 
-  const response = await callRoute(
-    call.route,
-    appRequest(`/api/v1/access${call.query ?? ""}`, {
-      body,
-      headers: { ...credentials, ...headers },
-      method,
-    }),
-    call.params
-  );
+  const init = { body, headers: { ...credentials, ...headers }, method };
+
+  const response =
+    "path" in call
+      ? await fetchApi(appRequest(call.path, init))
+      : await callRoute(
+          call.route,
+          appRequest(`/api/v1/access${call.query ?? ""}`, init),
+          call.params
+        );
 
   return { endpoint, status: response.status, text: await response.text() };
 };
@@ -489,6 +505,32 @@ test.each([
     expect(await snapshot()).toEqual(before);
   }
 );
+
+test("every contract endpoint has an outsider scenario", () => {
+  const declared: string[] = [];
+
+  HttpApi.reflect(FlintApi, {
+    onEndpoint: ({ endpoint }) => {
+      declared.push(`${endpoint.method} ${endpoint.path}`);
+    },
+    onGroup: constVoid,
+  });
+
+  const ids: Ids = {
+    attachmentId: "",
+    commentId: "",
+    issueKey: "",
+    labelId: "",
+    oldPageId: "",
+    pageId: "",
+    tokenId: "",
+    trashedKey: "",
+  };
+
+  expect(Object.keys(contractCalls(ids)).toSorted()).toEqual(
+    declared.toSorted()
+  );
+});
 
 test("the same reads succeed for an admin of the workspace", async () => {
   const { alice, ids } = await setup();

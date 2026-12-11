@@ -52,6 +52,25 @@ export default defineConfig({
       rules: { "no-restricted-imports": "off" },
     },
     {
+      // The contract is shared by the server, the browser and the CLI, so it
+      // must not pull in server modules.
+      files: ["src/contract/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                regex: "(^|/)server/",
+                message:
+                  "src/contract is shared with the browser and the CLI; keep server code out of it.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       // shadcn components are upstream registry code updated through the
       // shadcn CLI, so they keep the registry's idioms. These are the rules
       // that code breaks; every other rule still applies.
@@ -118,7 +137,14 @@ export default defineConfig({
       // an Error call without new. Effect.forEach, Effect.map and
       // Effect.flatMap take the collection or effect first, which the array
       // rules read as a thisArg or as Array#forEach.
-      files: ["cli/**", "scripts/**", "src/lib/**", "src/server/**", "test/**"],
+      files: [
+        "cli/**",
+        "scripts/**",
+        "src/contract/**",
+        "src/lib/**",
+        "src/server/**",
+        "test/**",
+      ],
       rules: {
         "func-names": ["error", "always", { generators: "never" }],
         "github/array-foreach": "off",

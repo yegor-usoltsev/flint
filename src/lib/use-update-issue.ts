@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
-import { api, ApiError } from "~/lib/api";
+import { present } from "~/contract/client";
+import { ApiError, flint } from "~/lib/api";
 import type { Issue, IssueSummary } from "~/lib/api-types";
 import { countChecklist } from "~/lib/checklist";
 import { issueRequests } from "~/lib/limit";
@@ -296,14 +297,18 @@ const send = async (queryClient: QueryClient, queue: Queue): Promise<void> => {
         await issueRequests(
           async () =>
             await (write.request?.(queue.base) ??
-              api<Issue>(`/issues/${queue.base.key}`, {
-                body:
-                  write.expect === undefined
-                    ? write.patch
-                    : { ...write.patch, version: queue.base.version },
-                expectedUser: write.expectedUser,
-                method: "PATCH",
-              }))
+              flint(
+                (client) =>
+                  client.issues.update({
+                    params: { issueKey: queue.base.key },
+                    payload: present(
+                      write.expect === undefined
+                        ? write.patch
+                        : { ...write.patch, version: queue.base.version }
+                    ),
+                  }),
+                { expectedUser: write.expectedUser }
+              ))
         )
       );
     } catch (error) {

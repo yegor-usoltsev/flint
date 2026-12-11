@@ -1,7 +1,10 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { Effect } from "effect";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
+import { makeFlintClient, RequestHeaders, runFlint } from "~/contract/client";
+import type { Failure, FlintClient } from "~/contract/client";
 import type { ApiErrorBody, Me } from "~/lib/api-types";
 import { clearStoredDrafts } from "~/lib/draft-storage";
 import { endpointPath } from "~/lib/endpoints";
@@ -105,6 +108,41 @@ export const request = async <E extends Endpoint>(
   );
 
   return await api<ResponseOf<E>>(path, { body: options?.body, method });
+};
+
+let flintClient: FlintClient | undefined;
+
+const errorOf = (failure: Failure) => {
+  if (failure.kind === "api") {
+    return new ApiError(failure.status, failure.envelope.error);
+  }
+
+  if (failure.kind === "http") {
+    return new ApiError(failure.status, {
+      code: "http_error",
+      message: `Request failed: ${failure.status}`,
+    });
+  }
+
+  return failure.error;
+};
+
+export const flint = async <A, E>(
+  call: (client: FlintClient) => Effect.Effect<A, E>,
+  { expectedUser }: { expectedUser?: string } = {}
+) => {
+  flintClient ??= Effect.runSync(
+    makeFlintClient(globalThis.location?.origin ?? "http://localhost")
+  );
+
+  return await runFlint(
+    Effect.provideService(
+      call(flintClient),
+      RequestHeaders,
+      expectedUser === undefined ? {} : { "X-Flint-User": expectedUser }
+    ),
+    errorOf
+  );
 };
 
 export const meQuery = queryOptions({

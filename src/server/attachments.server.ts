@@ -21,7 +21,7 @@ import {
   normalizedTypes,
   thumbnailOf,
 } from "~/server/images.server";
-import { findIssue, selectIssue } from "~/server/issues.server";
+import { findIssue, selectIssue } from "~/server/issues/legacy";
 import { perKey, roundRobin } from "~/server/limits.server";
 import { findProject } from "~/server/projects.server";
 import { publish } from "~/server/realtime.server";

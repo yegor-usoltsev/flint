@@ -209,6 +209,39 @@ export const fetchApi = async (request: Request) => {
   return await callRoute(match.route, request, match.params);
 };
 
+const authHeaders = (auth: string) =>
+  new Headers(
+    auth.startsWith("Bearer ")
+      ? { authorization: auth }
+      : { cookie: auth, "sec-fetch-site": "same-origin" }
+  );
+
+export const sendApi = async (
+  auth: string,
+  method: string,
+  path: string,
+  { body }: { body?: object; params?: Record<string, string> } = {}
+) => {
+  const headers = authHeaders(auth);
+
+  if (body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+
+  const response = await fetchApi(
+    appRequest(path, {
+      body: body === undefined ? null : JSON.stringify(body),
+      headers,
+      method,
+    })
+  );
+
+  const json: unknown =
+    response.status === 204 ? undefined : await response.json();
+
+  return { body: json, status: response.status };
+};
+
 export const callApi = async (
   route: ServerRoute,
   auth: string,
@@ -216,11 +249,7 @@ export const callApi = async (
   path: string,
   { body, params }: { body?: object; params?: Record<string, string> } = {}
 ) => {
-  const headers = new Headers(
-    auth.startsWith("Bearer ")
-      ? { authorization: auth }
-      : { cookie: auth, "sec-fetch-site": "same-origin" }
-  );
+  const headers = authHeaders(auth);
 
   if (body !== undefined) {
     headers.set("content-type", "application/json");

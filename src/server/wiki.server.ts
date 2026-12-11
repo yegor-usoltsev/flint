@@ -22,9 +22,25 @@ import { ApiError } from "~/server/api.server";
 import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { refreshEmbedding } from "~/server/embeddings.server";
-import { SortKeySchema } from "~/server/issues.server";
 import { publish } from "~/server/realtime.server";
 import { deleteObjects } from "~/server/s3.server";
+
+const isSortKey = (key: string) => {
+  try {
+    generateKeyBetween(key, null);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const SortKeySchema = v.pipe(
+  v.string(),
+  v.maxLength(100),
+  v.regex(/^[0-9A-Za-z]+$/u, "Invalid sort key"),
+  v.check(isSortKey, "Invalid sort key")
+);
 
 const maxBody = 500_000;
 const maxPath = 200;

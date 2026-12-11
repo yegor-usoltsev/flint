@@ -744,24 +744,21 @@ test.failing(
   }
 );
 
-test.failing(
-  "FLN-76: a validation error message is plain text without the × marker or the field path",
-  async () => {
-    const { alice } = await setup();
+test("FLN-76: a validation error message is plain text without the × marker or the field path", async () => {
+  const { alice } = await setup();
 
-    const response = await call(
-      alice,
-      "POST",
-      "/api/v1/workspaces/acme/members",
-      {
-        role: "member",
-        username: "bad name!",
-      }
-    );
+  const response = await call(
+    alice,
+    "POST",
+    "/api/v1/workspaces/acme/members",
+    {
+      role: "member",
+      username: "bad name!",
+    }
+  );
 
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: { code: "invalid_request", message: "Enter a Gitea username" },
-    });
-  }
-);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({
+    error: { code: "invalid_request", message: "Enter a Gitea username" },
+  });
+});

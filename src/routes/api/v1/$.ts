@@ -1,14 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { errorResponse } from "~/server/api.server";
+import { handleApi } from "~/server/http/handler";
 
-const unknownEndpoint = () =>
-  errorResponse(404, "not_found", "No such API endpoint");
+const handle = async ({ request }: { request: Request }) =>
+  await handleApi(request);
 
 export const Route = createFileRoute("/api/v1/$")({
   server: {
     handlers: {
-      ANY: unknownEndpoint,
+      ANY: handle,
     },
   },
 });

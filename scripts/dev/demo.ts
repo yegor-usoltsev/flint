@@ -8,6 +8,7 @@ import * as v from "valibot";
 import type { Attachment } from "~/lib/api-types";
 import { branchName } from "~/lib/branch";
 import type { Color } from "~/lib/colors";
+import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
 import type { Actor } from "~/server/api.server";
 import { uploadFile } from "~/server/attachments.server";
@@ -15,13 +16,7 @@ import { createComment } from "~/server/comments.server";
 import { db } from "~/server/db.server";
 import { settleEmbeddings } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import {
-  createIssue,
-  CreateIssueSchema,
-  deleteIssue,
-  updateIssue,
-  UpdateIssueSchema,
-} from "~/server/issues.server";
+import { createIssue, deleteIssue, updateIssue } from "~/server/issues/legacy";
 import { createLabel, listLabels } from "~/server/labels.server";
 import { addMember } from "~/server/members.server";
 import { createProject } from "~/server/projects.server";
@@ -134,7 +129,7 @@ interface DemoIssue {
   description?: string;
   image?: string;
   labels?: string[];
-  priority?: v.InferInput<typeof CreateIssueSchema>["priority"];
+  priority?: Priority;
   status: string;
   title: string;
 }
@@ -718,15 +713,15 @@ const addIssues = async (
     const created = await createIssue(
       actors[issue.author ?? issue.assignee ?? "alice"],
       key,
-      v.parse(CreateIssueSchema, {
+      {
         assigneeId: issue.assignee ? actors[issue.assignee].userId : null,
         description: issue.description,
-        labelIds: issue.labels?.map((name) => labels.get(name)),
+        labelIds: issue.labels?.map((name) => labels.get(name) ?? name),
         priority: issue.priority,
         sortKey: sortKeys[index],
         statusId: statuses.find(({ name }) => name === issue.status)?.id,
         title: issue.title,
-      })
+      }
     );
 
     ages.push({ days: issue.days, id: created.id });
@@ -742,13 +737,9 @@ const addIssues = async (
       );
 
       // oxlint-disable-next-line no-await-in-loop -- Follows its upload.
-      await updateIssue(
-        author,
-        created.key,
-        v.parse(UpdateIssueSchema, {
-          description: withImage(issue.description ?? "", image),
-        })
-      );
+      await updateIssue(author, created.key, {
+        description: withImage(issue.description ?? "", image),
+      });
     }
 
     if (issue.deleted === true) {

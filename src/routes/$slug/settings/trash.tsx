@@ -43,7 +43,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { toast } from "~/components/ui/toast";
 import { UserAvatar } from "~/components/user-avatar";
-import { request, useMe } from "~/lib/api";
+import { flint, request, useMe } from "~/lib/api";
 import type { TrashedIssue, TrashedPage, UserRef } from "~/lib/api-types";
 import { formatDate } from "~/lib/issue-view";
 import { notifyError } from "~/lib/notify";
@@ -302,9 +302,9 @@ const IssueRow = ({
   const restore = useTrashAction(
     slug,
     async () => {
-      await request("POST /issues/:issueKey/restore", {
-        params: { issueKey: issue.key },
-      });
+      await flint((client) =>
+        client.issues.restore({ params: { issueKey: issue.key } })
+      );
     },
     {
       failure: `Could not restore ${issue.key}`,

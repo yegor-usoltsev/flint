@@ -1,6 +1,12 @@
 import path from "node:path";
 
-const markers = ["flint/DbPool", "flint/StorageClient", "fragments.invalid"];
+const markers = [
+  "API request failed",
+  "flint/DbPool",
+  "flint/StorageClient",
+  "fragments.invalid",
+];
+
 const root = path.join(import.meta.dir, "../.output/public");
 const leaks: string[] = [];
 

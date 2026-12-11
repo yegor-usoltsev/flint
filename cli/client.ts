@@ -14,10 +14,17 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { text as readStream } from "node:stream/consumers";
 
+import { Effect } from "effect";
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { endpointPath, totalCountHeader } from "../src/lib/endpoints.ts";
+import {
+  makeFlintClient,
+  RequestHeaders,
+  runFlint,
+} from "../src/contract/client.ts";
+import type { Failure, FlintClient } from "../src/contract/client.ts";
+import { endpointPath } from "../src/lib/endpoints.ts";
 import type {
   Body,
   Endpoint,
@@ -314,28 +321,48 @@ export const call = async <E extends Endpoint>(
   return answer as ResponseOf<E>;
 };
 
-export const callWithTotal = async <E extends Endpoint>(
-  config: Config,
-  endpoint: E,
-  options: RequestOptions<E>
-) => {
-  const { method, path: apiPath } = endpointPath(
-    endpoint,
-    options.params,
-    options.query
-  );
+const clients = new Map<string, FlintClient>();
 
-  const { headers, json } = await exchange(config, apiPath, { method });
-  const answer: unknown = json;
-  const total = headers.get(totalCountHeader);
+const clientFor = (origin: string) => {
+  const known = clients.get(origin);
 
-  return {
-    // SAFETY: the server answers each endpoint with its mapped response type.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
-    result: answer as ResponseOf<E>,
-    total: total === null ? undefined : Number(total),
-  };
+  if (known !== undefined) {
+    return known;
+  }
+
+  const created = Effect.runSync(makeFlintClient(origin));
+
+  clients.set(origin, created);
+
+  return created;
 };
+
+const cliErrorOf = (failure: Failure) => {
+  if (failure.kind === "api") {
+    return new CliError(failure.envelope.error.message, 1, failure.envelope);
+  }
+
+  if (failure.kind === "http") {
+    return new CliError(`HTTP ${failure.status}`, 1, {
+      error: { code: "http_error", message: `HTTP ${failure.status}` },
+    });
+  }
+
+  return failure.error;
+};
+
+export const flint = async <A, E>(
+  config: Config,
+  run: (client: FlintClient) => Effect.Effect<A, E>
+) =>
+  await runFlint(
+    Effect.provideService(
+      run(clientFor(new URL(config.url).origin)),
+      RequestHeaders,
+      { authorization: `Bearer ${config.token}` }
+    ),
+    cliErrorOf
+  );
 
 export const changes = <E extends Endpoint>(_endpoint: E, body: Body<E>) => {
   if (Object.values(body ?? {}).every((value) => value === undefined)) {

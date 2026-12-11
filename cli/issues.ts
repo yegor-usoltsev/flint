@@ -1,6 +1,8 @@
 import { Option } from "commander";
 import type { Command } from "commander";
 
+import { present } from "../src/contract/client.ts";
+import type { CreateIssue, UpdateIssue } from "../src/contract/issues.ts";
 import type {
   Comment,
   GitLink,
@@ -14,17 +16,16 @@ import type {
 import { branchName } from "../src/lib/branch.ts";
 import { setChecklistItem } from "../src/lib/checklist.ts";
 import { maxIssueLimit } from "../src/lib/endpoints.ts";
-import type { Body } from "../src/lib/endpoints.ts";
 import { attachmentMarkdown } from "../src/lib/media-html.ts";
 import { priorities } from "../src/lib/priorities.ts";
 import type { Priority } from "../src/lib/priorities.ts";
 import {
   action,
   call,
-  callWithTotal,
   CliError,
   collect,
   confirm,
+  flint,
   integer,
   localTime,
   mapLimit,
@@ -74,18 +75,22 @@ const cached = async <Value>(
   return await loading;
 };
 
-const getIssue = async (config: Config, key: string) =>
-  await call(config, "GET /issues/:issueKey", { params: { issueKey: key } });
+const getIssue = async (config: Config, key: string): Promise<Issue> =>
+  await flint(config, (client) =>
+    client.issues.get({ params: { issueKey: key } })
+  );
 
 const patchIssue = async (
   config: Config,
   key: string,
-  body: Body<"PATCH /issues/:issueKey">
-) =>
-  await call(config, "PATCH /issues/:issueKey", {
-    body,
-    params: { issueKey: key },
-  });
+  payload: UpdateIssue
+): Promise<Issue> =>
+  await flint(config, (client) =>
+    client.issues.update({
+      params: { issueKey: key },
+      payload: present(payload),
+    })
+  );
 
 const projectKeyOf = (issueKey: string) =>
   issueKey.split("-")[0]?.toUpperCase() ?? "";
@@ -241,9 +246,9 @@ const addProperties = (command: Command) =>
     )
     .option("-a, --assignee <user>", "@me, a username or none");
 
-type Update = Body<"PATCH /issues/:issueKey">;
+type Update = UpdateIssue;
 
-type Create = Body<"POST /projects/:key/issues">;
+type Create = CreateIssue;
 
 type Shared = Exclude<keyof Update & keyof Create, "title">;
 
@@ -506,7 +511,7 @@ const listIssues = async (options: ListOptions): Promise<Output> => {
       options.offset === undefined
         ? undefined
         : integer(options.offset, "--offset"),
-    priority: options.priority,
+    priority: options.priority?.map(parsePriority),
     q: options.query,
     status: options.status,
   };
@@ -515,16 +520,17 @@ const listIssues = async (options: ListOptions): Promise<Output> => {
     await workspaceOf(config, options);
   }
 
-  const { result: issues, total } =
-    project === undefined
-      ? await callWithTotal(config, "GET /workspaces/:slug/issues", {
-          params: { slug: await workspaceOf(config, options) },
-          query,
-        })
-      : await callWithTotal(config, "GET /projects/:key/issues", {
-          params: { key: project },
-          query,
-        });
+  const slug =
+    project === undefined ? await workspaceOf(config, options) : undefined;
+
+  const {
+    body: issues,
+    headers: { "x-total-count": total },
+  } = await flint(config, (client) =>
+    slug === undefined
+      ? client.issues.listProject({ params: { key: project ?? "" }, query })
+      : client.issues.listWorkspace({ params: { slug }, query })
+  );
 
   const offset = query.offset ?? 0;
   const end = offset + issues.length;
@@ -593,10 +599,9 @@ const createIssue = async (options: CreateOptions): Promise<Output> => {
     }
   }
 
-  const issue = await call(lookup.config, "POST /projects/:key/issues", {
-    body,
-    params: { key },
-  });
+  const issue = await flint(lookup.config, (client) =>
+    client.issues.create({ params: { key }, payload: present(body) })
+  );
 
   return issueOutput(lookup, issue);
 };
@@ -687,9 +692,9 @@ const eventActor = (event: IssueEvent) => {
 const issueActivity = async (key: string): Promise<Output> => {
   const lookup = lookups(await readConfig());
 
-  const events = await call(lookup.config, "GET /issues/:issueKey/activity", {
-    params: { issueKey: key },
-  });
+  const events = await flint(lookup.config, (client) =>
+    client.issues.activity({ params: { issueKey: key } })
+  );
 
   return {
     result: events,
@@ -806,9 +811,9 @@ const deleteIssues = async (keys: string[], options: { yes?: boolean }) => {
     lookup,
     keys,
     async (key) =>
-      await call(lookup.config, "DELETE /issues/:issueKey", {
-        params: { issueKey: key },
-      })
+      await flint(lookup.config, (client) =>
+        client.issues.delete({ params: { issueKey: key } })
+      )
   );
 };
 
@@ -819,9 +824,9 @@ const restoreIssues = async (keys: string[]) => {
     lookup,
     keys,
     async (key) =>
-      await call(lookup.config, "POST /issues/:issueKey/restore", {
-        params: { issueKey: key },
-      })
+      await flint(lookup.config, (client) =>
+        client.issues.restore({ params: { issueKey: key } })
+      )
   );
 };
 

@@ -5,7 +5,7 @@ import type { TransactionSQL } from "bun";
 import * as v from "valibot";
 
 import type { GitLink } from "~/lib/api-types";
-import { errorResponse, readLimited } from "~/server/api.server";
+import { errorResponse, issuesMessage, readLimited } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
 import { log } from "~/server/log.server";
@@ -562,7 +562,7 @@ export const receiveGiteaWebhook = async ({
     `;
 
     return v.isValiError(error)
-      ? errorResponse(400, "invalid_request", v.summarize(error.issues))
+      ? errorResponse(400, "invalid_request", issuesMessage(error.issues))
       : errorResponse(500, "internal", "Webhook processing failed");
   }
 };

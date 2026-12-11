@@ -11,7 +11,7 @@ import { Route as logoRoute } from "~/routes/api/v1/workspaces/$slug/logo";
 import { Route as fileRoute } from "~/routes/files/$fileId";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { createIssue, deleteIssue } from "~/server/issues.server";
+import { createIssue, deleteIssue } from "~/server/issues/legacy";
 import { addMember } from "~/server/members.server";
 import { createProject } from "~/server/projects.server";
 import { deleteObjects, s3 } from "~/server/s3.server";

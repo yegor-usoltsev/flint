@@ -108,18 +108,40 @@ afterEach(() => {
   delete process.env["FLINT_URL"];
 });
 
-const issue = (key: string, fields: Fields = {}) => ({
+const bugId = "01a10000-0000-7000-8000-00000000000a";
+const docsId = "01a10000-0000-7000-8000-00000000000b";
+const todoId = "01a10000-0000-7000-8000-00000000000c";
+const aliceId = "01a10000-0000-7000-8000-00000000000d";
+
+const summary = (key: string, fields: Fields = {}) => ({
   assigneeId: null,
-  deletedAt: null,
-  description: "",
+  canceledAt: null,
+  checklistDone: 0,
+  checklistTotal: 0,
+  ciState: null,
+  completedAt: null,
+  createdAt: "2026-01-02T03:04:05.000Z",
+  creatorId: aliceId,
+  id: `id-${key}`,
   key,
-  labelIds: ["a"],
-  links: [],
+  labelIds: [bugId],
+  number: Number(key.split("-")[1]),
   priority: 0,
-  statusId: "s",
+  projectId: "p",
+  pullRequestState: null,
+  sortKey: "a0",
+  statusId: todoId,
   title: "T",
+  updatedAt: "2026-01-02T03:04:05.000Z",
   version: 5,
   ...fields,
+});
+
+const issue = (key: string, fields: Fields = {}) => ({
+  deletedAt: null,
+  description: "",
+  links: [],
+  ...summary(key, fields),
 });
 
 const reply =
@@ -134,13 +156,13 @@ const echo =
 
 const project = reply({
   key: "ENG",
-  statuses: [{ id: "s", name: "Todo" }],
+  statuses: [{ id: todoId, name: "Todo" }],
   workspaceSlug: "acme",
 });
 
 const labels = reply([
-  { id: "a", name: "Bug" },
-  { id: "b", name: "Docs" },
+  { id: bugId, name: "Bug" },
+  { id: docsId, name: "Docs" },
 ]);
 
 test.each([
@@ -158,14 +180,14 @@ test.each([
         "GET /issues/ENG-1": reply(issue("ENG-1")),
         "GET /projects/ENG": project,
         "GET /projects/ENG/issues": reply([
-          issue("ENG-1"),
-          issue("ENG-2", { assigneeId: "alice-id" }),
+          summary("ENG-1"),
+          summary("ENG-2", { assigneeId: aliceId }),
         ]),
         "GET /workspaces/acme/labels": labels,
         "GET /workspaces/acme/members": reply([
           { userId: null, username: "vadim" },
           { userId: null, username: "carol" },
-          { userId: "alice-id", username: "alice" },
+          { userId: aliceId, username: "alice" },
         ]),
       });
 
@@ -191,7 +213,7 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
     "GET /projects/ENG/issues": (request) => {
       query = new URL(request.url).search;
 
-      return Response.json([issue("ENG-3"), issue("ENG-4")], {
+      return Response.json([summary("ENG-3"), summary("ENG-4")], {
         headers: { "X-Total-Count": "5" },
       });
     },
@@ -202,8 +224,8 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
   ).toBe(0);
   expect(query).toBe("?limit=2&offset=2");
   expect(v.parse(v.array(v.unknown()), JSON.parse(printed[0] ?? ""))).toEqual([
-    issue("ENG-3"),
-    issue("ENG-4"),
+    summary("ENG-3"),
+    summary("ENG-4"),
   ]);
   expect(printed).toHaveLength(2);
   expect(errors).toEqual([
@@ -212,7 +234,7 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
 
   stubApi({
     "GET /projects/ENG/issues": () =>
-      Response.json([issue("ENG-5")], { headers: { "X-Total-Count": "5" } }),
+      Response.json([summary("ENG-5")], { headers: { "X-Total-Count": "5" } }),
   });
 
   expect(await flint("issue", "list", "-p", "ENG", "--offset", "4")).toBe(0);
@@ -405,17 +427,19 @@ test("adding and removing labels sends only the change, so a concurrent label su
     )
   ).toBe(0);
   expect(requests.at(-1)).toBe(
-    'PATCH /issues/ENG-1 {"addLabelIds":["b"],"removeLabelIds":["a"]}'
+    `PATCH /issues/ENG-1 {"addLabelIds":["${docsId}"],"removeLabelIds":["${bugId}"]}`
   );
 
   expect(await flint("issue", "update", "ENG-1", "--label", "Docs")).toBe(0);
-  expect(requests.at(-1)).toBe('PATCH /issues/ENG-1 {"labelIds":["b"]}');
+  expect(requests.at(-1)).toBe(
+    `PATCH /issues/ENG-1 {"labelIds":["${docsId}"]}`
+  );
 });
 
 test("move places a project or label after another one or first", async () => {
   stubApi({
     "GET /workspaces/acme/labels": labels,
-    "PATCH /labels/b": reply({ id: "b", name: "Docs" }),
+    [`PATCH /labels/${docsId}`]: reply({ id: docsId, name: "Docs" }),
     "PATCH /projects/OPS": reply({ key: "OPS" }),
   });
 
@@ -424,11 +448,11 @@ test("move places a project or label after another one or first", async () => {
   expect(await flint("project", "move", "OPS", "--first")).toBe(0);
   expect(requests.at(-1)).toBe('PATCH /projects/OPS {"after":null}');
   expect(await flint("label", "move", "docs", "-w", "acme", "--first")).toBe(0);
-  expect(requests.at(-1)).toBe('PATCH /labels/b {"after":null}');
+  expect(requests.at(-1)).toBe(`PATCH /labels/${docsId} {"after":null}`);
   expect(
     await flint("label", "move", "Docs", "-w", "acme", "--after", "bug")
   ).toBe(0);
-  expect(requests.at(-1)).toBe('PATCH /labels/b {"after":"a"}');
+  expect(requests.at(-1)).toBe(`PATCH /labels/${docsId} {"after":"${bugId}"}`);
 });
 
 test("an unknown label name lists the workspace's labels", async () => {
@@ -468,8 +492,8 @@ test("a bulk update changes every issue and reports the ones that failed", async
     )
   ).toBe(0);
   expect(JSON.parse(printed.join(""))).toMatchObject([
-    { key: "ENG-1", priority: 2, statusId: "s" },
-    { key: "ENG-2", priority: 2, statusId: "s" },
+    { key: "ENG-1", priority: 2, statusId: todoId },
+    { key: "ENG-2", priority: 2, statusId: todoId },
   ]);
 
   expect(

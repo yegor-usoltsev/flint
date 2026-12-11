@@ -6,9 +6,6 @@ import type {
   Attachment,
   Comment,
   CreatedApiToken,
-  Issue,
-  IssueEvent,
-  IssueSummary,
   JevTriage,
   Label,
   LabelSummary,
@@ -18,7 +15,6 @@ import type {
   ProjectSummary,
   ProjectDetail,
   SearchResults,
-  StatusCount,
   Trash,
   WikiPage,
   WikiPageSummary,
@@ -30,10 +26,6 @@ import type {
   CreateCommentSchema,
   UpdateCommentSchema,
 } from "~/server/comments.server";
-import type {
-  CreateIssueSchema,
-  UpdateIssueSchema,
-} from "~/server/issues.server";
 import type { TriageSchema } from "~/server/jev.server";
 import type {
   CreateLabelSchema,
@@ -65,20 +57,7 @@ type QueryValue = boolean | number | string | (number | string)[] | undefined;
 
 type QueryMap = Partial<Record<string, QueryValue>>;
 
-export const maxIssueLimit = 1000;
-
-export const totalCountHeader = "X-Total-Count";
-
-export interface IssueListQuery {
-  assignee?: string[];
-  closed?: boolean;
-  label?: string[];
-  limit?: number;
-  offset?: number;
-  priority?: (number | string)[];
-  q?: string;
-  status?: string[];
-}
+export { maxIssueLimit, totalCountHeader } from "~/contract/issues";
 
 export interface CountsQuery {
   counts?: boolean;
@@ -94,7 +73,6 @@ export interface SearchQuery {
 export interface Endpoints {
   "DELETE /attachments/:attachmentId": { response: undefined };
   "DELETE /comments/:commentId": { response: undefined };
-  "DELETE /issues/:issueKey": { response: Issue };
   "DELETE /labels/:labelId": { response: undefined };
   "DELETE /me/tokens/:tokenId": { response: undefined };
   "DELETE /projects/:key": { response: undefined };
@@ -106,31 +84,17 @@ export interface Endpoints {
   "DELETE /workspaces/:slug/members/:username": { response: undefined };
   "DELETE /workspaces/:slug/wiki/*": { response: undefined };
   "GET /comments/:commentId": { response: Comment };
-  "GET /issues/:issueKey": { response: Issue };
-  "GET /issues/:issueKey/activity": { response: IssueEvent[] };
   "GET /issues/:issueKey/attachments": { response: Attachment[] };
   "GET /issues/:issueKey/comments": { response: Comment[] };
   "GET /me": { response: Me };
   "GET /me/tokens": { response: ApiToken[] };
   "GET /projects/:key": { response: ProjectDetail };
-  "GET /projects/:key/issue-counts": {
-    query: Omit<IssueListQuery, "closed" | "limit" | "offset">;
-    response: StatusCount[];
-  };
-  "GET /projects/:key/issues": {
-    query: IssueListQuery;
-    response: IssueSummary[];
-  };
   "GET /wiki/:pageId": { response: WikiPage };
   "GET /wiki/:pageId/attachments": { response: Attachment[] };
   "GET /wiki/:pageId/revisions": { response: WikiRevisionSummary[] };
   "GET /wiki/:pageId/revisions/:revision": { response: WikiRevision };
   "GET /workspaces": { response: Workspace[] };
   "GET /workspaces/:slug": { response: Workspace };
-  "GET /workspaces/:slug/issues": {
-    query: IssueListQuery;
-    response: IssueSummary[];
-  };
   "GET /workspaces/:slug/labels": {
     query: CountsQuery;
     response: LabelSummary[];
@@ -154,10 +118,6 @@ export interface Endpoints {
   "PATCH /comments/:commentId": {
     body: In<typeof UpdateCommentSchema>;
     response: Comment;
-  };
-  "PATCH /issues/:issueKey": {
-    body: In<typeof UpdateIssueSchema>;
-    response: Issue;
   };
   "PATCH /labels/:labelId": {
     body: In<typeof UpdateLabelSchema>;
@@ -187,16 +147,11 @@ export interface Endpoints {
     body: In<typeof CreateCommentSchema>;
     response: Comment;
   };
-  "POST /issues/:issueKey/restore": { response: Issue };
   "POST /me/tokens": {
     body: In<typeof CreateTokenSchema>;
     response: CreatedApiToken;
   };
   "POST /projects/:key/attachments": { body: FormData; response: Attachment };
-  "POST /projects/:key/issues": {
-    body: In<typeof CreateIssueSchema>;
-    response: Issue;
-  };
   "POST /projects/:key/triage": {
     body: In<typeof TriageSchema>;
     response: JevTriage;

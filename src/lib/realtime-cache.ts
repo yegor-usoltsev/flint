@@ -8,7 +8,7 @@ import type {
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
-import { ApiError, request } from "~/lib/api";
+import { ApiError, flint, request } from "~/lib/api";
 import type {
   Comment,
   Issue,
@@ -367,9 +367,9 @@ const changedIssue = (
       gap: activityGapMs,
       issueId: id,
       load: async () =>
-        await request("GET /issues/:issueKey/activity", {
-          params: { issueKey: issue.key },
-        }),
+        await flint((client) =>
+          client.issues.activity({ params: { issueKey: issue.key } })
+        ),
       merge: (timeline, events) => ({ ...timeline, events }),
       part: "activity",
     });

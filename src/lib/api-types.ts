@@ -1,15 +1,16 @@
+import type { Types } from "effect";
+
+import type {
+  Issue as ContractIssue,
+  IssueEvent as ContractIssueEvent,
+  IssueField,
+  IssueSummary as ContractIssueSummary,
+  StatusCount as ContractStatusCount,
+} from "~/contract/issues";
+import type { Role, StatusCategory, UserRef } from "~/contract/schemas";
 import type { Color } from "~/lib/colors";
 import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
-
-export type Role = "admin" | "member";
-
-export type StatusCategory =
-  | "backlog"
-  | "unstarted"
-  | "started"
-  | "completed"
-  | "canceled";
 
 export interface ApiErrorBody {
   error: { code: string; current?: unknown; message: string };
@@ -100,82 +101,6 @@ export interface CreatedApiToken extends ApiToken {
   token: string;
 }
 
-export interface UserRef {
-  avatarUrl: string;
-  displayName: string;
-  id: string;
-  username: string;
-}
-
-export type PullRequestState = "closed" | "draft" | "merged" | "open";
-
-export type CommitStatusState =
-  | "error"
-  | "failure"
-  | "pending"
-  | "skipped"
-  | "success"
-  | "warning";
-
-export interface CommitCheck {
-  context: string;
-  description: string;
-  state: CommitStatusState;
-  targetUrl: string;
-  updatedAt: string;
-}
-
-export interface GitLink {
-  authorLogin: string | null;
-  checks: CommitCheck[];
-  ciState: CommitStatusState | null;
-  externalId: string;
-  headSha: string | null;
-  id: string;
-  kind: "branch" | "commit" | "pull_request";
-  occurredAt: string;
-  repo: string;
-  repoUrl: string;
-  state: PullRequestState | "deleted" | null;
-  title: string;
-  url: string;
-}
-
-export interface StatusCount {
-  count: number;
-  recent: number;
-  statusId: string;
-}
-
-export interface IssueSummary {
-  assigneeId: string | null;
-  canceledAt: string | null;
-  checklistDone: number;
-  checklistTotal: number;
-  ciState: CommitStatusState | null;
-  completedAt: string | null;
-  createdAt: string;
-  creatorId: string;
-  id: string;
-  key: string;
-  labelIds: string[];
-  number: number;
-  priority: Priority;
-  projectId: string;
-  pullRequestState: PullRequestState | null;
-  sortKey: string;
-  statusId: string;
-  title: string;
-  updatedAt: string;
-  version: number;
-}
-
-export interface Issue extends IssueSummary {
-  deletedAt: string | null;
-  description: string;
-  links: GitLink[];
-}
-
 export interface JevTriage {
   issue: Issue | null;
   labelIds: string[];
@@ -191,34 +116,6 @@ export interface Comment {
   issueId: string;
   version: number;
   viaApi: boolean;
-}
-
-export type IssueEventKind =
-  | "assignee"
-  | "comment_created"
-  | "comment_deleted"
-  | "comment_edited"
-  | "created"
-  | "deleted"
-  | "description"
-  | "label_added"
-  | "label_removed"
-  | "priority"
-  | "restored"
-  | "status"
-  | "title";
-
-export type IssueEventValue = number | string | null;
-
-export interface IssueEvent {
-  actor: UserRef | null;
-  createdAt: string;
-  fromValue: IssueEventValue;
-  id: string;
-  kind: IssueEventKind;
-  toValue: IssueEventValue;
-  viaApi: boolean;
-  viaJev: boolean;
 }
 
 export type WikiNodeKind = "folder" | "page";
@@ -323,14 +220,6 @@ export type RealtimeEntity =
   | "wiki"
   | "workspace";
 
-export type IssueField =
-  | "assignee"
-  | "description"
-  | "labels"
-  | "priority"
-  | "status"
-  | "title";
-
 export interface RealtimeEvent {
   actorId?: string;
   entity: RealtimeEntity;
@@ -343,3 +232,24 @@ export interface RealtimeEvent {
   projectId: string | null;
   userIds?: string[];
 }
+
+export type {
+  CommitCheck,
+  CommitStatusState,
+  GitLink,
+  IssueEventKind,
+  IssueField,
+  PullRequestState,
+} from "~/contract/issues";
+
+export type IssueSummary = Types.Mutable<ContractIssueSummary>;
+
+export type Issue = Types.Mutable<ContractIssue>;
+
+export type IssueEvent = Types.Mutable<ContractIssueEvent>;
+
+export type IssueEventValue = IssueEvent["fromValue"];
+
+export type StatusCount = Types.Mutable<ContractStatusCount>;
+
+export type { Role, StatusCategory, UserRef } from "~/contract/schemas";

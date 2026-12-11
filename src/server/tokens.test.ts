@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import * as v from "valibot";
 
 import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as issueRoute } from "~/routes/api/v1/issues/$issueKey/index";
 import { Route as meRoute } from "~/routes/api/v1/me/index";
 import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
 import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
@@ -15,7 +14,7 @@ import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as workspacesRoute } from "~/routes/api/v1/workspaces/index";
 import { createComment } from "~/server/comments.server";
-import { createIssue } from "~/server/issues.server";
+import { createIssue } from "~/server/issues/legacy";
 import { addMember } from "~/server/members.server";
 import { createProject } from "~/server/projects.server";
 import { createToken } from "~/server/tokens.server";
@@ -26,6 +25,7 @@ import {
   callApi,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
@@ -94,11 +94,8 @@ test("a workspace token sees only its workspace, even for an instance admin", as
     const denied = await Promise.all([
       callApi(workspaceRoute, auth, "GET", "/", { params: { slug: "globex" } }),
       callApi(projectRoute, auth, "GET", "/", { params: { key: "OPS" } }),
-      callApi(issueRoute, auth, "GET", "/", { params: { issueKey: "OPS-1" } }),
-      callApi(issueRoute, auth, "PATCH", "/", {
-        body: { title: "x" },
-        params: { issueKey: "OPS-1" },
-      }),
+      sendApi(auth, "GET", "/api/v1/issues/OPS-1"),
+      sendApi(auth, "PATCH", "/api/v1/issues/OPS-1", { body: { title: "x" } }),
       callApi(commentRoute, auth, "DELETE", "/", {
         params: { commentId: comment.id },
       }),

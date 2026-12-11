@@ -67,7 +67,7 @@ export const listWorkspaces = async (actor: Actor) =>
     where (m.role is not null or ${isInstanceAdmin()})
       and (
         ${actor.workspaceIds === undefined}
-        or w.id = any(${db.array(actor.workspaceIds ?? [], "uuid")})
+        or w.id = any(${db.array([...(actor.workspaceIds ?? [])], "uuid")})
       )
     order by lower(w.name), w.slug
   `;

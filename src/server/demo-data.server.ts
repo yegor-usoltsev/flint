@@ -7,7 +7,7 @@ import type { Actor } from "~/server/api.server";
 import { uploadFile } from "~/server/attachments.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import { createIssue } from "~/server/issues.server";
+import { createIssue } from "~/server/issues/legacy";
 import { insertProject } from "~/server/projects.server";
 import { putPage } from "~/server/wiki.server";
 

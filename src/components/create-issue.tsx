@@ -28,7 +28,8 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { FieldError } from "~/components/ui/field";
 import { Switch } from "~/components/ui/switch";
-import { api, ApiError } from "~/lib/api";
+import { present } from "~/contract/client";
+import { ApiError, flint } from "~/lib/api";
 import type { Issue, IssueSummary, ProjectDetail } from "~/lib/api-types";
 import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
@@ -177,10 +178,12 @@ const useSubmitIssue = () => {
     ]);
 
     try {
-      const issue = await api<Issue>(`/projects/${project.key}/issues`, {
-        body: draft,
-        method: "POST",
-      });
+      const issue = await flint((client) =>
+        client.issues.create({
+          params: { key: project.key },
+          payload: present(draft),
+        })
+      );
 
       replaceIssue(queryClient, project, draft.id, toSummary(issue));
       settleSubmitted(submitted);

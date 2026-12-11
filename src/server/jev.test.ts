@@ -12,7 +12,7 @@ import {
   deleteIssue,
   listIssueEvents,
   updateIssue,
-} from "~/server/issues.server";
+} from "~/server/issues/legacy";
 import { createProject } from "~/server/projects.server";
 import { createWorkspace } from "~/server/workspaces.server";
 

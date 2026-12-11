@@ -43,17 +43,12 @@ import { Route as ApiV1MeIndexRouteImport } from './routes/api/v1/me/index'
 import { Route as ApiV1WorkspacesIndexRouteImport } from './routes/api/v1/workspaces/index'
 import { Route as SlugSettingsAccountApiKeysIndexRouteImport } from './routes/$slug/settings/account/api-keys/index'
 import { Route as SlugSettingsAccountApiKeysNewRouteImport } from './routes/$slug/settings/account/api-keys/new'
-import { Route as ApiV1IssuesIssueKeyIndexRouteImport } from './routes/api/v1/issues/$issueKey/index'
-import { Route as ApiV1IssuesIssueKeyActivityRouteImport } from './routes/api/v1/issues/$issueKey/activity'
 import { Route as ApiV1IssuesIssueKeyAttachmentsRouteImport } from './routes/api/v1/issues/$issueKey/attachments'
 import { Route as ApiV1IssuesIssueKeyCommentsRouteImport } from './routes/api/v1/issues/$issueKey/comments'
-import { Route as ApiV1IssuesIssueKeyRestoreRouteImport } from './routes/api/v1/issues/$issueKey/restore'
 import { Route as ApiV1MeTokensIndexRouteImport } from './routes/api/v1/me/tokens/index'
 import { Route as ApiV1MeTokensTokenIdRouteImport } from './routes/api/v1/me/tokens/$tokenId'
 import { Route as ApiV1ProjectsKeyIndexRouteImport } from './routes/api/v1/projects/$key/index'
 import { Route as ApiV1ProjectsKeyAttachmentsRouteImport } from './routes/api/v1/projects/$key/attachments'
-import { Route as ApiV1ProjectsKeyIssueCountsRouteImport } from './routes/api/v1/projects/$key/issue-counts'
-import { Route as ApiV1ProjectsKeyIssuesRouteImport } from './routes/api/v1/projects/$key/issues'
 import { Route as ApiV1ProjectsKeyTriageRouteImport } from './routes/api/v1/projects/$key/triage'
 import { Route as ApiV1TrashIssuesIssueKeyRouteImport } from './routes/api/v1/trash/issues/$issueKey'
 import { Route as ApiV1TrashWikiPageIdRouteImport } from './routes/api/v1/trash/wiki/$pageId'
@@ -62,7 +57,6 @@ import { Route as ApiV1WikiPageIdAttachmentsRouteImport } from './routes/api/v1/
 import { Route as ApiV1WikiPageIdMoveRouteImport } from './routes/api/v1/wiki/$pageId/move'
 import { Route as ApiV1WikiPageIdRestoreRouteImport } from './routes/api/v1/wiki/$pageId/restore'
 import { Route as ApiV1WorkspacesSlugIndexRouteImport } from './routes/api/v1/workspaces/$slug/index'
-import { Route as ApiV1WorkspacesSlugIssuesRouteImport } from './routes/api/v1/workspaces/$slug/issues'
 import { Route as ApiV1WorkspacesSlugLabelsRouteImport } from './routes/api/v1/workspaces/$slug/labels'
 import { Route as ApiV1WorkspacesSlugLogoRouteImport } from './routes/api/v1/workspaces/$slug/logo'
 import { Route as ApiV1WorkspacesSlugPresenceRouteImport } from './routes/api/v1/workspaces/$slug/presence'
@@ -253,18 +247,6 @@ const SlugSettingsAccountApiKeysNewRoute =
     path: '/account/api-keys/new',
     getParentRoute: () => SlugSettingsRoute,
   } as any)
-const ApiV1IssuesIssueKeyIndexRoute =
-  ApiV1IssuesIssueKeyIndexRouteImport.update({
-    id: '/api/v1/issues/$issueKey/',
-    path: '/api/v1/issues/$issueKey/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiV1IssuesIssueKeyActivityRoute =
-  ApiV1IssuesIssueKeyActivityRouteImport.update({
-    id: '/api/v1/issues/$issueKey/activity',
-    path: '/api/v1/issues/$issueKey/activity',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiV1IssuesIssueKeyAttachmentsRoute =
   ApiV1IssuesIssueKeyAttachmentsRouteImport.update({
     id: '/api/v1/issues/$issueKey/attachments',
@@ -275,12 +257,6 @@ const ApiV1IssuesIssueKeyCommentsRoute =
   ApiV1IssuesIssueKeyCommentsRouteImport.update({
     id: '/api/v1/issues/$issueKey/comments',
     path: '/api/v1/issues/$issueKey/comments',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiV1IssuesIssueKeyRestoreRoute =
-  ApiV1IssuesIssueKeyRestoreRouteImport.update({
-    id: '/api/v1/issues/$issueKey/restore',
-    path: '/api/v1/issues/$issueKey/restore',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiV1MeTokensIndexRoute = ApiV1MeTokensIndexRouteImport.update({
@@ -304,17 +280,6 @@ const ApiV1ProjectsKeyAttachmentsRoute =
     path: '/api/v1/projects/$key/attachments',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiV1ProjectsKeyIssueCountsRoute =
-  ApiV1ProjectsKeyIssueCountsRouteImport.update({
-    id: '/api/v1/projects/$key/issue-counts',
-    path: '/api/v1/projects/$key/issue-counts',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiV1ProjectsKeyIssuesRoute = ApiV1ProjectsKeyIssuesRouteImport.update({
-  id: '/api/v1/projects/$key/issues',
-  path: '/api/v1/projects/$key/issues',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiV1ProjectsKeyTriageRoute = ApiV1ProjectsKeyTriageRouteImport.update({
   id: '/api/v1/projects/$key/triage',
   path: '/api/v1/projects/$key/triage',
@@ -356,12 +321,6 @@ const ApiV1WorkspacesSlugIndexRoute =
   ApiV1WorkspacesSlugIndexRouteImport.update({
     id: '/api/v1/workspaces/$slug/',
     path: '/api/v1/workspaces/$slug/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiV1WorkspacesSlugIssuesRoute =
-  ApiV1WorkspacesSlugIssuesRouteImport.update({
-    id: '/api/v1/workspaces/$slug/issues',
-    path: '/api/v1/workspaces/$slug/issues',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiV1WorkspacesSlugLabelsRoute =
@@ -481,21 +440,16 @@ export interface FileRoutesByFullPath {
   '/api/v1/me/': typeof ApiV1MeIndexRoute
   '/api/v1/workspaces/': typeof ApiV1WorkspacesIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/issues/$issueKey/activity': typeof ApiV1IssuesIssueKeyActivityRoute
   '/api/v1/issues/$issueKey/attachments': typeof ApiV1IssuesIssueKeyAttachmentsRoute
   '/api/v1/issues/$issueKey/comments': typeof ApiV1IssuesIssueKeyCommentsRoute
-  '/api/v1/issues/$issueKey/restore': typeof ApiV1IssuesIssueKeyRestoreRoute
   '/api/v1/me/tokens/$tokenId': typeof ApiV1MeTokensTokenIdRoute
   '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
-  '/api/v1/projects/$key/issue-counts': typeof ApiV1ProjectsKeyIssueCountsRoute
-  '/api/v1/projects/$key/issues': typeof ApiV1ProjectsKeyIssuesRoute
   '/api/v1/projects/$key/triage': typeof ApiV1ProjectsKeyTriageRoute
   '/api/v1/trash/issues/$issueKey': typeof ApiV1TrashIssuesIssueKeyRoute
   '/api/v1/trash/wiki/$pageId': typeof ApiV1TrashWikiPageIdRoute
   '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
   '/api/v1/wiki/$pageId/move': typeof ApiV1WikiPageIdMoveRoute
   '/api/v1/wiki/$pageId/restore': typeof ApiV1WikiPageIdRestoreRoute
-  '/api/v1/workspaces/$slug/issues': typeof ApiV1WorkspacesSlugIssuesRoute
   '/api/v1/workspaces/$slug/labels': typeof ApiV1WorkspacesSlugLabelsRoute
   '/api/v1/workspaces/$slug/logo': typeof ApiV1WorkspacesSlugLogoRoute
   '/api/v1/workspaces/$slug/presence': typeof ApiV1WorkspacesSlugPresenceRoute
@@ -504,7 +458,6 @@ export interface FileRoutesByFullPath {
   '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/api/v1/workspaces/$slug/trash': typeof ApiV1WorkspacesSlugTrashRoute
   '/$slug/settings/account/api-keys/': typeof SlugSettingsAccountApiKeysIndexRoute
-  '/api/v1/issues/$issueKey/': typeof ApiV1IssuesIssueKeyIndexRoute
   '/api/v1/me/tokens/': typeof ApiV1MeTokensIndexRoute
   '/api/v1/projects/$key/': typeof ApiV1ProjectsKeyIndexRoute
   '/api/v1/wiki/$pageId/': typeof ApiV1WikiPageIdIndexRoute
@@ -548,21 +501,16 @@ export interface FileRoutesByTo {
   '/api/v1/me': typeof ApiV1MeIndexRoute
   '/api/v1/workspaces': typeof ApiV1WorkspacesIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/issues/$issueKey/activity': typeof ApiV1IssuesIssueKeyActivityRoute
   '/api/v1/issues/$issueKey/attachments': typeof ApiV1IssuesIssueKeyAttachmentsRoute
   '/api/v1/issues/$issueKey/comments': typeof ApiV1IssuesIssueKeyCommentsRoute
-  '/api/v1/issues/$issueKey/restore': typeof ApiV1IssuesIssueKeyRestoreRoute
   '/api/v1/me/tokens/$tokenId': typeof ApiV1MeTokensTokenIdRoute
   '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
-  '/api/v1/projects/$key/issue-counts': typeof ApiV1ProjectsKeyIssueCountsRoute
-  '/api/v1/projects/$key/issues': typeof ApiV1ProjectsKeyIssuesRoute
   '/api/v1/projects/$key/triage': typeof ApiV1ProjectsKeyTriageRoute
   '/api/v1/trash/issues/$issueKey': typeof ApiV1TrashIssuesIssueKeyRoute
   '/api/v1/trash/wiki/$pageId': typeof ApiV1TrashWikiPageIdRoute
   '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
   '/api/v1/wiki/$pageId/move': typeof ApiV1WikiPageIdMoveRoute
   '/api/v1/wiki/$pageId/restore': typeof ApiV1WikiPageIdRestoreRoute
-  '/api/v1/workspaces/$slug/issues': typeof ApiV1WorkspacesSlugIssuesRoute
   '/api/v1/workspaces/$slug/labels': typeof ApiV1WorkspacesSlugLabelsRoute
   '/api/v1/workspaces/$slug/logo': typeof ApiV1WorkspacesSlugLogoRoute
   '/api/v1/workspaces/$slug/presence': typeof ApiV1WorkspacesSlugPresenceRoute
@@ -571,7 +519,6 @@ export interface FileRoutesByTo {
   '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/api/v1/workspaces/$slug/trash': typeof ApiV1WorkspacesSlugTrashRoute
   '/$slug/settings/account/api-keys': typeof SlugSettingsAccountApiKeysIndexRoute
-  '/api/v1/issues/$issueKey': typeof ApiV1IssuesIssueKeyIndexRoute
   '/api/v1/me/tokens': typeof ApiV1MeTokensIndexRoute
   '/api/v1/projects/$key': typeof ApiV1ProjectsKeyIndexRoute
   '/api/v1/wiki/$pageId': typeof ApiV1WikiPageIdIndexRoute
@@ -619,21 +566,16 @@ export interface FileRoutesById {
   '/api/v1/me/': typeof ApiV1MeIndexRoute
   '/api/v1/workspaces/': typeof ApiV1WorkspacesIndexRoute
   '/$slug/settings/account/api-keys/new': typeof SlugSettingsAccountApiKeysNewRoute
-  '/api/v1/issues/$issueKey/activity': typeof ApiV1IssuesIssueKeyActivityRoute
   '/api/v1/issues/$issueKey/attachments': typeof ApiV1IssuesIssueKeyAttachmentsRoute
   '/api/v1/issues/$issueKey/comments': typeof ApiV1IssuesIssueKeyCommentsRoute
-  '/api/v1/issues/$issueKey/restore': typeof ApiV1IssuesIssueKeyRestoreRoute
   '/api/v1/me/tokens/$tokenId': typeof ApiV1MeTokensTokenIdRoute
   '/api/v1/projects/$key/attachments': typeof ApiV1ProjectsKeyAttachmentsRoute
-  '/api/v1/projects/$key/issue-counts': typeof ApiV1ProjectsKeyIssueCountsRoute
-  '/api/v1/projects/$key/issues': typeof ApiV1ProjectsKeyIssuesRoute
   '/api/v1/projects/$key/triage': typeof ApiV1ProjectsKeyTriageRoute
   '/api/v1/trash/issues/$issueKey': typeof ApiV1TrashIssuesIssueKeyRoute
   '/api/v1/trash/wiki/$pageId': typeof ApiV1TrashWikiPageIdRoute
   '/api/v1/wiki/$pageId/attachments': typeof ApiV1WikiPageIdAttachmentsRoute
   '/api/v1/wiki/$pageId/move': typeof ApiV1WikiPageIdMoveRoute
   '/api/v1/wiki/$pageId/restore': typeof ApiV1WikiPageIdRestoreRoute
-  '/api/v1/workspaces/$slug/issues': typeof ApiV1WorkspacesSlugIssuesRoute
   '/api/v1/workspaces/$slug/labels': typeof ApiV1WorkspacesSlugLabelsRoute
   '/api/v1/workspaces/$slug/logo': typeof ApiV1WorkspacesSlugLogoRoute
   '/api/v1/workspaces/$slug/presence': typeof ApiV1WorkspacesSlugPresenceRoute
@@ -642,7 +584,6 @@ export interface FileRoutesById {
   '/api/v1/workspaces/$slug/stream': typeof ApiV1WorkspacesSlugStreamRoute
   '/api/v1/workspaces/$slug/trash': typeof ApiV1WorkspacesSlugTrashRoute
   '/$slug/settings/account/api-keys/': typeof SlugSettingsAccountApiKeysIndexRoute
-  '/api/v1/issues/$issueKey/': typeof ApiV1IssuesIssueKeyIndexRoute
   '/api/v1/me/tokens/': typeof ApiV1MeTokensIndexRoute
   '/api/v1/projects/$key/': typeof ApiV1ProjectsKeyIndexRoute
   '/api/v1/wiki/$pageId/': typeof ApiV1WikiPageIdIndexRoute
@@ -690,21 +631,16 @@ export interface FileRouteTypes {
     | '/api/v1/me/'
     | '/api/v1/workspaces/'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/issues/$issueKey/activity'
     | '/api/v1/issues/$issueKey/attachments'
     | '/api/v1/issues/$issueKey/comments'
-    | '/api/v1/issues/$issueKey/restore'
     | '/api/v1/me/tokens/$tokenId'
     | '/api/v1/projects/$key/attachments'
-    | '/api/v1/projects/$key/issue-counts'
-    | '/api/v1/projects/$key/issues'
     | '/api/v1/projects/$key/triage'
     | '/api/v1/trash/issues/$issueKey'
     | '/api/v1/trash/wiki/$pageId'
     | '/api/v1/wiki/$pageId/attachments'
     | '/api/v1/wiki/$pageId/move'
     | '/api/v1/wiki/$pageId/restore'
-    | '/api/v1/workspaces/$slug/issues'
     | '/api/v1/workspaces/$slug/labels'
     | '/api/v1/workspaces/$slug/logo'
     | '/api/v1/workspaces/$slug/presence'
@@ -713,7 +649,6 @@ export interface FileRouteTypes {
     | '/api/v1/workspaces/$slug/stream'
     | '/api/v1/workspaces/$slug/trash'
     | '/$slug/settings/account/api-keys/'
-    | '/api/v1/issues/$issueKey/'
     | '/api/v1/me/tokens/'
     | '/api/v1/projects/$key/'
     | '/api/v1/wiki/$pageId/'
@@ -757,21 +692,16 @@ export interface FileRouteTypes {
     | '/api/v1/me'
     | '/api/v1/workspaces'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/issues/$issueKey/activity'
     | '/api/v1/issues/$issueKey/attachments'
     | '/api/v1/issues/$issueKey/comments'
-    | '/api/v1/issues/$issueKey/restore'
     | '/api/v1/me/tokens/$tokenId'
     | '/api/v1/projects/$key/attachments'
-    | '/api/v1/projects/$key/issue-counts'
-    | '/api/v1/projects/$key/issues'
     | '/api/v1/projects/$key/triage'
     | '/api/v1/trash/issues/$issueKey'
     | '/api/v1/trash/wiki/$pageId'
     | '/api/v1/wiki/$pageId/attachments'
     | '/api/v1/wiki/$pageId/move'
     | '/api/v1/wiki/$pageId/restore'
-    | '/api/v1/workspaces/$slug/issues'
     | '/api/v1/workspaces/$slug/labels'
     | '/api/v1/workspaces/$slug/logo'
     | '/api/v1/workspaces/$slug/presence'
@@ -780,7 +710,6 @@ export interface FileRouteTypes {
     | '/api/v1/workspaces/$slug/stream'
     | '/api/v1/workspaces/$slug/trash'
     | '/$slug/settings/account/api-keys'
-    | '/api/v1/issues/$issueKey'
     | '/api/v1/me/tokens'
     | '/api/v1/projects/$key'
     | '/api/v1/wiki/$pageId'
@@ -827,21 +756,16 @@ export interface FileRouteTypes {
     | '/api/v1/me/'
     | '/api/v1/workspaces/'
     | '/$slug/settings/account/api-keys/new'
-    | '/api/v1/issues/$issueKey/activity'
     | '/api/v1/issues/$issueKey/attachments'
     | '/api/v1/issues/$issueKey/comments'
-    | '/api/v1/issues/$issueKey/restore'
     | '/api/v1/me/tokens/$tokenId'
     | '/api/v1/projects/$key/attachments'
-    | '/api/v1/projects/$key/issue-counts'
-    | '/api/v1/projects/$key/issues'
     | '/api/v1/projects/$key/triage'
     | '/api/v1/trash/issues/$issueKey'
     | '/api/v1/trash/wiki/$pageId'
     | '/api/v1/wiki/$pageId/attachments'
     | '/api/v1/wiki/$pageId/move'
     | '/api/v1/wiki/$pageId/restore'
-    | '/api/v1/workspaces/$slug/issues'
     | '/api/v1/workspaces/$slug/labels'
     | '/api/v1/workspaces/$slug/logo'
     | '/api/v1/workspaces/$slug/presence'
@@ -850,7 +774,6 @@ export interface FileRouteTypes {
     | '/api/v1/workspaces/$slug/stream'
     | '/api/v1/workspaces/$slug/trash'
     | '/$slug/settings/account/api-keys/'
-    | '/api/v1/issues/$issueKey/'
     | '/api/v1/me/tokens/'
     | '/api/v1/projects/$key/'
     | '/api/v1/wiki/$pageId/'
@@ -881,21 +804,16 @@ export interface RootRouteChildren {
   ApiV1LabelsLabelIdRoute: typeof ApiV1LabelsLabelIdRoute
   ApiV1MeIndexRoute: typeof ApiV1MeIndexRoute
   ApiV1WorkspacesIndexRoute: typeof ApiV1WorkspacesIndexRoute
-  ApiV1IssuesIssueKeyActivityRoute: typeof ApiV1IssuesIssueKeyActivityRoute
   ApiV1IssuesIssueKeyAttachmentsRoute: typeof ApiV1IssuesIssueKeyAttachmentsRoute
   ApiV1IssuesIssueKeyCommentsRoute: typeof ApiV1IssuesIssueKeyCommentsRoute
-  ApiV1IssuesIssueKeyRestoreRoute: typeof ApiV1IssuesIssueKeyRestoreRoute
   ApiV1MeTokensTokenIdRoute: typeof ApiV1MeTokensTokenIdRoute
   ApiV1ProjectsKeyAttachmentsRoute: typeof ApiV1ProjectsKeyAttachmentsRoute
-  ApiV1ProjectsKeyIssueCountsRoute: typeof ApiV1ProjectsKeyIssueCountsRoute
-  ApiV1ProjectsKeyIssuesRoute: typeof ApiV1ProjectsKeyIssuesRoute
   ApiV1ProjectsKeyTriageRoute: typeof ApiV1ProjectsKeyTriageRoute
   ApiV1TrashIssuesIssueKeyRoute: typeof ApiV1TrashIssuesIssueKeyRoute
   ApiV1TrashWikiPageIdRoute: typeof ApiV1TrashWikiPageIdRoute
   ApiV1WikiPageIdAttachmentsRoute: typeof ApiV1WikiPageIdAttachmentsRoute
   ApiV1WikiPageIdMoveRoute: typeof ApiV1WikiPageIdMoveRoute
   ApiV1WikiPageIdRestoreRoute: typeof ApiV1WikiPageIdRestoreRoute
-  ApiV1WorkspacesSlugIssuesRoute: typeof ApiV1WorkspacesSlugIssuesRoute
   ApiV1WorkspacesSlugLabelsRoute: typeof ApiV1WorkspacesSlugLabelsRoute
   ApiV1WorkspacesSlugLogoRoute: typeof ApiV1WorkspacesSlugLogoRoute
   ApiV1WorkspacesSlugPresenceRoute: typeof ApiV1WorkspacesSlugPresenceRoute
@@ -903,7 +821,6 @@ export interface RootRouteChildren {
   ApiV1WorkspacesSlugSearchRoute: typeof ApiV1WorkspacesSlugSearchRoute
   ApiV1WorkspacesSlugStreamRoute: typeof ApiV1WorkspacesSlugStreamRoute
   ApiV1WorkspacesSlugTrashRoute: typeof ApiV1WorkspacesSlugTrashRoute
-  ApiV1IssuesIssueKeyIndexRoute: typeof ApiV1IssuesIssueKeyIndexRoute
   ApiV1MeTokensIndexRoute: typeof ApiV1MeTokensIndexRoute
   ApiV1ProjectsKeyIndexRoute: typeof ApiV1ProjectsKeyIndexRoute
   ApiV1WikiPageIdIndexRoute: typeof ApiV1WikiPageIdIndexRoute
@@ -1157,20 +1074,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SlugSettingsAccountApiKeysNewRouteImport
       parentRoute: typeof SlugSettingsRoute
     }
-    '/api/v1/issues/$issueKey/': {
-      id: '/api/v1/issues/$issueKey/'
-      path: '/api/v1/issues/$issueKey'
-      fullPath: '/api/v1/issues/$issueKey/'
-      preLoaderRoute: typeof ApiV1IssuesIssueKeyIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/issues/$issueKey/activity': {
-      id: '/api/v1/issues/$issueKey/activity'
-      path: '/api/v1/issues/$issueKey/activity'
-      fullPath: '/api/v1/issues/$issueKey/activity'
-      preLoaderRoute: typeof ApiV1IssuesIssueKeyActivityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/v1/issues/$issueKey/attachments': {
       id: '/api/v1/issues/$issueKey/attachments'
       path: '/api/v1/issues/$issueKey/attachments'
@@ -1183,13 +1086,6 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/issues/$issueKey/comments'
       fullPath: '/api/v1/issues/$issueKey/comments'
       preLoaderRoute: typeof ApiV1IssuesIssueKeyCommentsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/issues/$issueKey/restore': {
-      id: '/api/v1/issues/$issueKey/restore'
-      path: '/api/v1/issues/$issueKey/restore'
-      fullPath: '/api/v1/issues/$issueKey/restore'
-      preLoaderRoute: typeof ApiV1IssuesIssueKeyRestoreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/me/tokens/': {
@@ -1218,20 +1114,6 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/projects/$key/attachments'
       fullPath: '/api/v1/projects/$key/attachments'
       preLoaderRoute: typeof ApiV1ProjectsKeyAttachmentsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/projects/$key/issue-counts': {
-      id: '/api/v1/projects/$key/issue-counts'
-      path: '/api/v1/projects/$key/issue-counts'
-      fullPath: '/api/v1/projects/$key/issue-counts'
-      preLoaderRoute: typeof ApiV1ProjectsKeyIssueCountsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/projects/$key/issues': {
-      id: '/api/v1/projects/$key/issues'
-      path: '/api/v1/projects/$key/issues'
-      fullPath: '/api/v1/projects/$key/issues'
-      preLoaderRoute: typeof ApiV1ProjectsKeyIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/projects/$key/triage': {
@@ -1288,13 +1170,6 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/workspaces/$slug'
       fullPath: '/api/v1/workspaces/$slug/'
       preLoaderRoute: typeof ApiV1WorkspacesSlugIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/workspaces/$slug/issues': {
-      id: '/api/v1/workspaces/$slug/issues'
-      path: '/api/v1/workspaces/$slug/issues'
-      fullPath: '/api/v1/workspaces/$slug/issues'
-      preLoaderRoute: typeof ApiV1WorkspacesSlugIssuesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/workspaces/$slug/labels': {
@@ -1477,21 +1352,16 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1LabelsLabelIdRoute: ApiV1LabelsLabelIdRoute,
   ApiV1MeIndexRoute: ApiV1MeIndexRoute,
   ApiV1WorkspacesIndexRoute: ApiV1WorkspacesIndexRoute,
-  ApiV1IssuesIssueKeyActivityRoute: ApiV1IssuesIssueKeyActivityRoute,
   ApiV1IssuesIssueKeyAttachmentsRoute: ApiV1IssuesIssueKeyAttachmentsRoute,
   ApiV1IssuesIssueKeyCommentsRoute: ApiV1IssuesIssueKeyCommentsRoute,
-  ApiV1IssuesIssueKeyRestoreRoute: ApiV1IssuesIssueKeyRestoreRoute,
   ApiV1MeTokensTokenIdRoute: ApiV1MeTokensTokenIdRoute,
   ApiV1ProjectsKeyAttachmentsRoute: ApiV1ProjectsKeyAttachmentsRoute,
-  ApiV1ProjectsKeyIssueCountsRoute: ApiV1ProjectsKeyIssueCountsRoute,
-  ApiV1ProjectsKeyIssuesRoute: ApiV1ProjectsKeyIssuesRoute,
   ApiV1ProjectsKeyTriageRoute: ApiV1ProjectsKeyTriageRoute,
   ApiV1TrashIssuesIssueKeyRoute: ApiV1TrashIssuesIssueKeyRoute,
   ApiV1TrashWikiPageIdRoute: ApiV1TrashWikiPageIdRoute,
   ApiV1WikiPageIdAttachmentsRoute: ApiV1WikiPageIdAttachmentsRoute,
   ApiV1WikiPageIdMoveRoute: ApiV1WikiPageIdMoveRoute,
   ApiV1WikiPageIdRestoreRoute: ApiV1WikiPageIdRestoreRoute,
-  ApiV1WorkspacesSlugIssuesRoute: ApiV1WorkspacesSlugIssuesRoute,
   ApiV1WorkspacesSlugLabelsRoute: ApiV1WorkspacesSlugLabelsRoute,
   ApiV1WorkspacesSlugLogoRoute: ApiV1WorkspacesSlugLogoRoute,
   ApiV1WorkspacesSlugPresenceRoute: ApiV1WorkspacesSlugPresenceRoute,
@@ -1499,7 +1369,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1WorkspacesSlugSearchRoute: ApiV1WorkspacesSlugSearchRoute,
   ApiV1WorkspacesSlugStreamRoute: ApiV1WorkspacesSlugStreamRoute,
   ApiV1WorkspacesSlugTrashRoute: ApiV1WorkspacesSlugTrashRoute,
-  ApiV1IssuesIssueKeyIndexRoute: ApiV1IssuesIssueKeyIndexRoute,
   ApiV1MeTokensIndexRoute: ApiV1MeTokensIndexRoute,
   ApiV1ProjectsKeyIndexRoute: ApiV1ProjectsKeyIndexRoute,
   ApiV1WikiPageIdIndexRoute: ApiV1WikiPageIdIndexRoute,

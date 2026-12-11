@@ -1,6 +1,8 @@
 // oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
 import * as v from "valibot";
 
+import type { Actor } from "~/contract/auth";
+import { isApiFailure, statusOf } from "~/contract/errors";
 import { totalCountHeader } from "~/lib/endpoints";
 import type {
   Body as EndpointBody,
@@ -10,15 +12,11 @@ import type {
 } from "~/lib/endpoints";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
+import { finishResponse } from "~/server/http/compress";
 import { log } from "~/server/log.server";
 import { findSessionUser, hashToken } from "~/server/sessions.server";
 
-export interface Actor {
-  tokenId?: string;
-  userId: string;
-  viaJev?: boolean;
-  workspaceIds?: string[];
-}
+export type { Actor } from "~/contract/auth";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -34,6 +32,20 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+export const issuesMessage = (issues: readonly v.BaseIssue<unknown>[]) => {
+  const [issue] = issues;
+
+  if (issue === undefined) {
+    return "Invalid request";
+  }
+
+  const path = v.getDotPath(issue);
+
+  return path === null || !issue.message.startsWith("Invalid ")
+    ? issue.message
+    : `${path}: ${issue.message}`;
+};
 
 const noStore = { "Cache-Control": "no-store" };
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -236,8 +248,23 @@ export const apiHandler =
         );
       }
 
+      if (isApiFailure(error)) {
+        return errorResponse(
+          statusOf[error._tag],
+          error.code,
+          error.message,
+          error._tag === "Conflict" && error.current instanceof Object
+            ? error.current
+            : undefined
+        );
+      }
+
       if (v.isValiError(error)) {
-        return errorResponse(400, "invalid_request", v.summarize(error.issues));
+        return errorResponse(
+          400,
+          "invalid_request",
+          issuesMessage(error.issues)
+        );
       }
 
       log.error({ err: error }, "API request failed");
@@ -245,44 +272,6 @@ export const apiHandler =
       return errorResponse(500, "internal", "Internal server error");
     }
   };
-
-const compressAbove = 1024;
-
-const acceptsGzip = (request: Request) =>
-  (request.headers.get("accept-encoding") ?? "").split(",").some((part) => {
-    const [name = "", ...params] = part
-      .split(";")
-      .map((item) => item.trim().toLowerCase());
-
-    return (
-      name === "gzip" && !params.some((param) => /^q=0(?:\.0*)?$/u.test(param))
-    );
-  });
-
-const compressed = async (request: Request, response: Response) => {
-  if (
-    !acceptsGzip(request) ||
-    response.headers.get("content-type")?.startsWith("application/json") !==
-      true
-  ) {
-    return response;
-  }
-
-  const body = await response.bytes();
-
-  if (body.length < compressAbove) {
-    return new Response(body, response);
-  }
-
-  const headers = new Headers(response.headers);
-  headers.set("Content-Encoding", "gzip");
-  headers.append("Vary", "Accept-Encoding");
-
-  return new Response(Bun.gzipSync(body), {
-    headers,
-    status: response.status,
-  });
-};
 
 type EndpointResult<E extends Endpoint> =
   ResponseOf<E> extends object
@@ -309,5 +298,5 @@ export const endpoint = <E extends Endpoint>(
   );
 
   return async (context: { params: EndpointParams<E>; request: Request }) =>
-    await compressed(context.request, await handle(context));
+    await finishResponse(context.request, await handle(context));
 };

@@ -6,21 +6,19 @@ import path from "node:path";
 import * as v from "valibot";
 
 import { branchName } from "~/lib/branch";
-import { Route as issueRoute } from "~/routes/api/v1/issues/$issueKey/index";
-import { Route as projectIssuesRoute } from "~/routes/api/v1/projects/$key/issues";
 import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
 import { Route as webhookRoute } from "~/routes/api/webhooks/gitea";
 import { db } from "~/server/db.server";
-import { createIssue } from "~/server/issues.server";
+import { createIssue } from "~/server/issues/legacy";
 import { createProject } from "~/server/projects.server";
 import { createWorkspace } from "~/server/workspaces.server";
 
 import {
   appRequest,
-  callApi,
   callRoute,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
@@ -111,13 +109,9 @@ const IssueSchema = v.looseObject({
 });
 
 const linksOf = async (auth: string, issueKey: string) => {
-  const response = await callApi(
-    issueRoute,
-    auth,
-    "GET",
-    `/api/v1/issues/${issueKey}`,
-    { params: { issueKey } }
-  );
+  const response = await sendApi(auth, "GET", `/api/v1/issues/${issueKey}`, {
+    params: { issueKey },
+  });
 
   const issue = v.parse(IssueSchema, response.body);
 
@@ -129,8 +123,7 @@ const linksOf = async (auth: string, issueKey: string) => {
 };
 
 const pullRequestState = async (auth: string, key: string) => {
-  const response = await callApi(
-    projectIssuesRoute,
+  const response = await sendApi(
     auth,
     "GET",
     `/api/v1/projects/${key}/issues`,
@@ -319,7 +312,7 @@ test("pull requests link through title, body and head and track their state", as
   ]);
   expect(await pullRequestState(root, "OPS")).toBe("merged");
 
-  const issue = await callApi(issueRoute, root, "GET", "/api/v1/issues/ENG-1", {
+  const issue = await sendApi(root, "GET", "/api/v1/issues/ENG-1", {
     params: { issueKey: "ENG-1" },
   });
 
@@ -482,13 +475,9 @@ test("CI state comes from the most relevant PR head, else the latest commit", as
   const { root } = await setup();
 
   const summary = async () => {
-    const response = await callApi(
-      projectIssuesRoute,
-      root,
-      "GET",
-      "/api/v1/projects/ENG/issues",
-      { params: { key: "ENG" } }
-    );
+    const response = await sendApi(root, "GET", "/api/v1/projects/ENG/issues", {
+      params: { key: "ENG" },
+    });
 
     return v.parse(
       v.array(v.looseObject({ ciState: v.nullable(v.string()) })),
@@ -510,15 +499,9 @@ test("CI state comes from the most relevant PR head, else the latest commit", as
   await status("h1", "lint", "success");
   expect(await summary()).toBe("failure");
 
-  const response = await callApi(
-    issueRoute,
-    root,
-    "GET",
-    "/api/v1/issues/ENG-1",
-    {
-      params: { issueKey: "ENG-1" },
-    }
-  );
+  const response = await sendApi(root, "GET", "/api/v1/issues/ENG-1", {
+    params: { issueKey: "ENG-1" },
+  });
 
   expect(response.body).toMatchObject({
     ciState: "failure",
@@ -570,13 +553,9 @@ const statusBody = async ({
 };
 
 const ciOf = async (auth: string) => {
-  const response = await callApi(
-    issueRoute,
-    auth,
-    "GET",
-    "/api/v1/issues/ENG-1",
-    { params: { issueKey: "ENG-1" } }
-  );
+  const response = await sendApi(auth, "GET", "/api/v1/issues/ENG-1", {
+    params: { issueKey: "ENG-1" },
+  });
 
   const issue = v.parse(
     v.looseObject({
@@ -737,8 +716,7 @@ test("a status for a linked pull request head publishes the issue after it commi
 });
 
 const ciSummary = async (auth: string, key: string) => {
-  const response = await callApi(
-    projectIssuesRoute,
+  const response = await sendApi(
     auth,
     "GET",
     `/api/v1/projects/${key}/issues`,
@@ -802,13 +780,9 @@ test("without a pull request an issue's CI follows its commit's branch head", as
   );
   expect(await ciSummary(root, "OPS")).toBe("failure");
 
-  const response = await callApi(
-    issueRoute,
-    root,
-    "GET",
-    "/api/v1/issues/OPS-1",
-    { params: { issueKey: "OPS-1" } }
-  );
+  const response = await sendApi(root, "GET", "/api/v1/issues/OPS-1", {
+    params: { issueKey: "OPS-1" },
+  });
 
   expect(response.body).toMatchObject({
     links: [

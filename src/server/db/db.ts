@@ -284,3 +284,31 @@ export const DbPoolLayer = Layer.effect(
 export const DbFromPool = Layer.effect(Db, Effect.map(DbPool, poolDb));
 
 export const DbLayer = DbFromPool.pipe(Layer.provideMerge(DbPoolLayer));
+
+type JsonDates<Row> = {
+  [Key in keyof Row]: Row[Key] extends Date ? string : Row[Key];
+};
+
+export const jsonDates = <Row extends object>(row: Row) => {
+  const copy = Object.fromEntries(
+    Object.entries(row).map(([key, value]: [string, unknown]) => [
+      key,
+      value instanceof Date ? value.toISOString() : value,
+    ])
+  );
+
+  // SAFETY: only the Date values changed, each into its ISO string.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
+  return copy as JsonDates<Row>;
+};
+
+const failInLegacyTransaction = () =>
+  Effect.die(
+    new Error("A legacy Bun transaction has no afterCommit or nesting")
+  );
+
+export const legacyDb = (client: SQL): Database =>
+  Object.assign(query(client, undefined), {
+    afterCommit: failInLegacyTransaction,
+    transaction: failInLegacyTransaction,
+  });

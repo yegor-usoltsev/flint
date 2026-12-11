@@ -7,14 +7,18 @@ import { ApiError } from "~/server/api.server";
 import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { env } from "~/server/env.server";
-import {
-  DescriptionSchema,
-  getIssue,
-  TitleSchema,
-  updateIssue,
-} from "~/server/issues.server";
+import { getIssue, updateIssue } from "~/server/issues/legacy";
 import { log } from "~/server/log.server";
 import { findProject } from "~/server/projects.server";
+
+const TitleSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.nonEmpty(),
+  v.maxLength(500)
+);
+
+const DescriptionSchema = v.pipe(v.string(), v.maxLength(200_000));
 
 const priorityThreshold = 0.6;
 const labelThreshold = 0.7;

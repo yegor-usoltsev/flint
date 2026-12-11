@@ -12,7 +12,7 @@ import {
   deleteIssue,
   restoreIssue,
   updateIssue,
-} from "~/server/issues.server";
+} from "~/server/issues/legacy";
 import { createLabel, deleteLabel, updateLabel } from "~/server/labels.server";
 import { addMember, removeMember, updateMember } from "~/server/members.server";
 import {

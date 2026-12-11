@@ -7,7 +7,7 @@ import type { Actor } from "~/server/api.server";
 import { db } from "~/server/db.server";
 import { embed, embeddingsEnabled, toVector } from "~/server/embeddings.server";
 import { env } from "~/server/env.server";
-import { escapeLike, keyPattern, summaryColumns } from "~/server/issues.server";
+import { escapeLike, keyPattern, summaryColumns } from "~/server/issues/legacy";
 import { perMinute } from "~/server/limits.server";
 import { log } from "~/server/log.server";
 
