@@ -135,8 +135,8 @@ test("pages live in the workspace wiki, addressed by path", async () => {
 
   expect(created.status).toBe(200);
   expect(created.body).toMatchObject({
-    body: "# Hello",
     id,
+    body: "# Hello",
     kind: "page",
     path: "guides/getting-started",
     revision: 1,
@@ -591,7 +591,7 @@ test("writes and deletes publish wiki events; delete removes the history", async
     status: 204,
   });
   expect(await read()).toBe(
-    `data: ${JSON.stringify({ entity: "wiki", id: page.id, projectId: null })}\n\n`
+    `data: ${JSON.stringify({ id: page.id, entity: "wiki", projectId: null })}\n\n`
   );
   expect(await wikiPage(alice, "GET", "doc")).toMatchObject({ status: 404 });
   expect(await revisions(alice, page.id)).toMatchObject({ status: 404 });

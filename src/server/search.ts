@@ -266,10 +266,10 @@ export const search = Effect.fn("search")(function* (
   const semantic = meaningful && (yield* embeddingAllowed(actor.userId));
 
   const scope: Scope = {
-    depth: semantic ? candidates : limit,
     pattern,
     q,
     type,
+    depth: semantic ? candidates : limit,
     workspaceId: workspace.id,
   };
 

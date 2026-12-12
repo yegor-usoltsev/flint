@@ -170,8 +170,8 @@ export const triage = Effect.fn("triage")(function* (
     { ...actor, viaJev: true },
     issue.key,
     present({
-      addLabelIds: suggestion.labelIds,
       priority,
+      addLabelIds: suggestion.labelIds,
       version: issue.version,
     })
   );

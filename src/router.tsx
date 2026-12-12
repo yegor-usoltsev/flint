@@ -36,6 +36,7 @@ export const getRouter = () => {
   );
 
   return createRouter({
+    routeTree,
     context: { queryClient },
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: NotFound,
@@ -48,7 +49,6 @@ export const getRouter = () => {
         types: ({ pathChanged }) =>
           pathChanged && !mobileSidebarShown() ? ["page"] : false,
       },
-    routeTree,
     scrollRestoration: true,
     ssr: { nonce: getGlobalStartContext()?.nonce },
     Wrap: QueryProvider,

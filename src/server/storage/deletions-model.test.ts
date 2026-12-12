@@ -49,13 +49,13 @@ interface World {
 
 const failure = (key: string) =>
   ({
+    key,
     error: new StorageError({
-      cause: new Error("simulated S3 failure"),
       key,
+      cause: new Error("simulated S3 failure"),
       message: "simulated S3 failure",
       operation: "delete",
     }),
-    key,
     ok: false,
   }) satisfies DeleteResult;
 
@@ -593,13 +593,13 @@ const simulate = async (seed: number) => {
 
   const run: Run = {
     actor,
+    processes,
+    roll,
+    world,
     inFlight: new Map(),
     issueId: issue.id,
-    processes,
     quiet: roll() < 0.3,
-    roll,
     workspaceId: workspace.id,
-    world,
   };
 
   const steps = 8 + Math.floor(roll() * 8);

@@ -125,7 +125,7 @@ const encode = async (bytes: Uint8Array, maxSide: number) => {
     data.byteLength >= bytes.byteLength &&
     keepsOriginal(bytes, format);
 
-  return { data: keep ? bytes : data, extensions, type: `image/${format}` };
+  return { extensions, data: keep ? bytes : data, type: `image/${format}` };
 };
 
 export const normalizeImage = (bytes: Uint8Array, maxSide: number) =>

@@ -7,6 +7,7 @@ import { loadMyIssues } from "~/lib/preload";
 import { assignedIssuesQuery } from "~/lib/queries";
 
 const summary = (id: string) => ({
+  id,
   assigneeId: null,
   canceledAt: null,
   checklistDone: 0,
@@ -15,7 +16,6 @@ const summary = (id: string) => ({
   completedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   creatorId: "alice",
-  id,
   key: `ENG-${id}`,
   labelIds: [],
   number: 1,

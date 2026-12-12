@@ -94,7 +94,7 @@ const BodySchema = Schema.Struct({
 
 const conflict = (current: WikiPage) =>
   Response.json(
-    { error: { code: "conflict", current, message: "stale" } },
+    { error: { current, code: "conflict", message: "stale" } },
     { status: 409 }
   );
 
@@ -124,12 +124,12 @@ const write = async (
 };
 
 const summary = (path: string, title: string, sortKey = "a0") => ({
-  id: path,
-  kind: "page" as const,
   path,
-  revision: 1,
   sortKey,
   title,
+  id: path,
+  kind: "page" as const,
+  revision: 1,
   updatedAt: "",
   updatedBy: page.updatedBy,
 });

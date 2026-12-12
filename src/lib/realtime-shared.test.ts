@@ -94,7 +94,7 @@ const subscribe = async (userId = "alice", slug = "acme") => {
   );
   port1.start();
   hub.attach(port2);
-  port1.postMessage({ slug, type: "subscribe", userId });
+  port1.postMessage({ slug, userId, type: "subscribe" });
   cleanups.push(() => {
     port1.close();
   });

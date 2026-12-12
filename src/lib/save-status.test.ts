@@ -47,7 +47,7 @@ describe("trackSave", () => {
   test("keeps a failure over a later save of another field", () => {
     const state = run([
       { key: "name", type: "start" },
-      { key: "name", retry, type: "fail" },
+      { retry, key: "name", type: "fail" },
       { key: "color", type: "start" },
       { key: "color", type: "succeed" },
     ]);
@@ -60,7 +60,7 @@ describe("trackSave", () => {
   test("clears a failure when the same field saves again", () => {
     const state = run([
       { key: "name", type: "start" },
-      { key: "name", retry, type: "fail" },
+      { retry, key: "name", type: "fail" },
       { key: "name", type: "start" },
       { key: "name", type: "succeed" },
     ]);

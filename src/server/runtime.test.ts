@@ -162,7 +162,7 @@ const writeDuringShutdown = async (
     { key: string }[]
   >`select storage_key as key from attachments`;
 
-  return { last, rows: rows.map(({ key }) => key), stored };
+  return { last, stored, rows: rows.map(({ key }) => key) };
 };
 
 test("a shutdown that lands between an upload's S3 put and its commit waits for the commit, so the row and its object both exist", async () => {

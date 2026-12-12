@@ -67,11 +67,11 @@ export const useSuggestionMenu = <Item,>() => {
     let unmount: (() => void) | null = null;
 
     return {
+      onKeyDown,
       onExit: () => {
         unmount?.();
         setMenu(null);
       },
-      onKeyDown,
       onStart: (props) => {
         const element = document.createElement("div");
 

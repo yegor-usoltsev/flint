@@ -39,7 +39,7 @@ const findStatuses = Effect.fn("findStatuses")(function* (projectId: string) {
 });
 
 const projectChanged = (workspaceId: string, id: string) =>
-  Realtime.publish(workspaceId, { entity: "project", id, projectId: id });
+  Realtime.publish(workspaceId, { id, entity: "project", projectId: id });
 
 export const listProjects = Effect.fn("listProjects")(function* (
   actor: Actor,

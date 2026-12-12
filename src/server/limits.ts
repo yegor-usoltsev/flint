@@ -196,6 +196,6 @@ export const fairQueue = () => {
 
   return <A, E, R>(key: string, task: Effect.Effect<A, E, R>) =>
     Effect.uninterruptibleMask((restore) =>
-      holdWorker(restore, { granted: false, key, resume: null }, task)
+      holdWorker(restore, { key, granted: false, resume: null }, task)
     );
 };

@@ -67,8 +67,8 @@ const toggle = (from: Set<string>, into: Set<string>, id: IssueEventValue) => {
 };
 
 const flag = (kind: FlagKind) => ({
-  added: [],
   kind,
+  added: [],
   removed: [],
 });
 

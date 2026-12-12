@@ -309,8 +309,8 @@ export const makeHub = Effect.fn("makeHub")(function* (options: HubOptions) {
           }
         }
       }),
-    subscribe,
     subscribers: () => [...entries],
+    subscribe,
     sweep,
   } satisfies Hub;
 });

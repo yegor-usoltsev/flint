@@ -247,8 +247,8 @@ export const setPanelSpace = (
   const fits = space >= panelMin(rem) + listMin(rem);
 
   update({
-    available: enabled && fits,
     fits,
+    available: enabled && fits,
     roomy: enabled ? space >= panelByDefault(rem) : state.roomy,
   });
 };
@@ -268,7 +268,7 @@ export const syncPanelIssue = (
 
   if (slug !== workspace || scope !== snapshot().scope) {
     workspace = slug;
-    update({ issue, picked: false, scope });
+    update({ issue, scope, picked: false });
   } else if (issue !== null && issue !== snapshot().issue) {
     update({ issue, picked: false });
   } else if (issue === null && moved && snapshot().picked) {

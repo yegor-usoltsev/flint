@@ -23,6 +23,8 @@ const ops = "01a10000-0000-7000-8000-000000000005";
 const bug = "01a10000-0000-7000-8000-000000000006";
 
 const issue = (id: string, statusId: string): Issue => ({
+  id,
+  statusId,
   assigneeId: null,
   canceledAt: null,
   checklistDone: 0,
@@ -33,7 +35,6 @@ const issue = (id: string, statusId: string): Issue => ({
   creatorId: "u",
   deletedAt: null,
   description: "",
-  id,
   key: `ENG-${id}`,
   labelIds: [],
   links: [],
@@ -42,7 +43,6 @@ const issue = (id: string, statusId: string): Issue => ({
   projectId: "p",
   pullRequestState: null,
   sortKey: "a0",
-  statusId,
   title: id,
   updatedAt: "2026-01-01T00:00:00Z",
   version: 1,

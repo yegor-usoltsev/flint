@@ -48,8 +48,8 @@ export const diagramConfig = (
   wanted: "dark" | "light",
   fontFamily: string
 ): MermaidConfig => ({
-  look: "classic",
   secure,
+  look: "classic",
   securityLevel: "strict",
   startOnLoad: false,
   suppressErrorRendering: true,
@@ -371,6 +371,7 @@ export const diagramImage = (
     root.style.setProperty("background-color", background);
   }
 
+  // oxlint-disable-next-line react-doctor/no-create-object-url-without-revoke -- The caller owns the URL; useDiagramViewer revokes it.
   return URL.createObjectURL(
     new Blob([new XMLSerializer().serializeToString(root)], {
       type: "image/svg+xml",

@@ -77,9 +77,9 @@ interface CommentEvent {
 
 const commentChanged = (actor: Actor, id: string, target: CommentEvent) =>
   Realtime.publish(target.workspaceId, {
+    id,
     actorId: actor.userId,
     entity: "comment",
-    id,
     issueId: target.issueId,
     projectId: target.projectId,
   });

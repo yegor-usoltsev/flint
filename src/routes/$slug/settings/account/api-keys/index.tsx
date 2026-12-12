@@ -39,6 +39,7 @@ import { useWorkspace } from "~/lib/use-workspace";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
+// oxlint-disable-next-line react-doctor/no-locale-format-in-render -- The $slug routes set ssr: false, so dates format only in the browser.
 const formatDate = (value: string) => dateFormat.format(new Date(value));
 
 const RevokeToken = ({ token }: { token: ApiToken }) => {

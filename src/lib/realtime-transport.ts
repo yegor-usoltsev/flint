@@ -110,7 +110,7 @@ export const subscribeRealtime = (
     );
 
     worker.port.start();
-    post({ slug, type: "subscribe", userId });
+    post({ slug, userId, type: "subscribe" });
 
     if (document.hidden) {
       post({ type: "hide" });

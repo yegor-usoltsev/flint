@@ -73,11 +73,11 @@ export const useAutosaveText = (
   };
 
   return {
-    edit: setDraft,
     flush,
     problem,
     revert,
     status,
+    edit: setDraft,
     text: draft ?? value,
   };
 };

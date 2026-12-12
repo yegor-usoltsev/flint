@@ -34,7 +34,7 @@ export const changeEvents = (row: IssueRow, next: Next) => {
 
   for (const kind of ["title", "priority"] as const) {
     if (row[kind] !== next[kind]) {
-      events.push({ from: row[kind], kind, to: next[kind] });
+      events.push({ kind, from: row[kind], to: next[kind] });
     }
   }
 

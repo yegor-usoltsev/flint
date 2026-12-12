@@ -36,7 +36,7 @@ const setup = async () => {
   await createWorkspace(actor, { name: "Acme", slug: "acme" });
   await createProject(actor, "acme", { color: "blue", key: "ENG", name: "E" });
 
-  return { actor, alice: await sessionCookieFor(userId), userId };
+  return { actor, userId, alice: await sessionCookieFor(userId) };
 };
 
 const sameOrigin = (cookie: string) => ({

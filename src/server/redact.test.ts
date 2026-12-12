@@ -65,9 +65,9 @@ test("no credential-shaped text survives a log line, whichever field carries it"
 
   await runTest(
     Effect.logError("Upstream failed", {
+      looped,
       big: 10n,
       err: new Error("request failed", { cause }),
-      looped,
       note: leaky,
       token: "flint_AbCdEfGhIjKlMnOpQrStUvWx",
     })

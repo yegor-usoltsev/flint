@@ -11,8 +11,8 @@ const decoder = new TextDecoder();
 const opening = "retry: 3000\n\nevent: ping\ndata:\n\n";
 
 const event = (id: string): RealtimeEvent => ({
-  entity: "issue",
   id,
+  entity: "issue",
   projectId: null,
 });
 

@@ -83,7 +83,7 @@ const matchMediaLine = (source: string) => {
 
   return end === null || close !== tag
     ? null
-    : { attributes, raw: source.slice(0, end.end), tag };
+    : { attributes, tag, raw: source.slice(0, end.end) };
 };
 
 export const parseMediaLine = (source: string) => {
@@ -105,7 +105,7 @@ export const parseMediaLine = (source: string) => {
     attrs.alt = attributes.get("alt") ?? null;
   }
 
-  return { attrs, name: nodeNames[tag], raw };
+  return { attrs, raw, name: nodeNames[tag] };
 };
 
 const MediaHtml = Extension.create({

@@ -46,8 +46,8 @@ const issue = (
 const status = (id: string, position: number): Status => ({
   category: "unstarted",
   color: "gray",
-  id,
   name: id,
+  id,
   position,
 });
 

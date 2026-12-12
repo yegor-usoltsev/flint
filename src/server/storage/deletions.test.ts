@@ -64,8 +64,8 @@ const setup = async () => {
   `;
 
   return {
-    issue,
     keys: keys.map(({ key }) => key),
+    issue,
     onIssue,
     onPage,
     page,
@@ -304,13 +304,13 @@ const succeeded = (batch: Iterable<string>) =>
 
 const refused = (batch: Iterable<string>) =>
   [...batch].map((key) => ({
+    key,
     error: new StorageError({
-      cause: new Error("simulated storage refusal"),
       key,
+      cause: new Error("simulated storage refusal"),
       message: "simulated storage refusal",
       operation: "delete",
     }),
-    key,
     ok: false as const,
   }));
 

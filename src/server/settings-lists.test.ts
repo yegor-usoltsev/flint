@@ -29,9 +29,9 @@ afterEach(() => {
 });
 
 const issue = (labelIds: string[]) => ({
+  labelIds,
   assigneeId: null,
   description: "",
-  labelIds,
   priority: 0 as const,
   title: "Counted",
 });
@@ -106,7 +106,7 @@ test("admins reorder projects and members reorder labels for the whole workspace
 
   for (const key of ["AAA", "BBB", "CCC"]) {
     // oxlint-disable-next-line no-await-in-loop -- Creation order sets the initial order.
-    await createProject(root, "acme", { color: "blue", key, name: key });
+    await createProject(root, "acme", { key, color: "blue", name: key });
   }
 
   await createProject(root, "globex", { color: "red", key: "GLO", name: "G" });

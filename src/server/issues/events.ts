@@ -22,9 +22,9 @@ export const recordEvents = Effect.fnUntraced(function* (
   const db = yield* Db;
 
   const rows = events.map(({ from, kind, to }) => ({
+    kind,
     from_value: from,
     id: Bun.randomUUIDv7(),
-    kind,
     to_value: to,
   }));
 

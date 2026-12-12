@@ -22,9 +22,9 @@ export const Route = createFileRoute("/$slug/project/$key")({
     if (params.key !== key) {
       // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router redirects by throwing.
       throw redirect({
+        search,
         params: { ...params, key },
         replace: true,
-        search,
         to: "/$slug/project/$key",
       });
     }

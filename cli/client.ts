@@ -564,7 +564,9 @@ export const mapLimit = async <Item, Result>(
   const worker = async () => {
     for (const [index, item] of queue) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Workers share one queue and take its items one at a time.
-      [results[index]] = await Promise.allSettled([run(item)]);
+      const [settled] = await Promise.allSettled([run(item)]);
+
+      results[index] = settled;
     }
   };
 

@@ -57,11 +57,11 @@ const setup = async () => {
 
   return {
     alice,
+    root,
+    workspace,
     aliceCookie: await sessionCookieFor(aliceId),
     bobCookie: await sessionCookieFor(bobId),
-    root,
     rootCookie: await sessionCookieFor(rootId),
-    workspace,
   };
 };
 

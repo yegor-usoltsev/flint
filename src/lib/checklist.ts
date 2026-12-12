@@ -26,8 +26,8 @@ const checklistLines = (lines: string[]) => {
 
       if (match !== null) {
         items.push({
-          done: match.groups?.["mark"] !== " ",
           line,
+          done: match.groups?.["mark"] !== " ",
           number: items.length + 1,
           prefix: match[0],
           text: text.slice(match[0].length).trim(),

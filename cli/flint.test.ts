@@ -195,7 +195,6 @@ const projectOf = (key: string, workspaceSlug = "acme") => ({
   color: "blue",
   icon: "box",
   id: `id-${key}`,
-  key,
   name: key,
   statuses: [
     {
@@ -206,6 +205,7 @@ const projectOf = (key: string, workspaceSlug = "acme") => ({
       position: 0,
     },
   ],
+  key,
   workspaceSlug,
 });
 
@@ -236,6 +236,7 @@ const workspaceBody = (slug: string) => ({
 });
 
 const meOf = (username: string) => ({
+  username,
   avatarUrl: "",
   displayName: username,
   email: `${username}@example.test`,
@@ -245,7 +246,6 @@ const meOf = (username: string) => ({
   jev: false,
   semanticSearch: false,
   trashDays: 30,
-  username,
   workspaces: [workspaceBody("acme")],
 });
 
@@ -822,11 +822,11 @@ test("completion walks the command tree, its options and their choices", () => {
 });
 
 const page = (pagePath: string, sortKey: string, kind = "page") => ({
+  sortKey,
   id: pagePath,
   kind: kind === "folder" ? ("folder" as const) : ("page" as const),
   path: pagePath,
   revision: 1,
-  sortKey,
   title: pagePath.toUpperCase(),
   updatedAt: "",
   updatedBy: {
@@ -871,10 +871,10 @@ test("an update body with a field its endpoint does not know fails the compile",
 });
 
 const attachment = (id: string) => ({
+  id,
   contentType: "text/plain",
   createdAt: "2026-01-01T00:00:00.000Z",
   filename: `${id}.txt`,
-  id,
   issueId: null,
   pageId: null,
   size: 1,

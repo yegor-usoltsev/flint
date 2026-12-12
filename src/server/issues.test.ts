@@ -72,12 +72,12 @@ const setup = async () => {
 
   return {
     alice: await sessionCookieFor(aliceId),
-    aliceId,
     bob: await sessionCookieFor(bobId),
+    root: await sessionCookieFor(rootId),
+    aliceId,
     bobId,
     bug,
     foreign,
-    root: await sessionCookieFor(rootId),
     rootId,
     status,
   };
@@ -229,9 +229,9 @@ test("create returns the canonical issue with defaults and a client id", async (
   const id = newId();
 
   const { body, status: code } = await createIssue(alice, {
+    id,
     assigneeId: aliceId,
     description: "- [x] one\n- [ ] two\n```\n- [ ] code\n```",
-    id,
     labelIds: [bug.id],
     priority: 2,
     title: "  First  ",
@@ -239,12 +239,12 @@ test("create returns the canonical issue with defaults and a client id", async (
 
   expect(code).toBe(201);
   expect(body).toMatchObject({
+    id,
     assigneeId: aliceId,
     checklistDone: 1,
     checklistTotal: 2,
     completedAt: null,
     deletedAt: null,
-    id,
     key: "ENG-1",
     labelIds: [bug.id],
     number: 1,
@@ -700,8 +700,8 @@ test("working set pages keep every status and report the full count", async () =
   const make = async (title: string, name: string, sortKey: string) => {
     const { issue } = await createIssue(alice, {
       sortKey,
-      statusId: status(name),
       title,
+      statusId: status(name),
     });
 
     return issue.key;
@@ -1237,7 +1237,7 @@ test("the stream delivers workspace events and drops removed members", async () 
   const eng = await getProject({ userId: rootId }, "ENG");
 
   expect(await aliceStream.next()).toBe(
-    `data: ${JSON.stringify({ actorId: rootId, entity: "issue", id: issue.id, projectId: eng.id })}\n\n`
+    `data: ${JSON.stringify({ id: issue.id, actorId: rootId, entity: "issue", projectId: eng.id })}\n\n`
   );
 
   await issueCall(root, "PATCH", issue.key, { priority: 2, title: "Live!" });

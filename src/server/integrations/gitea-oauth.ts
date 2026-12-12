@@ -39,9 +39,9 @@ export const fetchGiteaProfile = Effect.fn("fetchGiteaProfile")(function* (
   ).pipe(
     HttpClientRequest.acceptJson,
     HttpClientRequest.bodyUrlParams({
+      code,
       client_id: config.gitea.clientId,
       client_secret: config.gitea.clientSecret,
-      code,
       code_verifier: verifier,
       grant_type: "authorization_code",
       redirect_uri: redirectUri,

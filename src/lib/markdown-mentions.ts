@@ -149,7 +149,7 @@ const replacements = (
         const to = from + match[0].length;
 
         if (caret === null || caret < from || caret > to) {
-          found.push({ from, node: issue.create({ key: match[0] }), to });
+          found.push({ from, to, node: issue.create({ key: match[0] }) });
         }
       }
     }

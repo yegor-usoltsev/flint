@@ -46,11 +46,11 @@ export const fitMenu = ({
   const maxHeight = Math.max(0, Math.min(height, down ? below : above));
 
   return {
+    maxHeight,
     left: Math.max(
       view.left + padding,
       Math.min(anchor.left, view.right - padding - width)
     ),
-    maxHeight,
     top: down ? anchor.bottom + gap : anchor.top - gap - maxHeight,
   };
 };

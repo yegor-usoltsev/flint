@@ -14,15 +14,15 @@ const status = (
   name: string,
   position: number,
   category: Status["category"] = "unstarted"
-): Status => ({ category, color: "gray", id, name, position });
+): Status => ({ color: "gray", category, id, name, position });
 
 const project = (key: string, statuses: Status[]): ProjectDetail => ({
+  key,
+  statuses,
   color: "gray",
   icon: "box",
   id: key.toLowerCase(),
-  key,
   name: key,
-  statuses,
   workspaceSlug: "acme",
 });
 

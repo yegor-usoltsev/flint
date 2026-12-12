@@ -336,7 +336,7 @@ const send = async (auth: string, endpoint: string, call: Call) => {
     ? { authorization: auth }
     : { cookie: auth, "sec-fetch-site": "same-origin" };
 
-  const init = { body, headers: { ...credentials, ...headers }, method };
+  const init = { body, method, headers: { ...credentials, ...headers } };
 
   const response = await fetchApi(appRequest(call.path, init));
 

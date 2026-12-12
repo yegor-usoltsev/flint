@@ -40,7 +40,7 @@ const findLabel = Effect.fn("findLabel")(function* (actor: Actor, id: string) {
 });
 
 const labelChanged = (workspaceId: string, id: string) =>
-  Realtime.publish(workspaceId, { entity: "label", id, projectId: null });
+  Realtime.publish(workspaceId, { id, entity: "label", projectId: null });
 
 export const listLabels = Effect.fn("listLabels")(function* (
   actor: Actor,

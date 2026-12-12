@@ -255,7 +255,7 @@ const flush = (
 
     return why === null || (key !== undefined && key === open)
       ? []
-      : [{ change, hidden: why, id }];
+      : [{ change, id, hidden: why }];
   });
 
   pending.clear();

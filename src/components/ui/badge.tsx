@@ -33,6 +33,7 @@ function Badge({
   ...props
 }: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
   return useRender({
+    render,
     defaultTagName: "span",
     props: mergeProps<"span">(
       {
@@ -40,7 +41,6 @@ function Badge({
       },
       props
     ),
-    render,
     state: {
       slot: "badge",
       variant,

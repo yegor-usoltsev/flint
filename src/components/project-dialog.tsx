@@ -51,7 +51,7 @@ const ProjectForm = ({
         project === undefined
           ? client.projects.create({
               params: { slug },
-              payload: { color, icon, key: effectiveKey, name },
+              payload: { color, icon, name, key: effectiveKey },
             })
           : client.projects.update({
               params: { key: project.key },

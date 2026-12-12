@@ -106,9 +106,9 @@ afterEach(async () => {
 
 const issue = (title: string, description = "") => ({
   assigneeId: null,
-  description,
   labelIds: [],
   priority: 0 as const,
+  description,
   title,
 });
 
