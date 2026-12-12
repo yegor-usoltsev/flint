@@ -8,7 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "~/components/ui/tooltip";
-import { ApiError, request, useMe } from "~/lib/api";
+import { ApiError, flint, useMe } from "~/lib/api";
 import type { Issue, JevTriage, ProjectDetail } from "~/lib/api-types";
 import { queueIssueRequest } from "~/lib/use-update-issue";
 import type { IssuePatch } from "~/lib/use-update-issue";
@@ -77,10 +77,12 @@ export const JevButton = ({
 
     if ("issue" in target) {
       await queueIssueRequest(queryClient, target.issue, async (base) => {
-        const result = await request("POST /projects/:key/triage", {
-          body: { issueKey: target.issue.key },
-          params,
-        });
+        const result: JevTriage = await flint((client) =>
+          client.triage.triage({
+            params,
+            payload: { issueKey: target.issue.key },
+          })
+        );
 
         if (result.issue?.version === base.version) {
           toast.add({ title: "No changes to suggest" });
@@ -92,10 +94,9 @@ export const JevButton = ({
       return;
     }
 
-    const result = await request("POST /projects/:key/triage", {
-      body: target.text,
-      params,
-    });
+    const result: JevTriage = await flint((client) =>
+      client.triage.triage({ params, payload: target.text })
+    );
 
     nothingFound(result);
 

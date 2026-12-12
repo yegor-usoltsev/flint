@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import { Option } from "commander";
 import type { Command } from "commander";
 
+import { present } from "../src/contract/client.ts";
 import type { ApiToken, Attachment } from "../src/lib/api-types.ts";
 import { colors } from "../src/lib/colors.ts";
 import type { Color } from "../src/lib/colors.ts";
@@ -12,13 +13,14 @@ import { projectIcons } from "../src/lib/project-icons.ts";
 import type { ProjectIcon } from "../src/lib/project-icons.ts";
 import {
   action,
-  call,
   changes,
   CliError,
   collect,
   confirm,
   download,
   fileForm,
+  flint,
+  getProject,
   localTime,
   readConfig,
   table,
@@ -53,7 +55,9 @@ const registerWorkspaces = (program: Command) => {
     .description("List your workspaces")
     .action(
       action(async () => {
-        const workspaces = await call(await readConfig(), "GET /workspaces");
+        const workspaces = await flint(await readConfig(), (client) =>
+          client.workspaces.list()
+        );
 
         return {
           result: workspaces,
@@ -78,11 +82,12 @@ const registerWorkspaces = (program: Command) => {
       }
 
       const config = await readConfig();
+      const params = { slug: slug ?? (await workspaceOf(config, options)) };
 
       return {
-        result: await call(config, "GET /workspaces/:slug", {
-          params: { slug: slug ?? (await workspaceOf(config, options)) },
-        }),
+        result: await flint(config, (client) =>
+          client.workspaces.get({ params })
+        ),
       };
     })
   );
@@ -100,14 +105,16 @@ const registerWorkspaces = (program: Command) => {
           slug: string,
           options: { color?: Color; demo?: boolean; name: string }
         ) => ({
-          result: await call(await readConfig(), "POST /workspaces", {
-            body: {
-              color: options.color,
-              demo: options.demo,
-              name: options.name,
-              slug,
-            },
-          }),
+          result: await flint(await readConfig(), (client) =>
+            client.workspaces.create({
+              payload: present({
+                color: options.color,
+                demo: options.demo,
+                name: options.name,
+                slug,
+              }),
+            })
+          ),
         })
       )
     );
@@ -124,19 +131,19 @@ const registerWorkspaces = (program: Command) => {
       async (
         options: Scope & { color?: Color; name?: string; slug?: string }
       ) => {
-        const body = changes("PATCH /workspaces/:slug", {
+        const payload = changes({
           color: options.color,
           name: options.name,
           slug: options.slug,
         });
 
         const config = await readConfig();
+        const params = { slug: await workspaceOf(config, options) };
 
         return {
-          result: await call(config, "PATCH /workspaces/:slug", {
-            body,
-            params: { slug: await workspaceOf(config, options) },
-          }),
+          result: await flint(config, (client) =>
+            client.workspaces.update({ params, payload })
+          ),
         };
       }
     )
@@ -153,9 +160,9 @@ const registerWorkspaces = (program: Command) => {
           `Delete workspace ${slug} with all its projects, issues and wiki pages?`,
           options.yes
         );
-        await call(await readConfig(), "DELETE /workspaces/:slug", {
-          params: { slug },
-        });
+        await flint(await readConfig(), (client) =>
+          client.workspaces.delete({ params: { slug } })
+        );
 
         return { result: { deleted: slug }, text: () => `Deleted ${slug}` };
       })
@@ -190,22 +197,19 @@ const registerWorkspaces = (program: Command) => {
           );
         }
 
+        const form = file === undefined ? null : await fileForm(file);
+
         return {
-          result:
-            file === undefined
-              ? await call(config, "DELETE /workspaces/:slug/logo", { params })
-              : await call(config, "PUT /workspaces/:slug/logo", {
-                  body: await fileForm(file),
-                  params,
-                }),
+          result: await flint(config, (client) =>
+            form === null
+              ? client.workspaces.removeLogo({ params })
+              : client.workspaces.setLogo({ params, payload: form })
+          ),
         };
       }
     )
   );
 };
-
-const patchProject = "PATCH /projects/:key";
-const patchLabel = "PATCH /labels/:labelId";
 
 interface Placement {
   after?: string;
@@ -234,9 +238,11 @@ const registerProjects = (program: Command) => {
     action(async (options: Scope) => {
       const config = await readConfig();
 
-      const projects = await call(config, "GET /workspaces/:slug/projects", {
-        params: { slug: await workspaceOf(config, options) },
-      });
+      const params = { slug: await workspaceOf(config, options) };
+
+      const projects = await flint(config, (client) =>
+        client.projects.list({ params, query: {} })
+      );
 
       return {
         result: projects,
@@ -255,9 +261,7 @@ const registerProjects = (program: Command) => {
     .argument("<key>", "project key")
     .action(
       action(async (key: string) => {
-        const found = await call(await readConfig(), "GET /projects/:key", {
-          params: { key },
-        });
+        const found = await getProject(await readConfig(), key);
 
         return {
           result: found,
@@ -284,17 +288,20 @@ const registerProjects = (program: Command) => {
         options: Scope & { color: Color; icon?: ProjectIcon; name: string }
       ) => {
         const config = await readConfig();
+        const params = { slug: await workspaceOf(config, options) };
 
         return {
-          result: await call(config, "POST /workspaces/:slug/projects", {
-            body: {
-              color: options.color,
-              icon: options.icon,
-              key,
-              name: options.name,
-            },
-            params: { slug: await workspaceOf(config, options) },
-          }),
+          result: await flint(config, (client) =>
+            client.projects.create({
+              params,
+              payload: present({
+                color: options.color,
+                icon: options.icon,
+                key,
+                name: options.name,
+              }),
+            })
+          ),
         };
       }
     )
@@ -313,14 +320,16 @@ const registerProjects = (program: Command) => {
           key: string,
           options: { color?: Color; icon?: ProjectIcon; name?: string }
         ) => ({
-          result: await call(await readConfig(), patchProject, {
-            body: changes(patchProject, {
-              color: options.color,
-              icon: options.icon,
-              name: options.name,
-            }),
-            params: { key },
-          }),
+          result: await flint(await readConfig(), (client) =>
+            client.projects.update({
+              params: { key },
+              payload: changes({
+                color: options.color,
+                icon: options.icon,
+                name: options.name,
+              }),
+            })
+          ),
         })
       )
     );
@@ -333,10 +342,12 @@ const registerProjects = (program: Command) => {
     "project"
   ).action(
     action(async (key: string, options: Placement) => ({
-      result: await call(await readConfig(), patchProject, {
-        body: { after: placement(options) ?? null },
-        params: { key },
-      }),
+      result: await flint(await readConfig(), (client) =>
+        client.projects.update({
+          params: { key },
+          payload: { after: placement(options) ?? null },
+        })
+      ),
     }))
   );
 
@@ -351,9 +362,9 @@ const registerProjects = (program: Command) => {
           `Delete project ${key} with all its issues?`,
           options.yes
         );
-        await call(await readConfig(), "DELETE /projects/:key", {
-          params: { key },
-        });
+        await flint(await readConfig(), (client) =>
+          client.projects.delete({ params: { key } })
+        );
 
         return { result: { deleted: key }, text: () => `Deleted ${key}` };
       })
@@ -380,9 +391,11 @@ const registerMembers = (program: Command) => {
     action(async (options: Scope) => {
       const config = await readConfig();
 
-      const members = await call(config, "GET /workspaces/:slug/members", {
-        params: { slug: await workspaceOf(config, options) },
-      });
+      const params = { slug: await workspaceOf(config, options) };
+
+      const members = await flint(config, (client) =>
+        client.members.list({ params })
+      );
 
       return {
         result: members,
@@ -412,12 +425,15 @@ const registerMembers = (program: Command) => {
         options: Scope & { role: "admin" | "member" }
       ) => {
         const config = await readConfig();
+        const params = { slug: await workspaceOf(config, options) };
 
         return {
-          result: await call(config, "POST /workspaces/:slug/members", {
-            body: { role: options.role, username },
-            params: { slug: await workspaceOf(config, options) },
-          }),
+          result: await flint(config, (client) =>
+            client.members.add({
+              params,
+              payload: { role: options.role, username },
+            })
+          ),
         };
       }
     )
@@ -436,15 +452,11 @@ const registerMembers = (program: Command) => {
         options: Scope & { role: "admin" | "member" }
       ) => {
         const config = await readConfig();
+        const params = await memberParams(config, options, username);
 
         return {
-          result: await call(
-            config,
-            "PATCH /workspaces/:slug/members/:username",
-            {
-              body: { role: options.role },
-              params: await memberParams(config, options, username),
-            }
+          result: await flint(config, (client) =>
+            client.members.update({ params, payload: { role: options.role } })
           ),
         };
       }
@@ -462,10 +474,9 @@ const registerMembers = (program: Command) => {
       await confirm(`Remove @${username} from the workspace?`, options.yes);
 
       const config = await readConfig();
+      const params = await memberParams(config, options, username);
 
-      await call(config, "DELETE /workspaces/:slug/members/:username", {
-        params: await memberParams(config, options, username),
-      });
+      await flint(config, (client) => client.members.remove({ params }));
 
       return {
         result: { removed: username },
@@ -476,10 +487,11 @@ const registerMembers = (program: Command) => {
 };
 
 const findLabel = async (config: Config, scope: Scope, name: string) => {
-  const labels = await call(config, "GET /workspaces/:slug/labels", {
-    params: { slug: await workspaceOf(config, scope) },
-    query: { counts: false },
-  });
+  const params = { slug: await workspaceOf(config, scope) };
+
+  const labels = await flint(config, (client) =>
+    client.labels.list({ params, query: { counts: false } })
+  );
 
   const label = labels.find(
     (candidate) =>
@@ -505,9 +517,11 @@ const registerLabels = (program: Command) => {
     action(async (options: Scope) => {
       const config = await readConfig();
 
-      const labels = await call(config, "GET /workspaces/:slug/labels", {
-        params: { slug: await workspaceOf(config, options) },
-      });
+      const params = { slug: await workspaceOf(config, options) };
+
+      const labels = await flint(config, (client) =>
+        client.labels.list({ params, query: {} })
+      );
 
       return {
         result: labels,
@@ -529,12 +543,15 @@ const registerLabels = (program: Command) => {
   ).action(
     action(async (name: string, options: Scope & { color: Color }) => {
       const config = await readConfig();
+      const params = { slug: await workspaceOf(config, options) };
 
       return {
-        result: await call(config, "POST /workspaces/:slug/labels", {
-          body: { color: options.color, name },
-          params: { slug: await workspaceOf(config, options) },
-        }),
+        result: await flint(config, (client) =>
+          client.labels.create({
+            params,
+            payload: { color: options.color, name },
+          })
+        ),
       };
     })
   );
@@ -552,19 +569,14 @@ const registerLabels = (program: Command) => {
         name: string,
         options: Scope & { color?: Color; name?: string }
       ) => {
-        const body = changes(patchLabel, {
-          color: options.color,
-          name: options.name,
-        });
-
+        const payload = changes({ color: options.color, name: options.name });
         const config = await readConfig();
         const found = await findLabel(config, options, name);
 
         return {
-          result: await call(config, patchLabel, {
-            body,
-            params: { labelId: found.id },
-          }),
+          result: await flint(config, (client) =>
+            client.labels.update({ params: { labelId: found.id }, payload })
+          ),
         };
       }
     )
@@ -588,10 +600,12 @@ const registerLabels = (program: Command) => {
         after === undefined ? null : await findLabel(config, options, after);
 
       return {
-        result: await call(config, patchLabel, {
-          body: { after: target?.id ?? null },
-          params: { labelId: found.id },
-        }),
+        result: await flint(config, (client) =>
+          client.labels.update({
+            params: { labelId: found.id },
+            payload: { after: target?.id ?? null },
+          })
+        ),
       };
     })
   );
@@ -609,9 +623,9 @@ const registerLabels = (program: Command) => {
       const config = await readConfig();
       const found = await findLabel(config, options, name);
 
-      await call(config, "DELETE /labels/:labelId", {
-        params: { labelId: found.id },
-      });
+      await flint(config, (client) =>
+        client.labels.delete({ params: { labelId: found.id } })
+      );
 
       return {
         result: { deleted: found.id },
@@ -632,7 +646,9 @@ const registerTokens = (program: Command) => {
     .description("List your API tokens")
     .action(
       action(async () => {
-        const tokens = await call(await readConfig(), "GET /me/tokens");
+        const tokens = await flint(await readConfig(), (client) =>
+          client.tokens.list()
+        );
 
         return {
           result: tokens,
@@ -661,9 +677,11 @@ const registerTokens = (program: Command) => {
     )
     .action(
       action(async (name: string, options: { workspace?: string[] }) => {
-        const created = await call(await readConfig(), "POST /me/tokens", {
-          body: { name, workspaces: options.workspace },
-        });
+        const created = await flint(await readConfig(), (client) =>
+          client.tokens.create({
+            payload: present({ name, workspaces: options.workspace }),
+          })
+        );
 
         return {
           result: created,
@@ -681,9 +699,9 @@ const registerTokens = (program: Command) => {
     .action(
       action(async (id: string, options: { yes?: boolean }) => {
         await confirm(`Revoke token ${id}?`, options.yes);
-        await call(await readConfig(), "DELETE /me/tokens/:tokenId", {
-          params: { tokenId: id },
-        });
+        await flint(await readConfig(), (client) =>
+          client.tokens.revoke({ params: { tokenId: id } })
+        );
 
         return { result: { revoked: id }, text: () => `Revoked ${id}` };
       })
@@ -757,10 +775,8 @@ const registerAttachments = (program: Command) => {
         const config = await readConfig();
 
         if (issueKey !== undefined) {
-          const attachments = await call(
-            config,
-            "GET /issues/:issueKey/attachments",
-            { params: { issueKey } }
+          const attachments = await flint(config, (client) =>
+            client.attachments.listIssue({ params: { issueKey } })
           );
 
           return {
@@ -769,19 +785,17 @@ const registerAttachments = (program: Command) => {
           };
         }
 
-        const page = await call(config, "GET /workspaces/:slug/wiki/*", {
-          params: {
-            _splat: options.page ?? "",
-            slug: await workspaceOf(config, options),
-          },
-        });
+        const params = {
+          path: options.page ?? "",
+          slug: await workspaceOf(config, options),
+        };
 
-        const attachments = await call(
-          config,
-          "GET /wiki/:pageId/attachments",
-          {
-            params: { pageId: page.id },
-          }
+        const page = await flint(config, (client) =>
+          client.wiki.get({ params })
+        );
+
+        const attachments = await flint(config, (client) =>
+          client.attachments.listPage({ params: { pageId: page.id } })
         );
 
         return { result: attachments, text: () => attachmentRows(attachments) };
@@ -838,9 +852,9 @@ const registerAttachments = (program: Command) => {
     .action(
       action(async (id: string, options: { yes?: boolean }) => {
         await confirm(`Delete attachment ${id}?`, options.yes);
-        await call(await readConfig(), "DELETE /attachments/:attachmentId", {
-          params: { attachmentId: id },
-        });
+        await flint(await readConfig(), (client) =>
+          client.attachments.delete({ params: { attachmentId: id } })
+        );
 
         return { result: { deleted: id }, text: () => `Deleted ${id}` };
       })

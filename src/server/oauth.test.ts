@@ -1,21 +1,18 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 
-import { Route as callbackRoute } from "~/routes/api/auth/callback";
-import { Route as loginRoute } from "~/routes/api/auth/login";
-import { Route as logoutRoute } from "~/routes/api/auth/logout";
-import { Route as meRoute } from "~/routes/api/v1/me";
-import { workspaceRole } from "~/server/access.server";
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
+import { workspaceRole } from "~/server/access";
 
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
+import { runTest } from "../../test/runtime";
 
 interface FakeUser {
   name: string;
@@ -26,12 +23,12 @@ interface FakeUser {
 const tokenRequests: URLSearchParams[] = [];
 let giteaUser: FakeUser = { name: "Alice", sub: "1", username: "alice" };
 
-const answer = (input: RequestInfo | URL, init?: RequestInit) => {
+const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input);
 
   if (url.href === "http://gitea.test/login/oauth/access_token") {
     tokenRequests.push(
-      init?.body instanceof URLSearchParams ? init.body : new URLSearchParams()
+      new URLSearchParams(await new Response(init?.body).text())
     );
 
     return Response.json({ access_token: `access-${giteaUser.sub}` });
@@ -51,7 +48,7 @@ const answer = (input: RequestInfo | URL, init?: RequestInit) => {
 };
 
 const fakeGitea = async (input: RequestInfo | URL, init?: RequestInit) =>
-  await Promise.resolve(answer(input, init));
+  await answer(input, init);
 
 beforeEach(async () => {
   await resetDatabase();
@@ -63,6 +60,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  restoreConfig();
   mock.restore();
 });
 
@@ -70,7 +68,7 @@ const cookiesOf = (response: Response) =>
   response.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? "");
 
 const login = async (state?: string, start = "/api/auth/login") => {
-  const started = await callRoute(loginRoute, appRequest(start));
+  const started = await fetchApi(appRequest(start));
   const authorize = new URL(started.headers.get("location") ?? "");
   const [attempt = ""] = cookiesOf(started);
 
@@ -79,14 +77,14 @@ const login = async (state?: string, start = "/api/auth/login") => {
     { headers: { cookie: attempt } }
   );
 
-  return { authorize, response: await callRoute(callbackRoute, callback) };
+  return { authorize, response: await fetchApi(callback) };
 };
 
 const getMe = async (cookie: string) =>
-  await callRoute(meRoute, appRequest("/api/v1/me", { headers: { cookie } }));
+  await fetchApi(appRequest("/api/v1/me", { headers: { cookie } }));
 
 test("login redirects to Gitea with PKCE and a one-time state", async () => {
-  const response = await callRoute(loginRoute, appRequest("/api/auth/login"));
+  const response = await fetchApi(appRequest("/api/auth/login"));
   const location = new URL(response.headers.get("location") ?? "");
 
   expect(response.status).toBe(302);
@@ -148,7 +146,7 @@ test("callback exchanges the code with the verifier and opens a session", async 
   expect(await me.json()).toMatchObject({
     avatarUrl: "http://gitea-public.test/avatars/a",
     giteaUrl: "http://gitea-public.test",
-    semanticSearch: env.EMBEDDING_API_KEY !== "",
+    semanticSearch: config.openRouter.apiKey !== "",
     trashDays: 30,
     isInstanceAdmin: true,
     username: "alice",
@@ -172,8 +170,7 @@ test("callback rejects a non-ASCII state of the same length", async () => {
 });
 
 test("callback without the attempt cookie fails", async () => {
-  const response = await callRoute(
-    callbackRoute,
+  const response = await fetchApi(
     appRequest("/api/auth/callback?code=the-code&state=anything")
   );
 
@@ -192,10 +189,10 @@ test("only the first user becomes instance admin, even concurrently", async () =
   expect(admins).toHaveLength(1);
 });
 
-test("INSTANCE_ADMINS names the instance admins and turns off the first-user bootstrap", async () => {
-  const saved = env.INSTANCE_ADMINS;
+test("FLINT_INSTANCE_ADMINS names the instance admins and turns off the first-user bootstrap", async () => {
+  const saved = config.instanceAdmins;
 
-  env.INSTANCE_ADMINS = ["carol"];
+  config.instanceAdmins = ["carol"];
 
   try {
     const alice = await createUser("alice");
@@ -224,10 +221,14 @@ test("INSTANCE_ADMINS names the instance admins and turns off the first-user boo
 
     await db`update users set is_instance_admin = true where id = ${alice}`;
 
-    expect(await workspaceRole({ userId: alice }, workspaceId)).toBeNull();
-    expect(await workspaceRole({ userId: carol }, workspaceId)).toBe("admin");
+    expect(
+      await runTest(workspaceRole({ userId: alice }, workspaceId))
+    ).toBeNull();
+    expect(await runTest(workspaceRole({ userId: carol }, workspaceId))).toBe(
+      "admin"
+    );
   } finally {
-    env.INSTANCE_ADMINS = saved;
+    config.instanceAdmins = saved;
   }
 });
 
@@ -291,8 +292,7 @@ test("an invite applies only to the Gitea account it was made for", async () => 
 test("logout ends the session and rejects cross-site requests", async () => {
   const cookie = await sessionCookieFor(await createUser("alice"));
 
-  const crossSite = await callRoute(
-    logoutRoute,
+  const crossSite = await fetchApi(
     appRequest("/api/auth/logout", {
       headers: { cookie, "sec-fetch-site": "cross-site" },
       method: "POST",
@@ -302,8 +302,7 @@ test("logout ends the session and rejects cross-site requests", async () => {
   expect(crossSite.status).toBe(403);
   expect(await getMe(cookie)).toHaveProperty("status", 200);
 
-  const response = await callRoute(
-    logoutRoute,
+  const response = await fetchApi(
     appRequest("/api/auth/logout", {
       headers: { cookie, "sec-fetch-site": "same-origin" },
       method: "POST",
@@ -316,13 +315,13 @@ test("logout ends the session and rejects cross-site requests", async () => {
 });
 
 test("over https the session lives in a __Host- cookie, and an unprefixed one counts only for a session from before", async () => {
-  const appUrl = env.APP_URL;
+  const { appUrl } = config;
 
-  env.APP_URL = "https://flint.test";
+  config.appUrl = "https://flint.test";
 
   try {
     const { response } = await login();
-    const started = await callRoute(loginRoute, appRequest("/api/auth/login"));
+    const started = await fetchApi(appRequest("/api/auth/login"));
     const [attempt = ""] = started.headers.getSetCookie();
 
     expect(attempt).toStartWith("__Host-flint_oauth=");
@@ -368,6 +367,25 @@ test("over https the session lives in a __Host- cookie, and an unprefixed one co
 
     expect(await both.json()).toMatchObject({ username: "alice" });
   } finally {
-    env.APP_URL = appUrl;
+    config.appUrl = appUrl;
   }
+});
+
+test("a HEAD on the callback answers 405 without exchanging the one-time code", async () => {
+  const gitea = spyOn(globalThis, "fetch");
+  const started = await fetchApi(appRequest("/api/auth/login"));
+  const authorize = new URL(started.headers.get("location") ?? "");
+  const [attempt = ""] = cookiesOf(started);
+
+  const response = await fetchApi(
+    appRequest(
+      `/api/auth/callback?code=the-code&state=${authorize.searchParams.get("state")}`,
+      { headers: { cookie: attempt }, method: "HEAD" }
+    )
+  );
+
+  expect(response.status).toBe(405);
+  expect(response.body).toBeNull();
+  expect(response.headers.getSetCookie()).toEqual([]);
+  expect(gitea).not.toHaveBeenCalled();
 });

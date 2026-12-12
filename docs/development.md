@@ -2,7 +2,7 @@
 
 [README.md](../README.md#quick-start) starts the stack and [AGENTS.md](../AGENTS.md) lists checks and conventions. [mise](https://mise.jdx.dev) installs Bun and the pre-commit hook.
 
-Docker runs only dependencies; Flint always runs with `bun run dev`. `bun run bootstrap --storage-only` prepares PostgreSQL and S3 for tests. Dependency ports are PostgreSQL `4702`, S3 `4703` and its console `4704`, plus Gitea `4701`. `PUBLIC_HOST_BIND` controls their host binding. Webhooks use `host-relay`; its target defaults to `host.docker.internal` and can be overridden with `DEV_SERVER_HOST` in `.env`. Devcontainers pass their own IP instead and check reachability before seeding.
+Docker runs only dependencies; Flint always runs with `bun run dev`. `bun run bootstrap --storage-only` prepares PostgreSQL and S3 for tests, which make one database per checkout: run one `bun test` at a time in a checkout, because two runs truncate each other's tables. Dependency ports are PostgreSQL `4702`, S3 `4703` and its console `4704`, plus Gitea `4701`. `PUBLIC_HOST_BIND` controls their host binding. Webhooks use `host-relay`; its target defaults to `host.docker.internal` and can be overridden with `DEV_SERVER_HOST` in `.env`. Devcontainers pass their own IP instead and check reachability before seeding.
 
 ## Worktrees
 
@@ -12,7 +12,7 @@ Only the main checkout runs `bun run bootstrap`: a second stack would take the s
 ln -s ../flint/.env ../flint/.env.local .   # paths to the main checkout
 bun install
 set -a; . ./.env; set +a
-export APP_URL=http://$PUBLIC_HOST:4710
+export FLINT_APP_URL=http://$PUBLIC_HOST:4710
 bun run migrate && bun vite dev --port 4710
 ```
 
@@ -33,13 +33,24 @@ agent-browser cookies set flint_session "$T" --url http://$PUBLIC_HOST:4710
 
 Delete it afterwards with `delete from sessions where token_hash = '<H>'`.
 
-Every checkout, dev server and test run shares the bucket `flint`. The storage sweep only deletes objects under the workspaces of its own database, so a database copied with `createdb -T` would delete the source's newer files: start a server on such a copy with `STORAGE_SWEEP_CRON="0 0 29 2 *"`, and keep tests to keys under their own workspace ids.
+Every checkout, dev server and test run shares the bucket `flint`. The storage sweep only deletes objects under the workspaces of its own database, so a database copied with `createdb -T` would delete the source's newer files: start a server on such a copy with `FLINT_STORAGE_SWEEP_CRON="0 0 29 2 *"`, and keep tests to keys under their own workspace ids.
+
+## Databases from before the final migration 0010
+
+Migrations `0010` to `0014` existed only on the Effect branch and were folded into one final `0010`. A development database that applied the old ones stops `bun run migrate` with the names it does not know. Repair it with:
+
+```sh
+docker exec flint-postgres-1 psql -U flint -d "${DATABASE_URL##*/}" -c "drop table if exists object_deletions, pending_prefixes, git_branch_moves, git_branch_deletions, git_branch_counts cascade; drop function if exists queue_attachment_deletion, reject_queued_storage_key, register_deleted_workspace_prefix, claim_storage_key cascade; delete from schema_migrations where name >= '0010'"
+bun run migrate
+```
+
+`bun test` recreates its own database when it has applied a migration that no longer exists.
 
 ## Codespaces
 
 Choose **Code → Codespaces → Create codespace** on the branch, then open port 4700 from **Ports** and sign in as `alice` with the password `password`. The dev container runs the same bootstrap and `bun run dev`, waits for `/api/health` and seeds the demo. Repeated starts reuse one background server; its log and PID are in `tmp/dev-server/`. After pulling, run `bun install --frozen-lockfile`, stop the managed server with `kill -- -"$(cat tmp/dev-server/server.pid)"`, then run `.devcontainer/start.sh`.
 
-The ports are private: their URLs need your GitHub sign-in, so the demo checks Flint at `DEMO_HEALTH_URL=http://localhost:4700` instead of `APP_URL`. Pull request code runs with your repository token, so open only pull requests you trust. Stop or delete codespaces at <https://github.com/codespaces>; a short idle timeout and retention period in [your settings](https://github.com/settings/codespaces) keep a forgotten one from using up the free quota.
+The ports are private: their URLs need your GitHub sign-in, so the demo checks Flint at `DEMO_HEALTH_URL=http://localhost:4700` instead of `FLINT_APP_URL`. Pull request code runs with your repository token, so open only pull requests you trust. Stop or delete codespaces at <https://github.com/codespaces>; a short idle timeout and retention period in [your settings](https://github.com/settings/codespaces) keep a forgotten one from using up the free quota.
 
 ## Releases
 

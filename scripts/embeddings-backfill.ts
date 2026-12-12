@@ -1,18 +1,22 @@
-import { db } from "~/server/db.server";
-import {
-  backfillEmbeddings,
-  embeddingsEnabled,
-} from "~/server/embeddings.server";
-import { env } from "~/server/env.server";
+import { Effect } from "effect";
 
-if (!embeddingsEnabled()) {
-  throw new Error("Set EMBEDDING_API_KEY to compute embeddings");
-}
+import { Config } from "~/server/config";
+import { Embeddings } from "~/server/integrations/openrouter";
+import { runApp } from "~/server/runtime";
 
-const count = await backfillEmbeddings();
+const { count, model } = await runApp(
+  Effect.gen(function* () {
+    const embeddings = yield* Embeddings;
+    const config = yield* Config;
 
-console.info(
-  `Embedded ${count} issues and wiki pages with ${env.EMBEDDING_MODEL}`
+    if (!embeddings.enabled()) {
+      return yield* Effect.die(
+        new Error("Set OPENROUTER_API_KEY to compute embeddings")
+      );
+    }
+
+    return { count: yield* embeddings.backfill, model: config.embeddingModel };
+  })
 );
 
-await db.close();
+console.info(`Embedded ${count} issues and wiki pages with ${model}`);

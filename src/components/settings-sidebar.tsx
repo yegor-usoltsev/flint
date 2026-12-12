@@ -96,7 +96,14 @@ export const SettingsSidebar = ({ slug }: { slug: string }) => {
           {settingsGroups.map((group) => (
             <SidebarGroup key={group.label}>
               <SidebarGroupLabel>
-                {group.label === "Workspace" ? workspace.name : group.label}
+                {group.label === "Workspace" ? (
+                  // oxlint-disable-next-line github/a11y-no-title-attribute -- The name is cut only visually, so the title adds the full name for pointer users.
+                  <span className="truncate" title={workspace.name}>
+                    {workspace.name}
+                  </span>
+                ) : (
+                  group.label
+                )}
               </SidebarGroupLabel>
               <SidebarMenu>
                 {group.items.map((item) => (

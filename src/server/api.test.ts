@@ -1,28 +1,26 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema, Effect } from "effect";
 
-import { Route as unknownRoute } from "~/routes/api/v1/$";
-import { Route as meRoute } from "~/routes/api/v1/me";
-import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
-import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
-import { apiHandler } from "~/server/api.server";
-import { db } from "~/server/db.server";
+import { failureResponse } from "~/server/http/respond";
 
+import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sessionCookieFor,
 } from "../../test/helpers";
+import { createWorkspace } from "../../test/promises";
+import { hub, runTest } from "../../test/runtime";
+import { intendUploads, s3 } from "../../test/s3";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(resetDatabase);
 
 const postToken = async (headers: Record<string, string>, body: string) =>
-  await callRoute(
-    tokensRoute,
+  await fetchApi(
     appRequest("/api/v1/me/tokens", {
       body,
       headers: { "content-type": "application/json", ...headers },
@@ -31,7 +29,7 @@ const postToken = async (headers: Record<string, string>, body: string) =>
   );
 
 const getMe = async (headers: Record<string, string>) =>
-  await callRoute(meRoute, appRequest("/api/v1/me", { headers }));
+  await fetchApi(appRequest("/api/v1/me", { headers }));
 
 const sameOrigin = { "sec-fetch-site": "same-origin" };
 
@@ -62,10 +60,10 @@ test("session writes can require the account that owns a draft", async () => {
   expect(read.status).toBe(200);
 });
 
-const CreatedSchema = v.looseObject({
-  id: v.string(),
-  prefix: v.string(),
-  token: v.string(),
+const CreatedSchema = looseStruct({
+  id: Schema.String,
+  prefix: Schema.String,
+  token: Schema.String,
 });
 
 const createToken = async (cookie: string, name: string) => {
@@ -76,17 +74,15 @@ const createToken = async (cookie: string, name: string) => {
 
   expect(response.status).toBe(201);
 
-  return v.parse(CreatedSchema, await response.json());
+  return parse(CreatedSchema, await response.json());
 };
 
 const revokeToken = async (cookie: string, id: string) =>
-  await callRoute(
-    tokenRoute,
+  await fetchApi(
     appRequest(`/api/v1/me/tokens/${id}`, {
       headers: { cookie, ...sameOrigin },
       method: "DELETE",
-    }),
-    { tokenId: id }
+    })
   );
 
 test("requests without credentials get the error envelope", async () => {
@@ -106,8 +102,7 @@ test("an API token is shown once and authenticates as its user", async () => {
   expect(token).toStartWith("flint_");
   expect(listed.prefix).toBe(token.slice(0, 14));
 
-  const list = await callRoute(
-    tokensRoute,
+  const list = await fetchApi(
     appRequest("/api/v1/me/tokens", { headers: { cookie } })
   );
 
@@ -188,14 +183,35 @@ test("a revoked or unknown token is rejected", async () => {
   );
 });
 
+test("revoking a token by its id in capitals still closes its streams at once", async () => {
+  const userId = await createUser("alice");
+  const cookie = await sessionCookieFor(userId);
+  const { id } = await createToken(cookie, "ci");
+
+  const workspace = await createWorkspace(
+    { userId },
+    {
+      name: "Acme",
+      slug: "acme",
+    }
+  );
+
+  await runTest(hub.subscribe({ tokenId: id, userId }, workspace.id));
+
+  expect(hub.subscribers().some(({ tokenId }) => tokenId === id)).toBe(true);
+  const revoked = await revokeToken(cookie, id.toUpperCase());
+
+  expect(revoked.status).toBe(204);
+  expect(hub.subscribers().some(({ tokenId }) => tokenId === id)).toBe(false);
+});
+
 test("users cannot see or revoke each other's tokens", async () => {
   const alice = await sessionCookieFor(await createUser("alice"));
   const bob = await sessionCookieFor(await createUser("bob"));
 
   const { id } = await createToken(alice, "a");
 
-  const list = await callRoute(
-    tokensRoute,
+  const list = await fetchApi(
     appRequest("/api/v1/me/tokens", { headers: { cookie: bob } })
   );
 
@@ -249,23 +265,56 @@ test("invalid input maps to invalid_request", async () => {
   });
 });
 
-test("unexpected errors and unknown endpoints keep the envelope", async () => {
-  const cookie = await sessionCookieFor(await createUser("alice"));
+test("an unexpected failure inside a server route answers the internal envelope", async () => {
+  const userId = await createUser("alice");
+  const cookie = await sessionCookieFor(userId);
 
-  const failing = apiHandler(async () => {
-    await Promise.resolve();
+  const workspace = await createWorkspace(
+    { userId },
+    { name: "Acme", slug: "acme" }
+  );
+
+  const id = Bun.randomUUIDv7();
+
+  await intendUploads([`${workspace.id}/${id}`]);
+  await db`
+    insert into attachments (
+      id, workspace_id, uploader_id, storage_key, filename, content_type,
+      size_bytes
+    ) values (
+      ${id}, ${workspace.id}, ${userId}, ${`${workspace.id}/${id}`}, 'x.txt',
+      'text/plain', 1
+    )
+  `;
+
+  spyOn(s3, "file").mockImplementation(() => {
     throw new Error("boom");
   });
 
-  const crash = await failing({
-    params: {},
-    request: appRequest("/api/v1/x", { headers: { cookie } }),
+  const response = await fetchApi(
+    appRequest(`/files/${id}`, {
+      headers: { cookie, "sec-fetch-site": "same-origin" },
+    })
+  );
+
+  mock.restore();
+
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({
+    error: { code: "internal", message: "Internal server error" },
   });
+});
 
-  const unknown = await callRoute(unknownRoute, appRequest("/api/v1/nope"));
+test("unexpected errors and unknown endpoints keep the envelope", async () => {
+  const crash = await runTest(
+    Effect.flatMap(Effect.exit(Effect.die(new Error("boom"))), (exit) =>
+      exit._tag === "Failure" ? failureResponse(exit.cause) : Effect.never
+    )
+  );
 
-  const wrongMethod = await callRoute(
-    meRoute,
+  const unknown = await fetchApi(appRequest("/api/v1/nope"));
+
+  const wrongMethod = await fetchApi(
     appRequest("/api/v1/me", { method: "PUT" })
   );
 
@@ -292,8 +341,7 @@ test("JSON over 1 KB is gzipped for clients that accept it", async () => {
   );
 
   const list = async (headers: Record<string, string>) =>
-    await callRoute(
-      tokensRoute,
+    await fetchApi(
       appRequest("/api/v1/me/tokens", { headers: { cookie, ...headers } })
     );
 

@@ -13,9 +13,10 @@ import {
 } from "~/components/settings-page";
 import { Button } from "~/components/ui/button";
 import { WorkspaceLogo } from "~/components/workspace-logo";
-import { meQuery, request } from "~/lib/api";
+import { present } from "~/contract/client";
+import type { UpdateWorkspace } from "~/contract/workspaces";
+import { flint, meQuery } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
-import type { Body } from "~/lib/endpoints";
 import { notifyError } from "~/lib/notify";
 import { pageHead } from "~/lib/site";
 import { useWorkspace } from "~/lib/use-workspace";
@@ -59,29 +60,32 @@ const useSaveWorkspace = (workspace: Workspace) => {
   };
 
   const update = useMutation({
-    mutationFn: async (changes: Body<"PATCH /workspaces/:slug">) =>
-      await request("PATCH /workspaces/:slug", {
-        body: changes,
-        params: { slug: workspace.slug },
-      }),
+    mutationFn: async (changes: UpdateWorkspace): Promise<Workspace> =>
+      await flint((client) =>
+        client.workspaces.update({
+          params: { slug: workspace.slug },
+          payload: present(changes),
+        })
+      ),
     onSuccess: store,
   });
 
   const logo = useMutation({
-    mutationFn: async (file: File | null) => {
+    mutationFn: async (file: File | null): Promise<Workspace> => {
+      const params = { slug: workspace.slug };
+
       if (file === null) {
-        return await request("DELETE /workspaces/:slug/logo", {
-          params: { slug: workspace.slug },
-        });
+        return await flint((client) =>
+          client.workspaces.removeLogo({ params })
+        );
       }
 
-      const body = new FormData();
-      body.append("file", file);
+      const payload = new FormData();
+      payload.append("file", file);
 
-      return await request("PUT /workspaces/:slug/logo", {
-        body,
-        params: { slug: workspace.slug },
-      });
+      return await flint((client) =>
+        client.workspaces.setLogo({ params, payload })
+      );
     },
     onError: notifyError("Logo not saved"),
     onSuccess: store,
@@ -198,9 +202,9 @@ const DeleteWorkspace = ({ workspace }: { workspace: Workspace }) => {
 
   const remove = useMutation({
     mutationFn: async () => {
-      await request("DELETE /workspaces/:slug", {
-        params: { slug: workspace.slug },
-      });
+      await flint((client) =>
+        client.workspaces.delete({ params: { slug: workspace.slug } })
+      );
     },
     onError: notifyError("Workspace not deleted"),
     onSuccess: async () => {

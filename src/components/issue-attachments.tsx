@@ -18,8 +18,13 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
-import { api } from "~/lib/api";
 import type { Attachment, Issue } from "~/lib/api-types";
+import {
+  deleteAttachment,
+  issueFiles,
+  listAttachments,
+} from "~/lib/attachment-owner";
+import type { AttachmentOwner } from "~/lib/attachment-owner";
 import { newId } from "~/lib/ids";
 import { formatRelative } from "~/lib/issue-view";
 import { isInlineImage, mediaKind } from "~/lib/media-html";
@@ -57,19 +62,19 @@ const modified = (event: MouseEvent) =>
 const actionClass =
   "text-muted-foreground hover:text-foreground focus-visible:ring-ring flex size-7 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 md:opacity-0 md:group-hover/attachment:opacity-100 md:focus-visible:opacity-100 [&_svg]:size-3.5";
 
-const useAttachments = (ownerId: string, path: string) => {
+const useAttachments = (ownerId: string, owner: AttachmentOwner) => {
   const queryClient = useQueryClient();
   const queryKey = ["attachments", ownerId];
   const [uploads, setUploads] = useState<Upload[]>([]);
 
   const list = useQuery({
-    queryFn: async () => await api<Attachment[]>(path),
+    queryFn: async () => await listAttachments(owner),
     queryKey,
   });
 
   const remove = useMutation({
     mutationFn: async (attachment: Attachment) => {
-      await api(`/attachments/${attachment.id}`, { method: "DELETE" });
+      await deleteAttachment(attachment.id);
     },
     onError: notifyError("Could not delete the attachment"),
     onSettled: async () => {
@@ -89,7 +94,7 @@ const useAttachments = (ownerId: string, path: string) => {
     setUploads((current) => [...current, { id, name: file.name, progress: 0 }]);
 
     try {
-      await uploadFile(path, file, (progress) => {
+      await uploadFile(owner, file, (progress) => {
         setProgress(id, progress);
       });
       await queryClient.invalidateQueries({ queryKey });
@@ -125,17 +130,17 @@ export const AttachmentList = ({
   editable,
   id,
   label = "Attachments",
-  path,
+  owner,
 }: {
   body?: string;
   compact?: boolean;
   editable: boolean;
   id: string;
   label?: string;
-  path: string;
+  owner: AttachmentOwner;
 }) => {
   const { attachments, failed, loaded, remove, retry, upload, uploads } =
-    useAttachments(id, path);
+    useAttachments(id, owner);
 
   const [deleting, setDeleting] = useState<Attachment | null>(null);
 
@@ -325,6 +330,6 @@ export const IssueAttachments = ({
     editable={editable}
     id={issue.id}
     label={`${issue.key} attachments`}
-    path={`/issues/${issue.key}/attachments`}
+    owner={issueFiles(issue.key)}
   />
 );

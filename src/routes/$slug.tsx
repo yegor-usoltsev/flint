@@ -6,10 +6,9 @@ import {
   useMatch,
   useRouter,
 } from "@tanstack/react-router";
+import { Schema, SchemaTransformation } from "effect";
 import { LockIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { AppSidebar } from "~/components/app-sidebar";
 import { CommandLayer } from "~/components/command-palette";
@@ -35,6 +34,7 @@ import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
 import { meQuery, useMe } from "~/lib/api";
 import type { Workspace } from "~/lib/api-types";
 import { rememberAppLocation } from "~/lib/back-to-app";
+import { lenient } from "~/lib/lenient";
 import { loadIssueDetail, preload } from "~/lib/preload";
 import { labelsQuery, membersQuery, projectsQuery } from "~/lib/queries";
 import { RealtimeStatus, useRealtime } from "~/lib/realtime";
@@ -232,18 +232,16 @@ const AppNotFound = () => {
 };
 
 export const Route = createFileRoute("/$slug")({
-  validateSearch: v.object({
-    issue: v.fallback(
-      v.optional(
-        v.pipe(
-          v.string(),
-          v.toUpperCase(),
-          v.regex(/^[A-Z][A-Z0-9]{1,4}-\d+$/u)
+  validateSearch: Schema.toStandardSchemaV1(
+    Schema.Struct({
+      issue: lenient(
+        Schema.String.pipe(
+          Schema.decodeTo(Schema.String, SchemaTransformation.toUpperCase()),
+          Schema.check(Schema.isPattern(/^[A-Z][A-Z0-9]{1,4}-\d+$/u))
         )
       ),
-      undefined
-    ),
-  }),
+    })
+  ),
   ssr: false,
   loader: async ({ context: { queryClient }, location, params }) => {
     await preload(async () => {

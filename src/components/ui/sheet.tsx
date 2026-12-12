@@ -6,9 +6,16 @@ import { XIcon } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "~/components/ui/button";
+import { LayerActions, useCloseOnBack } from "~/lib/close-watcher";
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+function Sheet({ ...props }: Omit<SheetPrimitive.Root.Props, "actionsRef">) {
+  const actions = React.useRef<SheetPrimitive.Root.Actions>(null);
+
+  return (
+    <LayerActions value={actions}>
+      <SheetPrimitive.Root actionsRef={actions} data-slot="sheet" {...props} />
+    </LayerActions>
+  );
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
@@ -42,10 +49,14 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   ...props
-}: SheetPrimitive.Popup.Props & {
+}: Omit<SheetPrimitive.Popup.Props, "ref"> & {
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
 }) {
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+
+  useCloseOnBack(popup !== null);
+
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -57,6 +68,7 @@ function SheetContent({
           className
         )}
         {...props}
+        ref={setPopup}
       >
         {children}
         {showCloseButton && (

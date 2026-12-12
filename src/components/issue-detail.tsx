@@ -55,13 +55,9 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Skeleton } from "~/components/ui/skeleton";
-import { api, isNotFound, useMe, useUsername } from "~/lib/api";
-import type {
-  Attachment,
-  Issue,
-  IssueSummary,
-  ProjectDetail,
-} from "~/lib/api-types";
+import { isNotFound, useMe, useUsername } from "~/lib/api";
+import type { Issue, IssueSummary, ProjectDetail } from "~/lib/api-types";
+import { issueFiles, listAttachments } from "~/lib/attachment-owner";
 import { branchName } from "~/lib/branch";
 import { copyText, issueUrl } from "~/lib/copy";
 import { useDeleteIssue } from "~/lib/issue-actions";
@@ -323,8 +319,7 @@ const attachmentsId = (issue: Issue) => `attachments-${issue.id}`;
 
 const AttachmentsChip = ({ issue }: { issue: Issue }) => {
   const count = useQuery({
-    queryFn: async () =>
-      await api<Attachment[]>(`/issues/${issue.key}/attachments`),
+    queryFn: async () => await listAttachments(issueFiles(issue.key)),
     queryKey: ["attachments", issue.id],
   }).data?.length;
 
@@ -434,7 +429,7 @@ const Description = ({
           placeholder="Add a description… Type / for blocks"
           ref={editor}
           source={source}
-          uploadTo={`/issues/${issue.key}/attachments`}
+          uploadTo={issueFiles(issue.key)}
           value={description.value}
         />
         {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Pressing a tool keeps focus in the description, so the footer that focus reveals stays open. */}

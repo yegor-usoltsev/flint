@@ -5,7 +5,8 @@ import { Argument, Command, CommanderError, Option } from "commander";
 import { isLoopback } from "../src/lib/loopback.ts";
 import {
   action,
-  call,
+  flint,
+  getMe,
   CliError,
   collect,
   integer,
@@ -117,7 +118,7 @@ const registerAccount = (program: Command) => {
 
           const config = { token, url };
 
-          const me = await call(config, "GET /me");
+          const me = await getMe(config);
 
           await writeConfig(config);
 
@@ -142,7 +143,7 @@ const registerAccount = (program: Command) => {
     .description("Show your user and workspaces")
     .action(
       action(async () => {
-        const me = await call(await readConfig(), "GET /me");
+        const me = await getMe(await readConfig());
 
         return {
           result: me,
@@ -166,9 +167,9 @@ const registerAccount = (program: Command) => {
       action(async (options: Required<Pick<Scope, "workspace">> & Scope) => {
         const config = await readConfig();
 
-        await call(config, "GET /workspaces/:slug", {
-          params: { slug: options.workspace },
-        });
+        await flint(config, (client) =>
+          client.workspaces.get({ params: { slug: options.workspace } })
+        );
 
         if (options.project !== undefined) {
           await workspaceOf(config, options);
@@ -219,18 +220,21 @@ const registerTools = (program: Command) => {
         ) => {
           const config = await readConfig();
 
-          const results = await call(config, "GET /workspaces/:slug/search", {
-            params: { slug: await workspaceOf(config, options) },
-            query: {
-              limit:
-                options.limit === undefined
-                  ? undefined
-                  : integer(options.limit, "--limit"),
-              mode: options.mode,
-              q: words.join(" "),
-              type: options.type,
-            },
-          });
+          const params = { slug: await workspaceOf(config, options) };
+
+          const query = {
+            limit:
+              options.limit === undefined
+                ? undefined
+                : integer(options.limit, "--limit"),
+            mode: options.mode,
+            q: words.join(" "),
+            type: options.type,
+          };
+
+          const results = await flint(config, (client) =>
+            client.search.search({ params, query })
+          );
 
           return {
             result: results,

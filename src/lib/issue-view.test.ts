@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import type { IssueSummary, Status } from "~/lib/api-types";
 import type { IssueSearch } from "~/lib/issue-view";
 import {
   filterIssues,
   groupIssues,
-  IssueSearchSchema,
+  IssueSearchStruct,
   isFiltered,
   orderIssues,
   setRailExpanded,
@@ -171,7 +170,7 @@ test("sort keys land between neighbors and survive equal neighbors", () => {
 });
 
 test("search params drop invalid values instead of failing the route", () => {
-  const search = v.parse(IssueSearchSchema, {
+  const search = Schema.decodeUnknownSync(IssueSearchStruct)({
     order: "random",
     priority: [9],
     status: ["s1"],

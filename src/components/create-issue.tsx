@@ -28,8 +28,10 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { FieldError } from "~/components/ui/field";
 import { Switch } from "~/components/ui/switch";
-import { api, ApiError } from "~/lib/api";
+import { present } from "~/contract/client";
+import { ApiError, flint } from "~/lib/api";
 import type { Issue, IssueSummary, ProjectDetail } from "~/lib/api-types";
+import { projectFiles } from "~/lib/attachment-owner";
 import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
 import { sortKeyBetween } from "~/lib/issue-view";
@@ -56,7 +58,6 @@ import {
 import { useStoredText, useUploading } from "~/lib/use-draft";
 import { useCommands } from "~/lib/use-hotkey";
 import { issueListKeys, withLabelChanges } from "~/lib/use-update-issue";
-import { useVisualViewport } from "~/lib/use-visual-viewport";
 import { useWorkspace } from "~/lib/use-workspace";
 
 interface CreateTarget {
@@ -177,10 +178,12 @@ const useSubmitIssue = () => {
     ]);
 
     try {
-      const issue = await api<Issue>(`/projects/${project.key}/issues`, {
-        body: draft,
-        method: "POST",
-      });
+      const issue = await flint((client) =>
+        client.issues.create({
+          params: { key: project.key },
+          payload: present(draft),
+        })
+      );
 
       replaceIssue(queryClient, project, draft.id, toSummary(issue));
       settleSubmitted(submitted);
@@ -484,7 +487,7 @@ const CreateForm = ({
           placeholder="Add a description…"
           draft={descriptionDraft}
           ref={editor}
-          uploadTo={`/projects/${project.key}/attachments`}
+          uploadTo={projectFiles(project.key)}
           value={description}
         />
       </div>
@@ -583,10 +586,6 @@ const CreateDialog = ({
     enabled: open && key !== "",
   });
 
-  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
-
-  useVisualViewport(popup);
-
   return (
     <Dialog
       onOpenChange={(next) => {
@@ -597,11 +596,10 @@ const CreateDialog = ({
     >
       <DialogContent
         // oxlint-disable-next-line shadcn/no-restyle -- The form lays out its own padded sections and footer.
-        className="top-[12vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 p-0 max-sm:top-[var(--visual-viewport-top,0px)] max-sm:h-[var(--visual-viewport-height,100dvh)] max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none max-sm:ring-0 sm:max-w-2xl md:[&>[data-slot=dialog-close]]:hidden"
+        className="top-[12vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 overflow-visible p-0 max-sm:top-[var(--visual-viewport-top,0px)] max-sm:h-[var(--visual-viewport-height,100dvh)] max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none max-sm:ring-0 sm:max-w-2xl md:[&>[data-slot=dialog-close]]:hidden"
         finalFocus={() =>
           opener.current?.isConnected === true ? opener.current : true
         }
-        ref={setPopup}
       >
         {project.data === undefined ? (
           <div className="p-4">

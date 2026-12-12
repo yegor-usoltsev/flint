@@ -67,7 +67,7 @@ import type {
   ProjectDetail,
   Status,
 } from "~/lib/api-types";
-import { rangeLabel, visibleRange } from "~/lib/board-range";
+import { columnScrollLeft, rangeLabel, visibleRange } from "~/lib/board-range";
 import type { ColumnRange } from "~/lib/board-range";
 import { closeIssueMenu, selectByClick, toggleRow } from "~/lib/issue-focus";
 import { openIssueRow, openPanel, usePanelShows } from "~/lib/issue-panel";
@@ -891,9 +891,22 @@ const ColumnJump = ({
           data-chip={status.id}
           key={status.id}
           onClick={() => {
-            board.current
-              ?.querySelector(`[data-column="${CSS.escape(status.id)}"]`)
-              ?.scrollIntoView({ block: "nearest", inline: "start" });
+            const element = board.current;
+
+            const column = element?.querySelector(
+              `[data-column="${CSS.escape(status.id)}"]`
+            );
+
+            if (element !== null && column instanceof HTMLElement) {
+              element.scrollTo({
+                behavior: "smooth",
+                left: columnScrollLeft({
+                  boardLeft: element.getBoundingClientRect().left,
+                  columnLeft: column.getBoundingClientRect().left,
+                  scrollLeft: element.scrollLeft,
+                }),
+              });
+            }
           }}
           size="sm"
           variant={status.id === current ? "outline" : "ghost"}

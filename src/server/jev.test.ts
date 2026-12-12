@@ -1,46 +1,46 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
-import type { Body } from "~/lib/endpoints";
-import { Route as triageRoute } from "~/routes/api/v1/projects/$key/triage";
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
-import {
-  createIssue,
-  deleteIssue,
-  listIssueEvents,
-  updateIssue,
-} from "~/server/issues.server";
-import { createProject } from "~/server/projects.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import type { TriageSchema } from "~/contract/triage";
 
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   createUser,
-  callApi,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+  deleteIssue,
+  listIssueEvents,
+  updateIssue,
+} from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_JEV"] === "1";
-const savedKey = env.JEV_API_KEY;
+const savedKey = config.typesafeApiKey;
 
-const RequestSchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    model: v.string(),
-    questions: v.record(
-      v.string(),
-      v.object({ instructions: v.string(), type: v.string() })
+const RequestSchema = Schema.fromJsonString(
+  Schema.Struct({
+    model: Schema.String,
+    questions: Schema.Record(
+      Schema.String,
+      Schema.Struct({ instructions: Schema.String, type: Schema.String })
     ),
-    state: v.looseObject({ labels: v.array(v.string()), title: v.string() }),
+    state: looseStruct({
+      labels: Schema.Array(Schema.String),
+      title: Schema.String,
+    }),
   })
 );
 
-type JevRequest = v.InferOutput<typeof RequestSchema>;
+type JevRequest = typeof RequestSchema.Type;
 
 interface AnswerStub {
   choice?: string;
@@ -70,7 +70,7 @@ const stubJev = (
         : await gitea(input, init);
     }
 
-    const body = v.parse(RequestSchema, init?.body);
+    const body = parse(RequestSchema, await new Response(init?.body).text());
 
     bodies.push(body);
 
@@ -102,12 +102,13 @@ const confident = (body: JevRequest) => ({
 
 beforeEach(async () => {
   await resetDatabase();
-  env.JEV_API_KEY = live ? savedKey : "test-key";
+  config.typesafeApiKey = live ? savedKey : "test-key";
 });
 
 afterEach(() => {
+  restoreConfig();
   mock.restore();
-  env.JEV_API_KEY = savedKey;
+  config.typesafeApiKey = savedKey;
 });
 
 const setup = async () => {
@@ -127,11 +128,8 @@ const setup = async () => {
   return { auth: await sessionCookieFor(rootId), labelId, root };
 };
 
-const triage = async (auth: string, body: Body<"POST /projects/:key/triage">) =>
-  await callApi(triageRoute, auth, "POST", "/api/v1/projects/eng/triage", {
-    body,
-    params: { key: "eng" },
-  });
+const triage = async (auth: string, body: typeof TriageSchema.Type) =>
+  await sendApi(auth, "POST", "/api/v1/projects/eng/triage", { body });
 
 test.skipIf(live)(
   "Jev suggests the confident priority and labels for a draft",
@@ -287,6 +285,43 @@ test.skipIf(live)(
 );
 
 test.skipIf(live)(
+  "no Jev failure leaks the host, the status or the upstream text to the client",
+  async () => {
+    const { auth, root } = await setup();
+
+    const issue = await createIssue(root, "ENG", {
+      assigneeId: null,
+      description: "",
+      labelIds: [],
+      priority: 0,
+      title: "Anything",
+    });
+
+    const failures = [
+      () => Response.json({ error: "secret upstream text" }, { status: 503 }),
+      () => new Response("<html>secret upstream text</html>", { status: 200 }),
+      () => {
+        throw new Error("connect ECONNREFUSED api.typesafe.ai secret");
+      },
+    ];
+
+    for (const failure of failures) {
+      stubJev(failure);
+
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each failure needs its own stub.
+      const response = await triage(auth, { issueKey: issue.key });
+      const text = JSON.stringify(response.body);
+
+      expect(response.status).toBe(502);
+      expect(response.body).toEqual({
+        error: { code: "jev_failed", message: "Jev did not answer; try again" },
+      });
+      expect(text).not.toMatch(/typesafe|secret|503|ECONNREFUSED/u);
+    }
+  }
+);
+
+test.skipIf(live)(
   "a deleted issue answers 409 without asking Jev",
   async () => {
     const { auth, root } = await setup();
@@ -335,7 +370,7 @@ test.skipIf(live)("an issue of another project answers 404", async () => {
 test.skipIf(live)("without a key Jev answers 503", async () => {
   const { auth } = await setup();
 
-  env.JEV_API_KEY = "";
+  config.typesafeApiKey = "";
 
   expect(await triage(auth, { title: "Anything" })).toMatchObject({
     body: { error: { code: "jev_disabled" } },

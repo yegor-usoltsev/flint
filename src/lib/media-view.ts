@@ -1,7 +1,6 @@
 import type { Editor, NodeViewRenderer } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import type { Tag } from "~/lib/media-html";
 
@@ -10,14 +9,14 @@ const safeSource = /^(?:https?:\/\/|\/(?![/\\]))[^\\\p{Cc}]*$/iu;
 
 export const isSafeSource = (src: string) => safeSource.test(src);
 
-const ViewAttributesSchema = v.object({
-  alt: v.optional(v.nullable(v.string())),
-  src: v.nullable(v.string()),
-  width: v.optional(v.nullable(v.number())),
+const ViewAttributesSchema = Schema.Struct({
+  alt: Schema.optional(Schema.NullOr(Schema.String)),
+  src: Schema.NullOr(Schema.String),
+  width: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 
 const setAttributes = (element: HTMLElement, node: ProseMirrorNode) => {
-  const parsed = v.parse(ViewAttributesSchema, node.attrs);
+  const parsed = Schema.decodeUnknownSync(ViewAttributesSchema)(node.attrs);
 
   for (const name of ["src", "alt", "width"] as const) {
     const value = parsed[name];

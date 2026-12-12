@@ -4,8 +4,8 @@ import {
   createStart,
 } from "@tanstack/react-start";
 
-import { bootPreloads } from "~/server/boot-preload.server";
-import { newNonce, pagePolicy } from "~/server/security-headers.server";
+import { bootPreloads } from "~/server/boot-preload";
+import { newNonce, pagePolicy } from "~/server/http/security-headers";
 
 const withPolicy = <Result extends { response: Response }>(
   result: Result,

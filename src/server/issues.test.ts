@@ -1,38 +1,33 @@
-import { afterEach, beforeEach, expect, jest, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import type { Comment, IssueEvent } from "~/lib/api-types";
 import { countChecklist } from "~/lib/checklist";
 import { newId } from "~/lib/ids";
-import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as activityRoute } from "~/routes/api/v1/issues/$issueKey/activity";
-import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
-import { Route as issueRoute } from "~/routes/api/v1/issues/$issueKey/index";
-import { Route as restoreRoute } from "~/routes/api/v1/issues/$issueKey/restore";
-import { Route as labelRoute } from "~/routes/api/v1/labels/$labelId";
-import { Route as countsRoute } from "~/routes/api/v1/projects/$key/issue-counts";
-import { Route as projectIssuesRoute } from "~/routes/api/v1/projects/$key/issues";
-import { Route as workspaceIssuesRoute } from "~/routes/api/v1/workspaces/$slug/issues";
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { db } from "~/server/db.server";
-import { createLabel } from "~/server/labels.server";
-import { addMember, removeMember } from "~/server/members.server";
-import { createProject, getProject } from "~/server/projects.server";
-import { createToken, revokeToken } from "~/server/tokens.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
+import { db } from "../../test/db";
 import {
   appRequest,
-  callApi,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
-  stubGiteaUsers,
+  sendApi,
   sessionCookieFor,
+  stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  addMember,
+  createLabel,
+  createProject,
+  createToken,
+  createWorkspace,
+  getProject,
+  removeMember,
+  revokeToken,
+} from "../../test/promises";
+import { hub, runTest } from "../../test/runtime";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -41,7 +36,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   mock.restore();
-  jest.useRealTimers();
 });
 
 const setup = async () => {
@@ -98,42 +92,39 @@ const byText = (a: string, b: string) => a.localeCompare(b);
 
 const anyString: unknown = expect.any(String);
 
-const RealtimeEventSchema = v.looseObject({
-  entity: v.string(),
-  id: v.string(),
-  issueId: v.optional(v.string()),
-  projectId: v.nullable(v.string()),
+const RealtimeEventSchema = looseStruct({
+  entity: Schema.String,
+  id: Schema.String,
+  issueId: Schema.optional(Schema.String),
+  projectId: Schema.NullOr(Schema.String),
 });
 
 const dataOf = (chunk: string | null) =>
-  v.parse(
+  parse(
     RealtimeEventSchema,
     JSON.parse(chunk?.slice("data: ".length) ?? "null")
   );
 
-const CountsSchema = v.array(
-  v.object({ count: v.number(), statusId: v.string() })
+const CountsSchema = Schema.Array(
+  Schema.Struct({ count: Schema.Number, statusId: Schema.String })
 );
 
-const IssueSchema = v.looseObject({
-  id: v.string(),
-  key: v.string(),
-  version: v.number(),
+const IssueSchema = looseStruct({
+  id: Schema.String,
+  key: Schema.String,
+  version: Schema.Number,
 });
 
 const postIssue = async (auth: string, body: Body, key = "ENG") =>
-  await callApi(
-    projectIssuesRoute,
-    auth,
-    "POST",
-    `/api/v1/projects/${key}/issues`,
-    { body, params: { key } }
-  );
+  await sendApi(auth, "POST", `/api/v1/projects/${key}/issues`, {
+    body,
+    params: { key },
+  });
 
 const createIssue = async (auth: string, body: Body, key = "ENG") => {
   const response = await postIssue(auth, body, key);
 
-  return { ...response, issue: v.parse(IssueSchema, response.body) };
+  return { ...response, issue: parse(IssueSchema, response.body) };
 };
 
 const issueCall = async (
@@ -142,26 +133,21 @@ const issueCall = async (
   issueKey: string,
   body?: Body
 ) =>
-  await callApi(issueRoute, auth, method, `/api/v1/issues/${issueKey}`, {
+  await sendApi(auth, method, `/api/v1/issues/${issueKey}`, {
     body,
     params: { issueKey },
   });
 
 const listIssues = async (auth: string, query = "", key = "ENG") =>
-  await callApi(
-    projectIssuesRoute,
-    auth,
-    "GET",
-    `/api/v1/projects/${key}/issues${query}`,
-    { params: { key } }
-  );
+  await sendApi(auth, "GET", `/api/v1/projects/${key}/issues${query}`, {
+    params: { key },
+  });
 
 const keysOf = (response: { body: unknown }) =>
-  v.parse(v.array(IssueSchema), response.body).map((issue) => issue.key);
+  parse(Schema.Array(IssueSchema), response.body).map((issue) => issue.key);
 
 const activity = async (auth: string, issueKey: string) => {
-  const response = await callApi(
-    activityRoute,
+  const response = await sendApi(
     auth,
     "GET",
     `/api/v1/issues/${issueKey}/activity`,
@@ -184,7 +170,7 @@ test("deleting a label removes it from issues with a new version and event", asy
   const { issue: plain } = await createIssue(alice, { title: "Plain" });
 
   expect(
-    await callApi(labelRoute, alice, "DELETE", `/api/v1/labels/${bug.id}`, {
+    await sendApi(alice, "DELETE", `/api/v1/labels/${bug.id}`, {
       params: { labelId: bug.id },
     })
   ).toMatchObject({
@@ -491,8 +477,11 @@ test("label additions and removals from two members keep each other's changes", 
 
   const read = await issueCall(alice, "GET", issue.key);
 
-  const current = v.parse(
-    v.object({ labelIds: v.array(v.string()), version: v.number() }),
+  const current = parse(
+    Schema.Struct({
+      labelIds: Schema.Array(Schema.String),
+      version: Schema.Number,
+    }),
     read.body
   );
 
@@ -549,13 +538,9 @@ test("delete is soft and restore brings the issue back", async () => {
   ).toMatchObject({ body: { error: { code: "deleted" } }, status: 409 });
 
   expect(
-    await callApi(
-      restoreRoute,
-      alice,
-      "POST",
-      `/api/v1/issues/${issue.key}/restore`,
-      { params: { issueKey: issue.key } }
-    )
+    await sendApi(alice, "POST", `/api/v1/issues/${issue.key}/restore`, {
+      params: { issueKey: issue.key },
+    })
   ).toMatchObject({ body: { deletedAt: null, version: 3 }, status: 200 });
   expect(keysOf(await listIssues(alice))).toEqual([issue.key]);
 
@@ -641,8 +626,7 @@ test("lists hold the working set, closed pages and filters", async () => {
   });
 
   const counts = async (query = "") => {
-    const response = await callApi(
-      countsRoute,
+    const response = await sendApi(
       alice,
       "GET",
       `/api/v1/projects/ENG/issue-counts${query}`,
@@ -650,9 +634,7 @@ test("lists hold the working set, closed pages and filters", async () => {
     );
 
     return Object.fromEntries(
-      v
-        .parse(CountsSchema, response.body)
-        .map((row) => [row.statusId, row.count])
+      parse(CountsSchema, response.body).map((row) => [row.statusId, row.count])
     );
   };
 
@@ -666,8 +648,7 @@ test("lists hold the working set, closed pages and filters", async () => {
   await db`update issues set canceled_at = now() - interval '15 days'
     where status_id = ${status("Canceled")}`;
 
-  const aged = await callApi(
-    countsRoute,
+  const aged = await sendApi(
     alice,
     "GET",
     "/api/v1/projects/ENG/issue-counts",
@@ -676,12 +657,12 @@ test("lists hold the working set, closed pages and filters", async () => {
 
   expect(
     Object.fromEntries(
-      v
-        .parse(
-          v.array(v.object({ recent: v.number(), statusId: v.string() })),
-          aged.body
-        )
-        .map((row) => [row.statusId, row.recent])
+      parse(
+        Schema.Array(
+          Schema.Struct({ recent: Schema.Number, statusId: Schema.String })
+        ),
+        aged.body
+      ).map((row) => [row.statusId, row.recent])
     )
   ).toEqual({
     [status("Canceled")]: 0,
@@ -690,8 +671,7 @@ test("lists hold the working set, closed pages and filters", async () => {
   });
   expect(
     keysOf(
-      await callApi(
-        workspaceIssuesRoute,
+      await sendApi(
         alice,
         "GET",
         "/api/v1/workspaces/acme/issues?assignee=me",
@@ -701,18 +681,11 @@ test("lists hold the working set, closed pages and filters", async () => {
   ).toEqual([open.issue.key]);
 });
 
-const listPage = async (
-  auth: string,
-  route: typeof projectIssuesRoute | typeof workspaceIssuesRoute,
-  path: string,
-  params: Record<string, string>
-) => {
-  const response = await callRoute(
-    route,
+const listPage = async (auth: string, path: string) => {
+  const response = await fetchApi(
     appRequest(path, {
       headers: { cookie: auth, "sec-fetch-site": "same-origin" },
-    }),
-    params
+    })
   );
 
   return {
@@ -743,14 +716,7 @@ test("working set pages keep every status and report the full count", async () =
   const done = await make("Done 1", "Done", "a6");
 
   const page = async (query: string) =>
-    await listPage(
-      alice,
-      projectIssuesRoute,
-      `/api/v1/projects/ENG/issues${query}`,
-      {
-        key: "ENG",
-      }
-    );
+    await listPage(alice, `/api/v1/projects/ENG/issues${query}`);
 
   expect(await page("")).toEqual({
     keys: [started1, started2, todo1, todo2, todo3, backlog, done],
@@ -777,12 +743,7 @@ test("working set pages keep every status and report the full count", async () =
     status: 400,
   });
   expect(
-    await listPage(
-      alice,
-      workspaceIssuesRoute,
-      "/api/v1/workspaces/acme/issues?limit=2",
-      { slug: "acme" }
-    )
+    await listPage(alice, "/api/v1/workspaces/acme/issues?limit=2")
   ).toEqual({ keys: [started1, todo1], total: "7" });
 
   await make("Backlog 2", "Backlog", "a7");
@@ -809,13 +770,9 @@ test("working set pages keep every status and report the full count", async () =
 });
 
 const searchFor = async (auth: string, slug: string, query: string) =>
-  await callApi(
-    searchRoute,
-    auth,
-    "GET",
-    `/api/v1/workspaces/${slug}/search?${query}`,
-    { params: { slug } }
-  );
+  await sendApi(auth, "GET", `/api/v1/workspaces/${slug}/search?${query}`, {
+    params: { slug },
+  });
 
 test("search finds issues by key, title and text, and wiki pages", async () => {
   const { alice, aliceId, bob } = await setup();
@@ -857,8 +814,7 @@ test("comments: anyone in the workspace comments, only the author edits or delet
   const { alice, root } = await setup();
   const { issue } = await createIssue(alice, { title: "Discuss" });
 
-  const posted = await callApi(
-    commentsRoute,
+  const posted = await sendApi(
     alice,
     "POST",
     `/api/v1/issues/${issue.key}/comments`,
@@ -878,29 +834,20 @@ test("comments: anyone in the workspace comments, only the author edits or delet
     status: 201,
   });
   expect(
-    await callApi(
-      commentsRoute,
-      alice,
-      "POST",
-      `/api/v1/issues/${issue.key}/comments`,
-      { body: { body: " \n\t" }, params: { issueKey: issue.key } }
-    )
+    await sendApi(alice, "POST", `/api/v1/issues/${issue.key}/comments`, {
+      body: { body: " \n\t" },
+      params: { issueKey: issue.key },
+    })
   ).toMatchObject({
     body: { error: { code: "invalid_request" } },
     status: 400,
   });
 
   const commentCall = async (auth: string, method: string, body?: Body) =>
-    await callApi(
-      commentRoute,
-      auth,
-      method,
-      `/api/v1/comments/${comment.id}`,
-      {
-        body,
-        params: { commentId: comment.id },
-      }
-    );
+    await sendApi(auth, method, `/api/v1/comments/${comment.id}`, {
+      body,
+      params: { commentId: comment.id },
+    });
 
   expect(await commentCall(root, "GET")).toMatchObject({
     body: { author: { username: "alice" }, body: "    indented code\n" },
@@ -928,13 +875,9 @@ test("comments: anyone in the workspace comments, only the author edits or delet
   expect(await commentCall(alice, "DELETE")).toMatchObject({ status: 404 });
   expect(await commentCall(alice, "GET")).toMatchObject({ status: 404 });
   expect(
-    await callApi(
-      commentsRoute,
-      alice,
-      "GET",
-      `/api/v1/issues/${issue.key}/comments`,
-      { params: { issueKey: issue.key } }
-    )
+    await sendApi(alice, "GET", `/api/v1/issues/${issue.key}/comments`, {
+      params: { issueKey: issue.key },
+    })
   ).toMatchObject({ body: [], status: 200 });
   const kinds = await activity(alice, issue.key);
 
@@ -953,34 +896,24 @@ const commentWrite = async (
   method: string
 ) =>
   method === "POST"
-    ? await callApi(
-        commentsRoute,
-        auth,
-        method,
-        `/api/v1/issues/${issueKey}/comments`,
-        { body: { body: "New" }, params: { issueKey } }
-      )
-    : await callApi(
-        commentRoute,
-        auth,
-        method,
-        `/api/v1/comments/${commentId}`,
-        {
-          body: method === "PATCH" ? { body: "Edited", version: 1 } : undefined,
-          params: { commentId },
-        }
-      );
+    ? await sendApi(auth, method, `/api/v1/issues/${issueKey}/comments`, {
+        body: { body: "New" },
+        params: { issueKey },
+      })
+    : await sendApi(auth, method, `/api/v1/comments/${commentId}`, {
+        body: method === "PATCH" ? { body: "Edited", version: 1 } : undefined,
+        params: { commentId },
+      });
 
 const postComment = async (auth: string, issueKey: string) => {
-  const response = await callApi(
-    commentsRoute,
+  const response = await sendApi(
     auth,
     "POST",
     `/api/v1/issues/${issueKey}/comments`,
     { body: { body: "Original" }, params: { issueKey } }
   );
 
-  return v.parse(v.object({ id: v.string() }), response.body);
+  return parse(Schema.Struct({ id: Schema.String }), response.body);
 };
 
 test("trashed issues reject all comment writes without changing comments or activity", async () => {
@@ -1027,15 +960,9 @@ test("trashed issues reject all comment writes without changing comments or acti
     status: 403,
   });
 
-  await callApi(
-    restoreRoute,
-    alice,
-    "POST",
-    `/api/v1/issues/${issue.key}/restore`,
-    {
-      params: { issueKey: issue.key },
-    }
-  );
+  await sendApi(alice, "POST", `/api/v1/issues/${issue.key}/restore`, {
+    params: { issueKey: issue.key },
+  });
   expect(
     await commentWrite(alice, issue.key, comment.id, "PATCH")
   ).toMatchObject({
@@ -1128,6 +1055,61 @@ test("concurrent comment deletes record one deletion", async () => {
   ]);
 });
 
+const lockWaiters = async () => {
+  const [row] = await db<{ count: number }[]>`
+    select count(*)::int as count from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'
+  `;
+
+  return row?.count ?? 0;
+};
+
+const untilLockWaiter = async (tries = 1000): Promise<void> => {
+  if ((await lockWaiters()) > 0) {
+    return;
+  }
+
+  if (tries === 0) {
+    throw new Error("No query waited for the lock within 5 seconds");
+  }
+
+  await Bun.sleep(5);
+  await untilLockWaiter(tries - 1);
+};
+
+test("an edit that loses to a delete of the same comment answers 404, never the deleted comment", async () => {
+  const { alice } = await setup();
+  const { issue } = await createIssue(alice, { title: "Edit after delete" });
+  const comment = await postComment(alice, issue.key);
+  const locked = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+
+  const holder = db.begin(async (tx) => {
+    await tx`select 1 from issues where id = ${issue.id} for update`;
+    locked.resolve(undefined);
+    await release.promise;
+  });
+
+  await locked.promise;
+
+  const edit = sendApi(alice, "PATCH", `/api/v1/comments/${comment.id}`, {
+    body: { body: "Late edit", version: 1 },
+  });
+
+  try {
+    await untilLockWaiter();
+    await db`update comments set deleted_at = now() where id = ${comment.id}`;
+  } finally {
+    release.resolve(undefined);
+    await holder;
+  }
+
+  expect(await edit).toMatchObject({
+    body: { error: { code: "not_found" } },
+    status: 404,
+  });
+});
+
 test("more stale comment edits than pool connections all get 409", async () => {
   const { alice } = await setup();
   const { issue } = await createIssue(alice, { title: "Stale edits" });
@@ -1139,16 +1121,10 @@ test("more stale comment edits than pool connections all get 409", async () => {
     Array.from(
       { length: 20 },
       async () =>
-        await callApi(
-          commentRoute,
-          alice,
-          "PATCH",
-          `/api/v1/comments/${comment.id}`,
-          {
-            body: { body: "Stale tab", version: 1 },
-            params: { commentId: comment.id },
-          }
-        )
+        await sendApi(alice, "PATCH", `/api/v1/comments/${comment.id}`, {
+          body: { body: "Stale tab", version: 1 },
+          params: { commentId: comment.id },
+        })
     )
   );
 
@@ -1163,32 +1139,19 @@ test("non-members cannot reach issues, comments, lists or the stream", async () 
     await issueCall(bob, "GET", issue.key),
     await issueCall(bob, "PATCH", issue.key, { title: "Mine" }),
     await issueCall(bob, "DELETE", issue.key),
-    await callApi(
-      activityRoute,
-      bob,
-      "GET",
-      `/api/v1/issues/${issue.key}/activity`,
-      { params: { issueKey: issue.key } }
-    ),
-    await callApi(
-      commentsRoute,
-      bob,
-      "POST",
-      `/api/v1/issues/${issue.key}/comments`,
-      { body: { body: "Hi" }, params: { issueKey: issue.key } }
-    ),
+    await sendApi(bob, "GET", `/api/v1/issues/${issue.key}/activity`, {
+      params: { issueKey: issue.key },
+    }),
+    await sendApi(bob, "POST", `/api/v1/issues/${issue.key}/comments`, {
+      body: { body: "Hi" },
+      params: { issueKey: issue.key },
+    }),
     await listIssues(bob),
     await postIssue(bob, { title: "Intruder" }),
-    await callApi(
-      workspaceIssuesRoute,
-      bob,
-      "GET",
-      "/api/v1/workspaces/acme/issues",
-      { params: { slug: "acme" } }
-    ),
-    await callApi(streamRoute, bob, "GET", "/api/v1/workspaces/acme/stream", {
+    await sendApi(bob, "GET", "/api/v1/workspaces/acme/issues", {
       params: { slug: "acme" },
     }),
+    await sendApi(bob, "GET", "/api/v1/workspaces/acme/stream"),
   ];
 
   for (const response of denied) {
@@ -1205,15 +1168,13 @@ test("non-members cannot reach issues, comments, lists or the stream", async () 
 const openStream = async (auth: string, slug: string) => {
   const controller = new AbortController();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest(`/api/v1/workspaces/${slug}/stream`, {
       headers: auth.startsWith("Bearer ")
         ? { authorization: auth }
         : { cookie: auth },
       signal: controller.signal,
-    }),
-    { slug }
+    })
   );
 
   if (response.body === null) {
@@ -1240,23 +1201,19 @@ const openStream = async (auth: string, slug: string) => {
 test("a stream rejects an expected user that differs from the request cookie", async () => {
   const { alice, aliceId, bobId } = await setup();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest(`/api/v1/workspaces/acme/stream?userId=${bobId}`, {
       headers: { cookie: alice },
-    }),
-    { slug: "acme" }
+    })
   );
 
   await response.body?.cancel();
   expect(response.status).toBe(404);
 
-  const accepted = await callRoute(
-    streamRoute,
+  const accepted = await fetchApi(
     appRequest(`/api/v1/workspaces/acme/stream?userId=${aliceId}`, {
       headers: { cookie: alice },
-    }),
-    { slug: "acme" }
+    })
   );
 
   await accepted.body?.cancel();
@@ -1322,23 +1279,23 @@ const drain = async (stream: {
   return chunk === null ? [] : [chunk, ...(await drain(stream))];
 };
 
-test("a stream closes once its API token is revoked or its session ends", async () => {
-  jest.useFakeTimers();
+test("a stream closes once its API token is revoked, and at the next credential check once its session ends elsewhere", async () => {
   const { alice, aliceId, bob } = await setup();
   const agent = await createToken({ userId: aliceId }, { name: "agent" });
   const tokenStream = await openStream(`Bearer ${agent.token}`, "acme");
   const sessionStream = await openStream(alice, "acme");
   const otherStream = await openStream(bob, "globex");
+  const opening = "retry: 3000\n\nevent: ping\ndata:\n\n";
 
   await revokeToken({ userId: aliceId }, agent.id);
-  await db`delete from sessions where user_id = ${aliceId}`;
-  jest.advanceTimersByTime(30_000);
 
-  expect(await drain(tokenStream)).toContain("event: ping\ndata:\n\n");
-  expect(await drain(sessionStream)).toContain("event: ping\ndata:\n\n");
-  expect(await otherStream.next()).toBe(
-    "retry: 3000\n\nevent: ping\ndata:\n\n"
-  );
+  expect(await drain(tokenStream)).toEqual([opening]);
+
+  await db`delete from sessions where user_id = ${aliceId}`;
+  await runTest(hub.sweep);
+
+  expect(await drain(sessionStream)).toEqual([opening]);
+  expect(await otherStream.next()).toBe(opening);
   otherStream.abort();
 });
 

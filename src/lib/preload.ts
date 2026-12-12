@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api, meQuery } from "~/lib/api";
+import { meQuery } from "~/lib/api";
 import type { IssueSummary } from "~/lib/api-types";
 import { prefetchDiagrams } from "~/lib/mermaid";
 import {
@@ -11,6 +11,7 @@ import {
   projectQuery,
   projectsQuery,
   timelineQuery,
+  listProjectIssues,
 } from "~/lib/queries";
 import { wikiPageQuery, wikiPagesQuery, workspaceWiki } from "~/lib/wiki";
 
@@ -36,7 +37,7 @@ export const loadProject = async (
     queryClient.getQueryData(meQuery.queryKey) === undefined &&
     queryClient.getQueryData(projectQuery(key).queryKey) === undefined;
 
-  const early = booting ? api<IssueSummary[]>(`/projects/${key}/issues`) : null;
+  const early = booting ? listProjectIssues(key) : null;
 
   early?.catch(() => null);
 

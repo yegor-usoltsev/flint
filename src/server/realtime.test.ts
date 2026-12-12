@@ -1,46 +1,45 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { deleteAttachment, uploadFile } from "~/server/attachments.server";
+import { Effect } from "effect";
+import { HttpServerRequest } from "effect/http";
+
+import { db } from "../../test/db";
+import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
 import {
+  addMember,
   createComment,
-  deleteComment,
-  updateComment,
-} from "~/server/comments.server";
-import { db } from "~/server/db.server";
-import {
   createIssue,
-  deleteIssue,
-  restoreIssue,
-  updateIssue,
-} from "~/server/issues.server";
-import { createLabel, deleteLabel, updateLabel } from "~/server/labels.server";
-import { addMember, removeMember, updateMember } from "~/server/members.server";
-import {
+  createLabel,
   createProject,
-  deleteProject,
-  updateProject,
-} from "~/server/projects.server";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on publish needs the module namespace.
-import * as realtime from "~/server/realtime.server";
-import { purgeIssue } from "~/server/trash.server";
-import {
+  createWorkspace,
+  deleteAttachment,
+  deleteComment,
+  deleteIssue,
+  deleteLabel,
   deletePageById,
+  deleteProject,
+  deleteWorkspace,
   movePage,
   patchPage,
+  purgeIssue,
   purgePage,
   putPage,
+  removeLogo,
+  removeMember,
+  restoreIssue,
   restorePage,
   restoreRevision,
-} from "~/server/wiki.server";
-import {
-  createWorkspace,
-  deleteWorkspace,
-  removeLogo,
   setLogo,
+  updateComment,
+  updateIssue,
+  updateLabel,
+  updateMember,
+  updateProject,
   updateWorkspace,
-} from "~/server/workspaces.server";
-
-import { createUser, resetDatabase, stubGiteaUsers } from "../../test/helpers";
+  uploadFile,
+} from "../../test/promises";
+import { hub } from "../../test/runtime";
+import { drainDeletions } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -86,14 +85,16 @@ const logoRequest = async () => {
   const body = await new Response(form).arrayBuffer();
   const [delimiter = ""] = new TextDecoder().decode(body).split("\r\n", 1);
 
-  return new Request("http://flint.test/logo", {
-    body,
-    headers: {
-      "content-length": String(body.byteLength),
-      "content-type": `multipart/form-data; boundary=${delimiter.slice(2)}`,
-    },
-    method: "PUT",
-  });
+  return HttpServerRequest.fromWeb(
+    new Request("http://flint.test/logo", {
+      body,
+      headers: {
+        "content-length": String(body.byteLength),
+        "content-type": `multipart/form-data; boundary=${delimiter.slice(2)}`,
+      },
+      method: "PUT",
+    })
+  );
 };
 
 test("every change publishes its event only after its transaction commits", async () => {
@@ -105,12 +106,16 @@ test("every change publishes its event only after its transaction commits", asyn
     published.push({ entity: event.entity, open: transactions.open });
   };
 
-  spyOn(realtime, "publish").mockImplementation((_workspaceId, event) => {
-    record(event);
-  });
-  spyOn(realtime, "publishToUser").mockImplementation((_userId, event) => {
-    record(event);
-  });
+  spyOn(hub, "publish").mockImplementation((_workspaceId, event) =>
+    Effect.sync(() => {
+      record(event);
+    })
+  );
+  spyOn(hub, "publishToUser").mockImplementation((_userId, event) =>
+    Effect.sync(() => {
+      record(event);
+    })
+  );
 
   const change = async <Result>(
     name: string,
@@ -119,6 +124,8 @@ test("every change publishes its event only after its transaction commits", asyn
   ) => {
     const before = published.length;
     const result = await action();
+
+    await drainDeletions();
 
     if (!published.slice(before).some((event) => event.entity === entity)) {
       missing.push(name);
@@ -266,7 +273,7 @@ test("every change publishes its event only after its transaction commits", asyn
   await change(
     "restore revision",
     "wiki",
-    async () => await restoreRevision(root, page.id, "1")
+    async () => await restoreRevision(root, page.id, 1)
   );
   await change(
     "move page",

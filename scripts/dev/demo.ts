@@ -1,40 +1,43 @@
 // oxlint-disable sonarjs/no-duplicate-string -- Demo content repeats names and statuses.
 import { createHmac } from "node:crypto";
 
+import { Schema } from "effect";
 import { generateNKeysBetween } from "fractional-indexing";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
+import type { Actor } from "~/contract/auth";
 import type { Attachment } from "~/lib/api-types";
 import { branchName } from "~/lib/branch";
 import type { Color } from "~/lib/colors";
+import type { Priority } from "~/lib/priorities";
 import type { ProjectIcon } from "~/lib/project-icons";
-import type { Actor } from "~/server/api.server";
-import { uploadFile } from "~/server/attachments.server";
-import { createComment } from "~/server/comments.server";
-import { db } from "~/server/db.server";
-import { settleEmbeddings } from "~/server/embeddings.server";
-import { env } from "~/server/env.server";
-import {
-  createIssue,
-  CreateIssueSchema,
-  deleteIssue,
-  updateIssue,
-  UpdateIssueSchema,
-} from "~/server/issues.server";
-import { createLabel, listLabels } from "~/server/labels.server";
-import { addMember } from "~/server/members.server";
-import { createProject } from "~/server/projects.server";
-import { signIn } from "~/server/users.server";
-import { deletePage, putPage } from "~/server/wiki.server";
-import { createWorkspace, deleteWorkspace } from "~/server/workspaces.server";
+import { shutdown } from "~/server/runtime";
 
+import { config } from "../../test/config";
+import { db } from "../../test/db";
+import { settleEmbeddings } from "../../test/embeddings";
+import {
+  addMember,
+  createComment,
+  createIssue,
+  createLabel,
+  createProject,
+  createWorkspace,
+  deleteIssue,
+  deletePage,
+  deleteWorkspace,
+  listLabels,
+  putPage,
+  signIn,
+  updateIssue,
+  uploadFile,
+} from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 import { GiteaEnvSchema, giteaClient } from "../gitea-client";
 import { setExternalTracker } from "../gitea-external-tracker";
 
-const gitea = giteaClient(v.parse(GiteaEnvSchema, process.env));
+const gitea = giteaClient(parse(GiteaEnvSchema, process.env));
 
-const healthUrl = process.env["DEMO_HEALTH_URL"] ?? env.APP_URL;
+const healthUrl = process.env["DEMO_HEALTH_URL"] ?? config.appUrl;
 
 const health = await fetch(new URL("/api/health", healthUrl)).catch(() => null);
 
@@ -44,12 +47,12 @@ if (health?.ok !== true) {
   );
 }
 
-const GiteaUserSchema = v.object({
-  avatar_url: v.string(),
-  email: v.string(),
-  full_name: v.string(),
-  id: v.number(),
-  login: v.string(),
+const GiteaUserSchema = Schema.Struct({
+  avatar_url: Schema.String,
+  email: Schema.String,
+  full_name: Schema.String,
+  id: Schema.Number,
+  login: Schema.String,
 });
 
 const assets = `${import.meta.dir}/demo-assets`;
@@ -58,7 +61,7 @@ const people = { alice: "Alice Morgan", bob: "Bob Chen", carol: "Carol Diaz" };
 
 const signInAs = async (username: keyof typeof people): Promise<Actor> => {
   const asUser = giteaClient(
-    v.parse(GiteaEnvSchema, {
+    parse(GiteaEnvSchema, {
       ...process.env,
       GITEA_ADMIN_PASSWORD: "password",
       GITEA_ADMIN_USER: username,
@@ -67,7 +70,7 @@ const signInAs = async (username: keyof typeof people): Promise<Actor> => {
 
   const avatar = Bun.file(`${assets}/${username}.png`);
 
-  await asUser(v.unknown(), "/user/avatar", {
+  await asUser(Schema.Unknown, "/user/avatar", {
     body: JSON.stringify({
       image: Buffer.from(await avatar.arrayBuffer()).toString("base64"),
     }),
@@ -85,7 +88,10 @@ const signInAs = async (username: keyof typeof people): Promise<Actor> => {
 
   return {
     userId: await signIn({
-      avatarUrl: user.avatar_url.replace(env.GITEA_URL, env.GITEA_PUBLIC_URL),
+      avatarUrl: user.avatar_url.replace(
+        config.gitea.url,
+        config.gitea.publicUrl
+      ),
       email: user.email,
       giteaId: String(user.id),
       name: user.full_name,
@@ -134,7 +140,7 @@ interface DemoIssue {
   description?: string;
   image?: string;
   labels?: string[];
-  priority?: v.InferInput<typeof CreateIssueSchema>["priority"];
+  priority?: Priority;
   status: string;
   title: string;
 }
@@ -718,15 +724,15 @@ const addIssues = async (
     const created = await createIssue(
       actors[issue.author ?? issue.assignee ?? "alice"],
       key,
-      v.parse(CreateIssueSchema, {
+      {
         assigneeId: issue.assignee ? actors[issue.assignee].userId : null,
         description: issue.description,
-        labelIds: issue.labels?.map((name) => labels.get(name)),
+        labelIds: issue.labels?.map((name) => labels.get(name) ?? name),
         priority: issue.priority,
         sortKey: sortKeys[index],
         statusId: statuses.find(({ name }) => name === issue.status)?.id,
         title: issue.title,
-      })
+      }
     );
 
     ages.push({ days: issue.days, id: created.id });
@@ -742,13 +748,9 @@ const addIssues = async (
       );
 
       // oxlint-disable-next-line no-await-in-loop -- Follows its upload.
-      await updateIssue(
-        author,
-        created.key,
-        v.parse(UpdateIssueSchema, {
-          description: withImage(issue.description ?? "", image),
-        })
-      );
+      await updateIssue(author, created.key, {
+        description: withImage(issue.description ?? "", image),
+      });
     }
 
     if (issue.deleted === true) {
@@ -824,7 +826,10 @@ const seedWorkspace = async () => {
   );
 
   const labels = new Map(
-    [...(await listLabels(alice, draftSlug))].map(({ id, name }) => [name, id])
+    [...(await listLabels(alice, draftSlug, true))].map(({ id, name }) => [
+      name,
+      id,
+    ])
   );
 
   const ages: Age[] = [];
@@ -935,14 +940,14 @@ const seedWorkspace = async () => {
   console.info("Created workspace acme");
 };
 
-const RepoListSchema = v.array(v.object({ name: v.string() }));
+const RepoListSchema = Schema.Array(Schema.Struct({ name: Schema.String }));
 
 const seedRepository = async () => {
   const [owner, name] = repo.split("/");
   const repos = await gitea(RepoListSchema, `/orgs/${owner}/repos`);
 
   if (!repos.some((item) => item.name === name)) {
-    await gitea(v.unknown(), `/orgs/${owner}/repos`, {
+    await gitea(Schema.Unknown, `/orgs/${owner}/repos`, {
       body: JSON.stringify({
         default_branch: "main",
         description: "The Acme storefront",
@@ -952,16 +957,15 @@ const seedRepository = async () => {
     });
   }
 
-  const branches = await gitea(
-    v.nullish(RepoListSchema, []),
-    `/repos/${repo}/branches`
-  );
+  const branches =
+    (await gitea(Schema.NullOr(RepoListSchema), `/repos/${repo}/branches`)) ??
+    [];
 
   const hasBranch = (branch: string) =>
     branches.some((item) => item.name === branch);
 
   if (!hasBranch("main")) {
-    await gitea(v.unknown(), `/repos/${repo}/contents`, {
+    await gitea(Schema.Unknown, `/repos/${repo}/contents`, {
       body: JSON.stringify({
         branch: "main",
         files: fileChanges(app),
@@ -972,7 +976,7 @@ const seedRepository = async () => {
   }
 
   if (!hasBranch(prBranch)) {
-    await gitea(v.unknown(), `/repos/${repo}/contents`, {
+    await gitea(Schema.Unknown, `/repos/${repo}/contents`, {
       body: JSON.stringify({
         branch: "main",
         files: fileChanges(feature),
@@ -984,12 +988,14 @@ const seedRepository = async () => {
   }
 
   const pulls = await gitea(
-    v.array(v.object({ head: v.object({ ref: v.string() }) })),
+    Schema.Array(
+      Schema.Struct({ head: Schema.Struct({ ref: Schema.String }) })
+    ),
     `/repos/${repo}/pulls?state=all`
   );
 
   if (!pulls.some((pull) => pull.head.ref === prBranch)) {
-    await gitea(v.unknown(), `/repos/${repo}/pulls`, {
+    await gitea(Schema.Unknown, `/repos/${repo}/pulls`, {
       body: JSON.stringify({
         base: "main",
         body: `${prIssue.description.split("\n\n")[0]}\n\nCloses [${prKey}].`,
@@ -1010,7 +1016,7 @@ const deliver = async (event: string, body: string) => {
       "Content-Type": "application/json",
       "X-Gitea-Delivery": Bun.randomUUIDv7(),
       "X-Gitea-Event": event,
-      "X-Gitea-Signature": createHmac("sha256", env.GITEA_WEBHOOK_SECRET)
+      "X-Gitea-Signature": createHmac("sha256", config.gitea.webhookSecret)
         .update(body)
         .digest("hex"),
     },
@@ -1024,42 +1030,44 @@ const deliver = async (event: string, body: string) => {
   }
 };
 
-const RepositorySchema = v.object({
-  full_name: v.string(),
-  html_url: v.string(),
+const RepositorySchema = Schema.Struct({
+  full_name: Schema.String,
+  html_url: Schema.String,
 });
 
-const PullSchema = v.looseObject({
-  head: v.object({ ref: v.string(), sha: v.string() }),
-  number: v.number(),
-  updated_at: v.string(),
+const PullSchema = looseStruct({
+  head: Schema.Struct({ ref: Schema.String, sha: Schema.String }),
+  number: Schema.Number,
+  updated_at: Schema.String,
 });
 
-const CommitSchema = v.object({
-  author: v.nullish(v.object({ login: v.string() })),
-  commit: v.object({
-    author: v.object({ date: v.string(), name: v.string() }),
-    message: v.string(),
+const CommitSchema = Schema.Struct({
+  author: Schema.optional(
+    Schema.NullOr(Schema.Struct({ login: Schema.String }))
+  ),
+  commit: Schema.Struct({
+    author: Schema.Struct({ date: Schema.String, name: Schema.String }),
+    message: Schema.String,
   }),
-  html_url: v.string(),
-  sha: v.string(),
+  html_url: Schema.String,
+  sha: Schema.String,
 });
 
-const CommitStatusSchema = v.object({
-  context: v.string(),
-  description: v.nullish(v.string()),
-  id: v.number(),
-  status: v.string(),
-  target_url: v.nullish(v.string()),
-  updated_at: v.string(),
+const CommitStatusSchema = Schema.Struct({
+  context: Schema.String,
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+  id: Schema.Number,
+  status: Schema.String,
+  target_url: Schema.optional(Schema.NullOr(Schema.String)),
+  updated_at: Schema.String,
 });
 
 const finishedStatuses = async (
   sha: string,
   deadline = Date.now() + 180_000
-): Promise<v.InferOutput<typeof CommitStatusSchema>[]> => {
+): Promise<(typeof CommitStatusSchema.Type)[]> => {
   const history = await gitea(
-    v.array(CommitStatusSchema),
+    Schema.Array(CommitStatusSchema),
     `/repos/${repo}/statuses/${sha}`
   );
 
@@ -1093,7 +1101,7 @@ const linkPullRequest = async () => {
   const repository = await gitea(RepositorySchema, `/repos/${repo}`);
 
   const pulls = await gitea(
-    v.array(PullSchema),
+    Schema.Array(PullSchema),
     `/repos/${repo}/pulls?state=all`
   );
 
@@ -1160,12 +1168,12 @@ await seedRepository();
 
 await linkPullRequest();
 
-await setExternalTracker(gitea, env.APP_URL, repo);
+await setExternalTracker(gitea, config.appUrl, repo);
 
 await settleEmbeddings();
 
-await db.close();
+await shutdown();
 
 console.info(
-  `Demo ready: sign in at ${env.APP_URL} as alice, bob or carol with the password "password"`
+  `Demo ready: sign in at ${config.appUrl} as alice, bob or carol with the password "password"`
 );

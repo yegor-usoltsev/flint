@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { imageSides, normalizeImage } from "~/server/images.server";
+import { imageSides, normalizeImage } from "~/server/images";
+
+import { runTest } from "../../test/runtime";
 
 const fixture = async (name: string) =>
   Buffer.from(
@@ -22,7 +24,7 @@ const pngChunk = (type: string, data: Uint8Array) => {
 };
 
 const normalized = async (bytes: Uint8Array) => {
-  const result = await normalizeImage(bytes, imageSides.attachment);
+  const result = await runTest(normalizeImage(bytes, imageSides.attachment));
 
   return Buffer.from(result?.data ?? []);
 };

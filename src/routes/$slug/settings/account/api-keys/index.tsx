@@ -28,7 +28,7 @@ import {
   EmptyTitle,
 } from "~/components/ui/empty";
 import { Skeleton } from "~/components/ui/skeleton";
-import { request } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type { ApiToken } from "~/lib/api-types";
 import { copyText } from "~/lib/copy";
 import { loginCommand } from "~/lib/loopback";
@@ -46,9 +46,9 @@ const RevokeToken = ({ token }: { token: ApiToken }) => {
 
   const revoke = useMutation({
     mutationFn: async () => {
-      await request("DELETE /me/tokens/:tokenId", {
-        params: { tokenId: token.id },
-      });
+      await flint((client) =>
+        client.tokens.revoke({ params: { tokenId: token.id } })
+      );
     },
     onError: notifyError("API key not revoked"),
     onSettled: async () => {

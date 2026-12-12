@@ -43,7 +43,8 @@ import {
 import { FieldError } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
-import { request } from "~/lib/api";
+import { present } from "~/contract/client";
+import { flint } from "~/lib/api";
 import type { Label, LabelSummary } from "~/lib/api-types";
 import { colors } from "~/lib/colors";
 import type { Color } from "~/lib/colors";
@@ -71,10 +72,9 @@ const CreateLabel = ({
 
   const create = useMutation({
     mutationFn: async () =>
-      await request("POST /workspaces/:slug/labels", {
-        body: { color, name },
-        params: { slug },
-      }),
+      await flint((client) =>
+        client.labels.create({ params: { slug }, payload: { color, name } })
+      ),
     onSuccess: async () => {
       onDone();
       await queryClient.invalidateQueries({
@@ -250,10 +250,12 @@ const LabelRow = ({
   const update = useMutation({
     ...optimistic,
     mutationFn: async (changes: Partial<Pick<Label, "color" | "name">>) =>
-      await request("PATCH /labels/:labelId", {
-        body: changes,
-        params: { labelId: label.id },
-      }),
+      await flint((client) =>
+        client.labels.update({
+          params: { labelId: label.id },
+          payload: present(changes),
+        })
+      ),
     onMutate: async (changes) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData(queryKey);
@@ -275,9 +277,9 @@ const LabelRow = ({
   const remove = useMutation({
     ...optimistic,
     mutationFn: async () => {
-      await request("DELETE /labels/:labelId", {
-        params: { labelId: label.id },
-      });
+      await flint((client) =>
+        client.labels.delete({ params: { labelId: label.id } })
+      );
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey });
@@ -327,8 +329,8 @@ const LabelRow = ({
         }}
         value={label.color}
       />
-      <div className="flex min-w-0 flex-1">
-        <div className="group/name relative min-w-0">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <div className="group/name relative max-w-full min-w-0">
           <input
             aria-describedby={
               problem === null ? undefined : `label-${label.id}-problem`
@@ -360,16 +362,16 @@ const LabelRow = ({
             className="text-muted-foreground pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 group-focus-within/name:hidden pointer-fine:opacity-0 pointer-fine:group-focus-within/sortable:opacity-100 pointer-fine:group-hover/sortable:opacity-100"
           />
         </div>
+        {problem === null ? null : (
+          <p
+            className="text-destructive pl-2.5 text-xs"
+            id={`label-${label.id}-problem`}
+            role="alert"
+          >
+            {problem}
+          </p>
+        )}
       </div>
-      {problem === null ? null : (
-        <p
-          className="text-destructive max-w-40 text-xs"
-          id={`label-${label.id}-problem`}
-          role="alert"
-        >
-          {problem}
-        </p>
-      )}
       <span className={cn(tableNumber, "max-sm:w-8")}>
         {label.issueCount}
         <span className="sr-only"> issues</span>

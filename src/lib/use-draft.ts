@@ -2,7 +2,7 @@ import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 
 import { toast } from "~/components/ui/toast";
-import { api, ApiError } from "~/lib/api";
+import { ApiError, flint } from "~/lib/api";
 import type { Issue, Me } from "~/lib/api-types";
 import { copyText } from "~/lib/copy";
 import {
@@ -289,7 +289,7 @@ export const retryFailedDrafts = async () => {
   let me: Me;
 
   try {
-    me = await api<Me>("/me");
+    me = await flint((client) => client.me.get());
   } catch {
     retrying = false;
 

@@ -21,8 +21,8 @@ import {
   FieldLabel,
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { api } from "~/lib/api";
-import type { Project, ProjectDetail } from "~/lib/api-types";
+import { flint } from "~/lib/api";
+import type { Project } from "~/lib/api-types";
 import type { Color } from "~/lib/colors";
 import type { ProjectIcon } from "~/lib/project-icons";
 import { projectQuery, projectsQuery } from "~/lib/queries";
@@ -47,15 +47,17 @@ const ProjectForm = ({
 
   const save = useMutation({
     mutationFn: async () =>
-      project === undefined
-        ? await api<ProjectDetail>(`/workspaces/${slug}/projects`, {
-            body: { color, icon, key: effectiveKey, name },
-            method: "POST",
-          })
-        : await api<ProjectDetail>(`/projects/${project.key}`, {
-            body: { color, icon, name },
-            method: "PATCH",
-          }),
+      await flint((client) =>
+        project === undefined
+          ? client.projects.create({
+              params: { slug },
+              payload: { color, icon, key: effectiveKey, name },
+            })
+          : client.projects.update({
+              params: { key: project.key },
+              payload: { color, icon, name },
+            })
+      ),
     onSuccess: async (saved) => {
       queryClient.setQueryData(projectQuery(saved.key).queryKey, saved);
       await queryClient.invalidateQueries({

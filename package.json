@@ -13,7 +13,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "vite build && bun build scripts/migrate.ts scripts/embeddings-backfill.ts scripts/storage-sweep.ts --target bun --outdir dist",
+    "build": "vite build && bun scripts/check-client-bundle.ts && bun build scripts/migrate.ts scripts/embeddings-backfill.ts scripts/storage-orphans.ts scripts/storage-sweep.ts --target bun --outdir dist",
     "dev": "bun run migrate && vite dev | pino-pretty",
     "embeddings:backfill": "bun scripts/embeddings-backfill.ts",
     "gitea:bootstrap": "bun scripts/gitea-bootstrap.ts",
@@ -25,6 +25,7 @@
     "cli:build": "bun build cli/flint.ts --target node --minify --define \"process.env.FLINT_COMMIT='$(git rev-parse --short HEAD 2>/dev/null || echo dev)'\" --metafile=cli/dist/meta.json --outfile cli/dist/flint.js && bun scripts/licenses.ts cli/dist/meta.json cli/dist/licenses.md",
     "cli:smoke": "bun scripts/dev/cli-smoke.ts",
     "flint": "bun cli/flint.ts",
+    "storage:orphans": "bun scripts/storage-orphans.ts",
     "storage:sweep": "bun scripts/storage-sweep.ts",
     "start": "bun .output/server/index.mjs",
     "bootstrap": "bun scripts/dev/bootstrap.ts"
@@ -59,16 +60,15 @@
     "class-variance-authority": "0.7.1",
     "cmdk": "1.1.1",
     "cn": "0.5.2",
+    "effect": "4.2.1",
     "fractional-indexing": "4.0.0",
     "highlight.js": "11.12.0",
     "lowlight": "3.3.0",
     "lucide-react": "1.72.0",
     "mermaid": "12.3.0",
     "photoswipe": "5.4.4",
-    "pino": "10.4.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "valibot": "1.5.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@babel/core": "8.1.0",

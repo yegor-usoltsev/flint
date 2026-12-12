@@ -2,8 +2,7 @@ import { Extension, Node, nodeInputRule } from "@tiptap/core";
 import type { JSONContent, MarkdownToken } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
 import { Paragraph } from "@tiptap/extension-paragraph";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { mediaHtml } from "~/lib/media-html";
 import type { MediaAttributes, Tag } from "~/lib/media-html";
@@ -171,11 +170,11 @@ const MediaParagraph = Paragraph.extend({
   },
 });
 
-const ImageAttributesSchema = v.object({
-  alt: v.nullish(v.string()),
-  src: v.nullish(v.string()),
-  title: v.nullish(v.string()),
-  width: v.nullish(v.number()),
+const ImageAttributesSchema = Schema.Struct({
+  alt: Schema.optional(Schema.NullOr(Schema.String)),
+  src: Schema.optional(Schema.NullOr(Schema.String)),
+  title: Schema.optional(Schema.NullOr(Schema.String)),
+  width: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 
 const percentEncode = (char: string) =>
@@ -226,7 +225,10 @@ const MediaImage = Image.extend({
       : { text: token.raw ?? "", type: "text" };
   },
   renderMarkdown: (node: JSONContent) => {
-    const attrs = v.parse(ImageAttributesSchema, node.attrs ?? {});
+    const attrs = Schema.decodeUnknownSync(ImageAttributesSchema)(
+      node.attrs ?? {}
+    );
+
     const width = parseWidth(String(attrs.width ?? ""));
 
     return width === null

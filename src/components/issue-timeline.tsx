@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
+import { Schema } from "effect";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -18,8 +19,6 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { AttachButton } from "~/components/attach-button";
 import { ConflictDialog } from "~/components/conflict-dialog";
@@ -57,7 +56,7 @@ import {
 import { UserAvatar } from "~/components/user-avatar";
 import { activityFeed } from "~/lib/activity";
 import type { ActivityItem } from "~/lib/activity";
-import { ApiError, api, useMe } from "~/lib/api";
+import { ApiError, flint, useMe } from "~/lib/api";
 import type {
   Comment,
   Issue,
@@ -66,6 +65,7 @@ import type {
   ProjectDetail,
   UserRef,
 } from "~/lib/api-types";
+import { issueFiles } from "~/lib/attachment-owner";
 import { followsEnd, seenIds } from "~/lib/held-comments";
 import { newId } from "~/lib/ids";
 import { formatRelative } from "~/lib/issue-view";
@@ -347,9 +347,9 @@ const useTimelineCache = (issue: Issue) => {
   return { queryClient, queryKey, settle, update };
 };
 
-const CommentVersionSchema = v.looseObject({
-  body: v.string(),
-  version: v.number(),
+const CommentVersionSchema = Schema.Struct({
+  body: Schema.String,
+  version: Schema.Number,
 });
 
 const CommentItem = ({
@@ -387,10 +387,12 @@ const CommentItem = ({
 
   const save = useMutation({
     mutationFn: async ({ body, version }: { body: string; version: number }) =>
-      await api<Comment>(`/comments/${comment.id}`, {
-        body: { body, version },
-        method: "PATCH",
-      }),
+      await flint((client) =>
+        client.comments.update({
+          params: { commentId: comment.id },
+          payload: { body, version },
+        })
+      ),
     onMutate: ({ body, version }) => {
       cache.update((comments) =>
         comments.map((item) =>
@@ -417,7 +419,7 @@ const CommentItem = ({
       if (
         error instanceof ApiError &&
         error.code === "conflict" &&
-        v.is(CommentVersionSchema, current)
+        Schema.is(CommentVersionSchema)(current)
       ) {
         cache.update((comments) =>
           comments.map((item) =>
@@ -449,7 +451,9 @@ const CommentItem = ({
 
   const remove = useMutation({
     mutationFn: async () => {
-      await api(`/comments/${comment.id}`, { method: "DELETE" });
+      await flint((client) =>
+        client.comments.delete({ params: { commentId: comment.id } })
+      );
     },
     onError: async (error) => {
       notifyError("Could not delete the comment")(error);
@@ -533,7 +537,7 @@ const CommentItem = ({
       </header>
       {editing === null ? (
         <MarkdownView
-          attachments={`/issues/${issue.key}/attachments`}
+          attachments={issueFiles(issue.key)}
           checkable={own && !save.isPending}
           className="text-prose pl-7"
           onChange={(body) => {
@@ -554,7 +558,7 @@ const CommentItem = ({
               read: () => readEditing() ?? comment.body,
             }}
             onSubmit={submit}
-            uploadTo={`/issues/${issue.key}/attachments`}
+            uploadTo={issueFiles(issue.key)}
             value={editing}
           />
           <div className="flex justify-end gap-1.5">
@@ -634,10 +638,12 @@ const CommentBox = ({ issue }: { issue: Issue }) => {
 
   const create = useMutation({
     mutationFn: async (comment: Comment) =>
-      await api<Comment>(`/issues/${issue.key}/comments`, {
-        body: { body: comment.body, id: comment.id },
-        method: "POST",
-      }),
+      await flint((client) =>
+        client.comments.create({
+          params: { issueKey: issue.key },
+          payload: { body: comment.body, id: comment.id },
+        })
+      ),
     onMutate: (comment) => {
       cache.update((comments) => [...comments, comment]);
       setBody(null);
@@ -707,7 +713,7 @@ const CommentBox = ({ issue }: { issue: Issue }) => {
         placeholder="Leave a comment…"
         ref={editor}
         source={source}
-        uploadTo={`/issues/${issue.key}/attachments`}
+        uploadTo={issueFiles(issue.key)}
         value={body}
       />
       <div className="flex items-center justify-end gap-1">

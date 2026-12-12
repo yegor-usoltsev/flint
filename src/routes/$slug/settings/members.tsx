@@ -60,7 +60,7 @@ import {
 } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { UserAvatar } from "~/components/user-avatar";
-import { ApiError, meQuery, request, useMe } from "~/lib/api";
+import { ApiError, flint, meQuery, useMe } from "~/lib/api";
 import type { Member, Role } from "~/lib/api-types";
 import { formatDate } from "~/lib/issue-view";
 import { notifyError } from "~/lib/notify";
@@ -127,10 +127,9 @@ const AddMember = ({ slug }: { slug: string }) => {
 
   const add = useMutation({
     mutationFn: async () =>
-      await request("POST /workspaces/:slug/members", {
-        body: { role, username },
-        params: { slug },
-      }),
+      await flint((client) =>
+        client.members.add({ params: { slug }, payload: { role, username } })
+      ),
     onSuccess: async () => {
       setUsername("");
       setRole("member");
@@ -217,9 +216,9 @@ const RemoveMember = ({ member, slug }: { member: Member; slug: string }) => {
 
   const remove = useMutation({
     mutationFn: async () => {
-      await request("DELETE /workspaces/:slug/members/:username", {
-        params: { slug, username: member.username },
-      });
+      await flint((client) =>
+        client.members.remove({ params: { slug, username: member.username } })
+      );
     },
     onError: notifyError("Could not remove"),
     onSuccess: async () => {
@@ -299,10 +298,12 @@ const MemberRow = ({
 
   const changeRole = useMutation({
     mutationFn: async (role: Role) =>
-      await request("PATCH /workspaces/:slug/members/:username", {
-        body: { role },
-        params: { slug, username: member.username },
-      }),
+      await flint((client) =>
+        client.members.update({
+          params: { slug, username: member.username },
+          payload: { role },
+        })
+      ),
     onMutate: async (role) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData(queryKey);

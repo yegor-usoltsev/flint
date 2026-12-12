@@ -3,7 +3,7 @@ import type { Command } from "commander";
 import type { TrashedPage } from "../src/lib/api-types.ts";
 import {
   action,
-  call,
+  flint,
   confirm,
   localTime,
   readConfig,
@@ -46,9 +46,9 @@ const listTrash = async (options: Scope): Promise<Output> => {
   const config = await readConfig();
   const slug = await workspaceOf(config, options);
 
-  const trash = await call(config, "GET /workspaces/:slug/trash", {
-    params: { slug },
-  });
+  const trash = await flint(config, (client) =>
+    client.trash.list({ params: { slug } })
+  );
 
   return {
     result: trash,
@@ -77,16 +77,16 @@ const restoreItem = async (item: string): Promise<Output> => {
   const config = await readConfig();
 
   if (kindOf(item) === "issue") {
-    const issue = await call(config, "POST /issues/:issueKey/restore", {
-      params: { issueKey: item },
-    });
+    const issue = await flint(config, (client) =>
+      client.issues.restore({ params: { issueKey: item } })
+    );
 
     return { result: issue, text: () => `Restored ${issue.key}` };
   }
 
-  const page = await call(config, "POST /wiki/:pageId/restore", {
-    params: { pageId: item },
-  });
+  const page = await flint(config, (client) =>
+    client.wiki.restore({ params: { pageId: item } })
+  );
 
   return { result: page, text: () => `Restored ${page.path}` };
 };
@@ -101,11 +101,11 @@ const deleteItem = async (
 
   const config = await readConfig();
 
-  await (kind === "issue"
-    ? call(config, "DELETE /trash/issues/:issueKey", {
-        params: { issueKey: item },
-      })
-    : call(config, "DELETE /trash/wiki/:pageId", { params: { pageId: item } }));
+  await flint(config, (client) =>
+    kind === "issue"
+      ? client.trash.purgeIssue({ params: { issueKey: item } })
+      : client.trash.purgePage({ params: { pageId: item } })
+  );
 
   return { result: { deleted: item }, text: () => `Deleted ${item} forever` };
 };

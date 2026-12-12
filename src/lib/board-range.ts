@@ -21,3 +21,13 @@ export const visibleRange = (
 
 export const rangeLabel = ({ count, first, last }: ColumnRange) =>
   first === last ? `${first} of ${count}` : `${first}–${last} of ${count}`;
+
+export const columnScrollLeft = ({
+  boardLeft,
+  columnLeft,
+  scrollLeft,
+}: {
+  boardLeft: number;
+  columnLeft: number;
+  scrollLeft: number;
+}) => Math.max(0, scrollLeft + columnLeft - boardLeft);

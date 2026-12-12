@@ -38,6 +38,14 @@ test("frees the slot when a task fails", async () => {
 
   const next = limit(async () => await Promise.resolve("ok"));
 
-  expect(failed).rejects.toThrow("boom");
+  let outcome = "resolved";
+
+  try {
+    await failed;
+  } catch (error) {
+    outcome = error instanceof Error ? error.message : "other";
+  }
+
+  expect(outcome).toBe("boom");
   expect(await next).toBe("ok");
 });

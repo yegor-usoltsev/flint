@@ -52,6 +52,7 @@ import { IssueChip, PageChip } from "~/components/mention-chip";
 import { useMentionMenu } from "~/components/mention-menu";
 import { BlockKeys, useSlashMenu } from "~/components/slash-menu";
 import { TableKeys, useTableMenu } from "~/components/table-menu";
+import type { AttachmentOwner } from "~/lib/attachment-owner";
 import { lowlight } from "~/lib/code-languages";
 import { panelShown } from "~/lib/issue-panel";
 import { isSafeUrl, markdownExtensions } from "~/lib/markdown";
@@ -328,7 +329,9 @@ const SourceArea = ({
   );
 };
 
-const useUploader = (uploadTo: string | undefined): Uploader | null => {
+const useUploader = (
+  uploadTo: AttachmentOwner | undefined
+): Uploader | null => {
   const queryClient = useQueryClient();
 
   if (uploadTo === undefined) {
@@ -345,7 +348,7 @@ const useUploader = (uploadTo: string | undefined): Uploader | null => {
 };
 
 const useUploadTarget = (
-  uploadTo: string | undefined,
+  uploadTo: AttachmentOwner | undefined,
   state: RefObject<UploadState>
 ) => {
   const upload = useUploader(uploadTo);
@@ -358,7 +361,7 @@ const EditorSurface = ({
   editor,
   hidden,
 }: {
-  attachments?: string;
+  attachments?: AttachmentOwner;
   editor: Editor;
   hidden: boolean;
 }) => {
@@ -447,7 +450,7 @@ const useChanges = (
 };
 
 export interface MarkdownEditorProps {
-  attachments?: string | null;
+  attachments?: AttachmentOwner | null;
   autoFocus?: boolean;
   checkable?: boolean;
   className?: string;
@@ -461,7 +464,7 @@ export interface MarkdownEditorProps {
   placeholder?: string;
   ref?: Ref<MarkdownEditorHandle>;
   source?: boolean;
-  uploadTo?: string;
+  uploadTo?: AttachmentOwner;
   value: string;
 }
 

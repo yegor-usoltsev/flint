@@ -27,6 +27,7 @@ import {
   useSuggestionMenu,
 } from "~/components/suggestion-menu";
 import { keyLabel } from "~/lib/editor-keys";
+import { suggestionPosition } from "~/lib/fit-menu";
 import { allowedPrefixes, allowTrigger } from "~/lib/suggestion-trigger";
 
 interface SlashItem {
@@ -219,6 +220,7 @@ const SlashCommands = Extension.create<{
         editor: this.editor,
         items: ({ query }) => filterSlashItems(query, uploads()),
         pluginKey: new PluginKey("slash"),
+        ...suggestionPosition,
         render: this.options.render,
       }),
     ];

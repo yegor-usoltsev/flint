@@ -1,345 +1,131 @@
-import type { Color } from "~/lib/colors";
-import type { Priority } from "~/lib/priorities";
-import type { ProjectIcon } from "~/lib/project-icons";
+import type { Types } from "effect";
 
-export type Role = "admin" | "member";
+import type { Attachment as ContractAttachment } from "~/contract/attachments";
+import type { Comment as ContractComment } from "~/contract/comments";
+import type { Envelope } from "~/contract/errors";
+import type {
+  Issue as ContractIssue,
+  IssueEvent as ContractIssueEvent,
+  IssueSummary as ContractIssueSummary,
+  StatusCount as ContractStatusCount,
+} from "~/contract/issues";
+import type {
+  Label as ContractLabel,
+  LabelSummary as ContractLabelSummary,
+} from "~/contract/labels";
+import type { Me as ContractMe } from "~/contract/me";
+import type { Member as ContractMember } from "~/contract/members";
+import type { Presence as ContractPresence } from "~/contract/presence";
+import type {
+  Project as ContractProject,
+  ProjectDetail as ContractProjectDetail,
+  ProjectSummary as ContractProjectSummary,
+  Status as ContractStatus,
+} from "~/contract/projects";
+import type { RealtimeEvent as ContractRealtimeEvent } from "~/contract/realtime";
+import type {
+  IssueHit as ContractIssueHit,
+  SearchResults as ContractSearchResults,
+  WikiPageHit as ContractWikiPageHit,
+} from "~/contract/search";
+import type {
+  ApiToken as ContractApiToken,
+  CreatedApiToken as ContractCreatedApiToken,
+} from "~/contract/tokens";
+import type {
+  Trash as ContractTrash,
+  TrashedIssue as ContractTrashedIssue,
+  TrashedPage as ContractTrashedPage,
+} from "~/contract/trash";
+import type { JevTriage as ContractJevTriage } from "~/contract/triage";
+import type {
+  WikiPage as ContractWikiPage,
+  WikiPageSummary as ContractWikiPageSummary,
+  WikiRevision as ContractWikiRevision,
+  WikiRevisionSummary as ContractWikiRevisionSummary,
+} from "~/contract/wiki";
+import type {
+  Workspace as ContractWorkspace,
+  WorkspaceRef as ContractWorkspaceRef,
+} from "~/contract/workspaces";
 
-export type StatusCategory =
-  | "backlog"
-  | "unstarted"
-  | "started"
-  | "completed"
-  | "canceled";
+export type ApiErrorBody = Types.Mutable<Envelope>;
 
-export interface ApiErrorBody {
-  error: { code: string; current?: unknown; message: string };
-}
+export type Attachment = Types.Mutable<ContractAttachment>;
 
-export interface Me {
-  avatarUrl: string;
-  displayName: string;
-  email: string;
-  giteaUrl: string;
-  id: string;
-  isInstanceAdmin: boolean;
-  jev: boolean;
-  semanticSearch: boolean;
-  trashDays: number;
-  username: string;
-  workspaces: Workspace[];
-}
+export type RealtimeEvent = Types.Mutable<ContractRealtimeEvent>;
 
-export interface WorkspaceRef {
-  id: string;
-  name: string;
-  slug: string;
-}
+export type { RealtimeEntity } from "~/contract/realtime";
 
-export interface Workspace extends WorkspaceRef {
-  color: Color;
-  logoUrl: string | null;
-  role: Role;
-}
+export type {
+  CommitCheck,
+  CommitStatusState,
+  GitLink,
+  IssueEventKind,
+  IssueField,
+  PullRequestState,
+} from "~/contract/issues";
 
-export interface Member {
-  avatarUrl: string;
-  displayName: string;
-  joinedAt: string;
-  pending: boolean;
-  role: Role;
-  userId: string | null;
-  username: string;
-}
+export type IssueSummary = Types.Mutable<ContractIssueSummary>;
 
-export interface Project {
-  color: Color;
-  icon: ProjectIcon;
-  id: string;
-  key: string;
-  name: string;
-  workspaceSlug: string;
-}
+export type Issue = Types.Mutable<ContractIssue>;
 
-export interface Status {
-  category: StatusCategory;
-  color: Color;
-  id: string;
-  name: string;
-  position: number;
-}
+export type IssueEvent = Types.Mutable<ContractIssueEvent>;
 
-export interface ProjectSummary extends Project {
-  createdAt: string;
-  openIssues?: number;
-}
+export type IssueEventValue = IssueEvent["fromValue"];
 
-export interface ProjectDetail extends Project {
-  statuses: Status[];
-}
+export type StatusCount = Types.Mutable<ContractStatusCount>;
 
-export interface Label {
-  color: Color;
-  id: string;
-  name: string;
-}
+export type { Role, StatusCategory, UserRef } from "~/contract/schemas";
 
-export interface LabelSummary extends Label {
-  issueCount?: number;
-}
+export type Me = Types.Mutable<ContractMe>;
 
-export interface ApiToken {
-  createdAt: string;
-  id: string;
-  lastUsedAt: string | null;
-  name: string;
-  prefix: string;
-  workspaces: WorkspaceRef[] | null;
-}
+export type WorkspaceRef = Types.Mutable<ContractWorkspaceRef>;
 
-export interface CreatedApiToken extends ApiToken {
-  token: string;
-}
+export type Workspace = Types.Mutable<ContractWorkspace>;
 
-export interface UserRef {
-  avatarUrl: string;
-  displayName: string;
-  id: string;
-  username: string;
-}
+export type Member = Types.Mutable<ContractMember>;
 
-export type PullRequestState = "closed" | "draft" | "merged" | "open";
+export type Project = Types.Mutable<ContractProject>;
 
-export type CommitStatusState =
-  | "error"
-  | "failure"
-  | "pending"
-  | "skipped"
-  | "success"
-  | "warning";
+export type Status = Types.Mutable<ContractStatus>;
 
-export interface CommitCheck {
-  context: string;
-  description: string;
-  state: CommitStatusState;
-  targetUrl: string;
-  updatedAt: string;
-}
+export type ProjectSummary = Types.Mutable<ContractProjectSummary>;
 
-export interface GitLink {
-  authorLogin: string | null;
-  checks: CommitCheck[];
-  ciState: CommitStatusState | null;
-  externalId: string;
-  headSha: string | null;
-  id: string;
-  kind: "branch" | "commit" | "pull_request";
-  occurredAt: string;
-  repo: string;
-  repoUrl: string;
-  state: PullRequestState | "deleted" | null;
-  title: string;
-  url: string;
-}
+export type ProjectDetail = Types.Mutable<ContractProjectDetail>;
 
-export interface StatusCount {
-  count: number;
-  recent: number;
-  statusId: string;
-}
+export type Label = Types.Mutable<ContractLabel>;
 
-export interface IssueSummary {
-  assigneeId: string | null;
-  canceledAt: string | null;
-  checklistDone: number;
-  checklistTotal: number;
-  ciState: CommitStatusState | null;
-  completedAt: string | null;
-  createdAt: string;
-  creatorId: string;
-  id: string;
-  key: string;
-  labelIds: string[];
-  number: number;
-  priority: Priority;
-  projectId: string;
-  pullRequestState: PullRequestState | null;
-  sortKey: string;
-  statusId: string;
-  title: string;
-  updatedAt: string;
-  version: number;
-}
+export type LabelSummary = Types.Mutable<ContractLabelSummary>;
 
-export interface Issue extends IssueSummary {
-  deletedAt: string | null;
-  description: string;
-  links: GitLink[];
-}
+export type ApiToken = Types.Mutable<ContractApiToken>;
 
-export interface JevTriage {
-  issue: Issue | null;
-  labelIds: string[];
-  priority: Priority | null;
-}
+export type CreatedApiToken = Types.Mutable<ContractCreatedApiToken>;
 
-export interface Comment {
-  author: UserRef;
-  body: string;
-  createdAt: string;
-  editedAt: string | null;
-  id: string;
-  issueId: string;
-  version: number;
-  viaApi: boolean;
-}
+export type Presence = Types.Mutable<ContractPresence>;
 
-export type IssueEventKind =
-  | "assignee"
-  | "comment_created"
-  | "comment_deleted"
-  | "comment_edited"
-  | "created"
-  | "deleted"
-  | "description"
-  | "label_added"
-  | "label_removed"
-  | "priority"
-  | "restored"
-  | "status"
-  | "title";
+export type Comment = Types.Mutable<ContractComment>;
 
-export type IssueEventValue = number | string | null;
+export type JevTriage = Types.Mutable<ContractJevTriage>;
 
-export interface IssueEvent {
-  actor: UserRef | null;
-  createdAt: string;
-  fromValue: IssueEventValue;
-  id: string;
-  kind: IssueEventKind;
-  toValue: IssueEventValue;
-  viaApi: boolean;
-  viaJev: boolean;
-}
+export type { WikiNodeKind } from "~/contract/wiki";
 
-export type WikiNodeKind = "folder" | "page";
+export type WikiPageSummary = Types.Mutable<ContractWikiPageSummary>;
 
-export interface WikiPageSummary {
-  id: string;
-  kind: WikiNodeKind;
-  path: string;
-  revision: number;
-  sortKey: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: UserRef;
-}
+export type WikiPage = Types.Mutable<ContractWikiPage>;
 
-export interface TrashedIssue {
-  deletedAt: string;
-  deletedBy: UserRef | null;
-  id: string;
-  key: string;
-  projectId: string;
-  purgeAt: string;
-  title: string;
-}
+export type WikiRevisionSummary = Types.Mutable<ContractWikiRevisionSummary>;
 
-export interface TrashedPage {
-  deletedAt: string;
-  deletedBy: UserRef | null;
-  descendants: number;
-  id: string;
-  kind: WikiNodeKind;
-  path: string;
-  purgeAt: string;
-  title: string;
-}
+export type WikiRevision = Types.Mutable<ContractWikiRevision>;
 
-export interface Trash {
-  issues: TrashedIssue[];
-  pages: TrashedPage[];
-}
+export type TrashedIssue = Types.Mutable<ContractTrashedIssue>;
 
-export interface WikiPage extends WikiPageSummary {
-  body: string;
-  createdAt: string;
-  workspaceSlug: string;
-}
+export type TrashedPage = Types.Mutable<ContractTrashedPage>;
 
-export interface WikiRevisionSummary {
-  author: UserRef;
-  createdAt: string;
-  revision: number;
-  title: string;
-  updatedAt: string;
-  viaApi: boolean;
-}
+export type Trash = Types.Mutable<ContractTrash>;
 
-export interface WikiRevision extends WikiRevisionSummary {
-  body: string;
-}
+export type IssueHit = Types.Mutable<ContractIssueHit>;
 
-export interface WikiPageHit {
-  id: string;
-  path: string;
-  score: number;
-  title: string;
-  updatedAt: string;
-}
+export type WikiPageHit = Types.Mutable<ContractWikiPageHit>;
 
-export type IssueHit = IssueSummary & { score: number };
-
-export interface SearchResults {
-  issues: IssueHit[];
-  pages: WikiPageHit[];
-  semantic: boolean;
-}
-
-export interface Attachment {
-  contentType: string;
-  createdAt: string;
-  filename: string;
-  id: string;
-  issueId: string | null;
-  pageId: string | null;
-  size: number;
-  uploader: UserRef;
-  url: string;
-}
-
-export interface Presence {
-  targetId: string;
-  userIds: string[];
-}
-
-export type RealtimeEntity =
-  | "attachment"
-  | "comment"
-  | "issue"
-  | "label"
-  | "member"
-  | "presence"
-  | "project"
-  | "wiki"
-  | "workspace";
-
-export type IssueField =
-  | "assignee"
-  | "description"
-  | "labels"
-  | "priority"
-  | "status"
-  | "title";
-
-export interface RealtimeEvent {
-  actorId?: string;
-  entity: RealtimeEntity;
-  fields?: IssueField[];
-  id: string;
-  issue?: IssueSummary;
-  issueId?: string;
-  page?: WikiPageSummary;
-  pageId?: string;
-  projectId: string | null;
-  userIds?: string[];
-}
+export type SearchResults = Types.Mutable<ContractSearchResults>;

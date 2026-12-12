@@ -1,62 +1,32 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-import type { Endpoint } from "~/lib/endpoints";
-import { Route as attachmentRoute } from "~/routes/api/v1/attachments/$attachmentId";
-import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as activityRoute } from "~/routes/api/v1/issues/$issueKey/activity";
-import { Route as issueAttachmentsRoute } from "~/routes/api/v1/issues/$issueKey/attachments";
-import { Route as commentsRoute } from "~/routes/api/v1/issues/$issueKey/comments";
-import { Route as issueRoute } from "~/routes/api/v1/issues/$issueKey/index";
-import { Route as issueRestoreRoute } from "~/routes/api/v1/issues/$issueKey/restore";
-import { Route as labelRoute } from "~/routes/api/v1/labels/$labelId";
-import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
-import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
-import { Route as projectAttachmentsRoute } from "~/routes/api/v1/projects/$key/attachments";
-import { Route as projectRoute } from "~/routes/api/v1/projects/$key/index";
-import { Route as issueCountsRoute } from "~/routes/api/v1/projects/$key/issue-counts";
-import { Route as projectIssuesRoute } from "~/routes/api/v1/projects/$key/issues";
-import { Route as projectTriageRoute } from "~/routes/api/v1/projects/$key/triage";
-import { Route as trashIssueRoute } from "~/routes/api/v1/trash/issues/$issueKey";
-import { Route as trashPageRoute } from "~/routes/api/v1/trash/wiki/$pageId";
-import { Route as pageAttachmentsRoute } from "~/routes/api/v1/wiki/$pageId/attachments";
-import { Route as pageRoute } from "~/routes/api/v1/wiki/$pageId/index";
-import { Route as moveRoute } from "~/routes/api/v1/wiki/$pageId/move";
-import { Route as pageRestoreRoute } from "~/routes/api/v1/wiki/$pageId/restore";
-import { Route as revisionRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/index";
-import { Route as revisionRestoreRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/restore";
-import { Route as revisionsRoute } from "~/routes/api/v1/wiki/$pageId/revisions/index";
-import { Route as workspaceRoute } from "~/routes/api/v1/workspaces/$slug/index";
-import { Route as workspaceIssuesRoute } from "~/routes/api/v1/workspaces/$slug/issues";
-import { Route as labelsRoute } from "~/routes/api/v1/workspaces/$slug/labels";
-import { Route as logoRoute } from "~/routes/api/v1/workspaces/$slug/logo";
-import { Route as memberRoute } from "~/routes/api/v1/workspaces/$slug/members/$username";
-import { Route as membersRoute } from "~/routes/api/v1/workspaces/$slug/members/index";
-import { Route as presenceRoute } from "~/routes/api/v1/workspaces/$slug/presence";
-import { Route as projectsRoute } from "~/routes/api/v1/workspaces/$slug/projects";
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { Route as trashRoute } from "~/routes/api/v1/workspaces/$slug/trash";
-import { Route as wikiPathRoute } from "~/routes/api/v1/workspaces/$slug/wiki/$";
-import { Route as wikiRoute } from "~/routes/api/v1/workspaces/$slug/wiki/index";
-import { Route as fileRoute } from "~/routes/files/$fileId";
-import { uploadAttachment } from "~/server/attachments.server";
-import { createComment } from "~/server/comments.server";
-import { db } from "~/server/db.server";
-import { createIssue, deleteIssue } from "~/server/issues.server";
-import { addMember } from "~/server/members.server";
-import { createProject } from "~/server/projects.server";
-import { createToken } from "~/server/tokens.server";
-import { deletePage, putPage } from "~/server/wiki.server";
-import { createWorkspace } from "~/server/workspaces.server";
+import { constVoid } from "effect/Function";
+import type { HttpApiGroup } from "effect/http-api";
+import { HttpApi } from "effect/http-api";
 
+import { FlintApi } from "~/contract/api";
+
+import { db } from "../../test/db";
 import {
   appRequest,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  addMember,
+  createComment,
+  createIssue,
+  createProject,
+  createToken,
+  createWorkspace,
+  deleteIssue,
+  deletePage,
+  putPage,
+  uploadFile,
+} from "../../test/promises";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -67,19 +37,35 @@ afterEach(() => {
   mock.restore();
 });
 
-type Route = Parameters<typeof callRoute>[0];
-
-interface Call {
+interface ContractCall {
   body?: object;
   file?: true;
-  params: Record<string, string>;
-  query?: string;
-  route: Route;
+  path: string;
 }
 
-type ScopedEndpoint = Exclude<
-  Endpoint,
-  "GET /me" | "GET /me/tokens" | "GET /workspaces" | "POST /workspaces"
+type Call = ContractCall;
+
+type ContractEndpoint =
+  HttpApiGroup.Endpoints<
+    typeof FlintApi extends HttpApi.HttpApi<string, infer Groups>
+      ? Groups
+      : never
+  > extends infer E
+    ? E extends { method: infer Method extends string; path: infer Path }
+      ? `${Method} ${Path & string}`
+      : never
+    : never;
+
+const unscoped = [
+  "GET /api/v1/me",
+  "GET /api/v1/me/tokens",
+  "GET /api/v1/workspaces",
+  "POST /api/v1/workspaces",
+] as const;
+
+type ScopedContractEndpoint = Exclude<
+  ContractEndpoint,
+  (typeof unscoped)[number]
 >;
 
 const issueBody = {
@@ -129,13 +115,10 @@ const setup = async () => {
 
   await deletePage(root, "acme", "old");
 
-  const attachment = await uploadAttachment(
+  const attachment = await uploadFile(
     root,
     { issueKey: issue.key },
-    new Request("http://flint.test/upload", {
-      ...(await multipart()),
-      method: "POST",
-    })
+    new File(["hello"], "notes.txt", { type: "text/plain" })
   );
 
   const [label] = await db<{ id: string }[]>`
@@ -169,237 +152,166 @@ const setup = async () => {
 
 type Ids = Awaited<ReturnType<typeof setup>>["ids"];
 
-const scopedCalls = (ids: Ids): Record<ScopedEndpoint, Call> => {
-  const slug = { slug: "acme" };
-  const key = { key: "ENG" };
-  const issueKey = { issueKey: ids.issueKey };
-  const pageId = { pageId: ids.pageId };
-  const revision = { ...pageId, revision: "1" };
-  const wikiPath = { _splat: "plans", slug: "acme" };
-  const member = { slug: "acme", username: "alice" };
+const contractCalls = (
+  ids: Ids
+): Record<ScopedContractEndpoint, ContractCall> => {
+  const issue = `/api/v1/issues/${ids.issueKey}`;
+  const workspace = "/api/v1/workspaces/acme";
+  const project = "/api/v1/projects/ENG";
+  const label = `/api/v1/labels/${ids.labelId}`;
+  const member = `${workspace}/members/alice`;
+  const token = `/api/v1/me/tokens/${ids.tokenId}`;
+  const comment = `/api/v1/comments/${ids.commentId}`;
+  const page = `/api/v1/wiki/${ids.pageId}`;
+  const wikiPath = `${workspace}/wiki/plans`;
 
   return {
-    "DELETE /attachments/:attachmentId": {
-      params: { attachmentId: ids.attachmentId },
-      route: attachmentRoute,
+    "DELETE /api/v1/attachments/:attachmentId": {
+      path: `/api/v1/attachments/${ids.attachmentId}`,
     },
-    "DELETE /comments/:commentId": {
-      params: { commentId: ids.commentId },
-      route: commentRoute,
+    "GET /api/v1/issues/:issueKey/attachments": {
+      path: `${issue}/attachments`,
     },
-    "DELETE /issues/:issueKey": { params: issueKey, route: issueRoute },
-    "DELETE /labels/:labelId": {
-      params: { labelId: ids.labelId },
-      route: labelRoute,
+    "GET /api/v1/wiki/:pageId/attachments": { path: `${page}/attachments` },
+    "POST /api/v1/issues/:issueKey/attachments": {
+      file: true,
+      path: `${issue}/attachments`,
     },
-    "DELETE /me/tokens/:tokenId": {
-      params: { tokenId: ids.tokenId },
-      route: tokenRoute,
+    "POST /api/v1/projects/:key/attachments": {
+      file: true,
+      path: `${project}/attachments`,
     },
-    "DELETE /projects/:key": { params: key, route: projectRoute },
-    "DELETE /trash/issues/:issueKey": {
-      params: { issueKey: ids.trashedKey },
-      route: trashIssueRoute,
+    "POST /api/v1/wiki/:pageId/attachments": {
+      file: true,
+      path: `${page}/attachments`,
     },
-    "DELETE /trash/wiki/:pageId": {
-      params: { pageId: ids.oldPageId },
-      route: trashPageRoute,
-    },
-    "DELETE /wiki/:pageId": { params: pageId, route: pageRoute },
-    "DELETE /workspaces/:slug": { params: slug, route: workspaceRoute },
-    "DELETE /workspaces/:slug/logo": { params: slug, route: logoRoute },
-    "DELETE /workspaces/:slug/members/:username": {
-      params: member,
-      route: memberRoute,
-    },
-    "DELETE /workspaces/:slug/wiki/*": {
-      params: wikiPath,
-      route: wikiPathRoute,
-    },
-    "GET /comments/:commentId": {
-      params: { commentId: ids.commentId },
-      route: commentRoute,
-    },
-    "GET /issues/:issueKey": { params: issueKey, route: issueRoute },
-    "GET /issues/:issueKey/activity": {
-      params: issueKey,
-      route: activityRoute,
-    },
-    "GET /issues/:issueKey/attachments": {
-      params: issueKey,
-      route: issueAttachmentsRoute,
-    },
-    "GET /issues/:issueKey/comments": {
-      params: issueKey,
-      route: commentsRoute,
-    },
-    "GET /projects/:key": { params: key, route: projectRoute },
-    "GET /projects/:key/issue-counts": {
-      params: key,
-      route: issueCountsRoute,
-    },
-    "GET /projects/:key/issues": { params: key, route: projectIssuesRoute },
-    "GET /wiki/:pageId": { params: pageId, route: pageRoute },
-    "GET /wiki/:pageId/attachments": {
-      params: pageId,
-      route: pageAttachmentsRoute,
-    },
-    "GET /wiki/:pageId/revisions": { params: pageId, route: revisionsRoute },
-    "GET /wiki/:pageId/revisions/:revision": {
-      params: revision,
-      route: revisionRoute,
-    },
-    "GET /workspaces/:slug": { params: slug, route: workspaceRoute },
-    "GET /workspaces/:slug/issues": {
-      params: slug,
-      route: workspaceIssuesRoute,
-    },
-    "GET /workspaces/:slug/labels": { params: slug, route: labelsRoute },
-    "GET /workspaces/:slug/members": { params: slug, route: membersRoute },
-    "GET /workspaces/:slug/presence": { params: slug, route: presenceRoute },
-    "GET /workspaces/:slug/projects": { params: slug, route: projectsRoute },
-    "GET /workspaces/:slug/search": {
-      params: slug,
-      query: "?q=secret",
-      route: searchRoute,
-    },
-    "GET /workspaces/:slug/trash": { params: slug, route: trashRoute },
-    "GET /workspaces/:slug/wiki": { params: slug, route: wikiRoute },
-    "GET /workspaces/:slug/wiki/*": { params: wikiPath, route: wikiPathRoute },
-    "PATCH /comments/:commentId": {
-      body: { body: "edited" },
-      params: { commentId: ids.commentId },
-      route: commentRoute,
-    },
-    "PATCH /issues/:issueKey": {
-      body: { title: "Taken" },
-      params: issueKey,
-      route: issueRoute,
-    },
-    "PATCH /labels/:labelId": {
+    "DELETE /api/v1/labels/:labelId": { path: label },
+    "DELETE /api/v1/me/tokens/:tokenId": { path: token },
+    "DELETE /api/v1/projects/:key": { path: project },
+    "DELETE /api/v1/workspaces/:slug": { path: workspace },
+    "DELETE /api/v1/workspaces/:slug/logo": { path: `${workspace}/logo` },
+    "DELETE /api/v1/workspaces/:slug/members/:username": { path: member },
+    "GET /api/v1/projects/:key": { path: project },
+    "GET /api/v1/workspaces/:slug": { path: workspace },
+    "GET /api/v1/workspaces/:slug/labels": { path: `${workspace}/labels` },
+    "GET /api/v1/workspaces/:slug/members": { path: `${workspace}/members` },
+    "GET /api/v1/workspaces/:slug/presence": { path: `${workspace}/presence` },
+    "GET /api/v1/workspaces/:slug/projects": { path: `${workspace}/projects` },
+    "PATCH /api/v1/labels/:labelId": { body: { name: "Taken" }, path: label },
+    "PATCH /api/v1/projects/:key": { body: { name: "Taken" }, path: project },
+    "PATCH /api/v1/workspaces/:slug": {
       body: { name: "Taken" },
-      params: { labelId: ids.labelId },
-      route: labelRoute,
+      path: workspace,
     },
-    "PATCH /projects/:key": {
-      body: { name: "Taken" },
-      params: key,
-      route: projectRoute,
-    },
-    "PATCH /workspaces/:slug": {
-      body: { name: "Taken" },
-      params: slug,
-      route: workspaceRoute,
-    },
-    "PATCH /workspaces/:slug/members/:username": {
+    "PATCH /api/v1/workspaces/:slug/members/:username": {
       body: { role: "member" },
-      params: member,
-      route: memberRoute,
+      path: member,
     },
-    "PATCH /workspaces/:slug/wiki/*": {
-      body: { append: "taken" },
-      params: wikiPath,
-      route: wikiPathRoute,
-    },
-    "POST /issues/:issueKey/attachments": {
-      file: true,
-      params: issueKey,
-      route: issueAttachmentsRoute,
-    },
-    "POST /issues/:issueKey/comments": {
-      body: { body: "spam" },
-      params: issueKey,
-      route: commentsRoute,
-    },
-    "POST /issues/:issueKey/restore": {
-      params: { issueKey: ids.trashedKey },
-      route: issueRestoreRoute,
-    },
-    "POST /me/tokens": {
+    "POST /api/v1/me/tokens": {
       body: { name: "into acme", workspace: "acme" },
-      params: {},
-      route: tokensRoute,
+      path: "/api/v1/me/tokens",
     },
-    "POST /projects/:key/attachments": {
-      file: true,
-      params: key,
-      route: projectAttachmentsRoute,
-    },
-    "POST /projects/:key/issues": {
-      body: issueBody,
-      params: key,
-      route: projectIssuesRoute,
-    },
-    "POST /projects/:key/triage": {
-      body: { title: "Sort me" },
-      params: key,
-      route: projectTriageRoute,
-    },
-    "POST /wiki/:pageId/attachments": {
-      file: true,
-      params: pageId,
-      route: pageAttachmentsRoute,
-    },
-    "POST /wiki/:pageId/move": {
-      body: { path: "moved" },
-      params: pageId,
-      route: moveRoute,
-    },
-    "POST /wiki/:pageId/restore": {
-      params: { pageId: ids.oldPageId },
-      route: pageRestoreRoute,
-    },
-    "POST /wiki/:pageId/revisions/:revision/restore": {
-      params: revision,
-      route: revisionRestoreRoute,
-    },
-    "POST /workspaces/:slug/labels": {
+    "POST /api/v1/workspaces/:slug/labels": {
       body: { color: "red", name: "Spam" },
-      params: slug,
-      route: labelsRoute,
+      path: `${workspace}/labels`,
     },
-    "POST /workspaces/:slug/members": {
+    "POST /api/v1/workspaces/:slug/members": {
       body: { role: "admin", username: "mallory" },
-      params: slug,
-      route: membersRoute,
+      path: `${workspace}/members`,
     },
-    "POST /workspaces/:slug/projects": {
-      body: { color: "red", key: "SPAM", name: "Spam" },
-      params: slug,
-      route: projectsRoute,
-    },
-    "PUT /workspaces/:slug/logo": {
-      file: true,
-      params: slug,
-      route: logoRoute,
-    },
-    "POST /workspaces/:slug/presence": {
+    "POST /api/v1/workspaces/:slug/presence": {
       body: { tab: ids.pageId, targetIds: [ids.pageId] },
-      params: slug,
-      route: presenceRoute,
+      path: `${workspace}/presence`,
     },
-    "PUT /workspaces/:slug/wiki/*": {
+    "POST /api/v1/workspaces/:slug/projects": {
+      body: { color: "red", key: "SPAM", name: "Spam" },
+      path: `${workspace}/projects`,
+    },
+    "PUT /api/v1/workspaces/:slug/logo": {
+      file: true,
+      path: `${workspace}/logo`,
+    },
+    "DELETE /api/v1/issues/:issueKey": { path: issue },
+    "GET /api/v1/issues/:issueKey": { path: issue },
+    "GET /api/v1/issues/:issueKey/activity": { path: `${issue}/activity` },
+    "GET /api/v1/projects/:key/issue-counts": {
+      path: "/api/v1/projects/ENG/issue-counts",
+    },
+    "GET /api/v1/projects/:key/issues": { path: "/api/v1/projects/ENG/issues" },
+    "GET /api/v1/workspaces/:slug/issues": {
+      path: "/api/v1/workspaces/acme/issues",
+    },
+    "PATCH /api/v1/issues/:issueKey": { body: { title: "Taken" }, path: issue },
+    "POST /api/v1/issues/:issueKey/restore": {
+      path: `/api/v1/issues/${ids.trashedKey}/restore`,
+    },
+    "POST /api/v1/projects/:key/issues": {
+      body: issueBody,
+      path: "/api/v1/projects/ENG/issues",
+    },
+    "DELETE /api/v1/comments/:commentId": { path: comment },
+    "GET /api/v1/comments/:commentId": { path: comment },
+    "PATCH /api/v1/comments/:commentId": {
+      body: { body: "edited" },
+      path: comment,
+    },
+    "GET /api/v1/issues/:issueKey/comments": { path: `${issue}/comments` },
+    "POST /api/v1/issues/:issueKey/comments": {
+      body: { body: "spam" },
+      path: `${issue}/comments`,
+    },
+    "POST /api/v1/projects/:key/triage": {
+      body: { title: "Sort me" },
+      path: `${project}/triage`,
+    },
+    "GET /api/v1/workspaces/:slug/stream": { path: `${workspace}/stream` },
+    "GET /api/v1/workspaces/:slug/search": {
+      path: `${workspace}/search?q=secret`,
+    },
+    "GET /api/v1/workspaces/:slug/trash": { path: `${workspace}/trash` },
+    "DELETE /api/v1/trash/issues/:issueKey": {
+      path: `/api/v1/trash/issues/${ids.trashedKey}`,
+    },
+    "DELETE /api/v1/trash/wiki/:pageId": {
+      path: `/api/v1/trash/wiki/${ids.oldPageId}`,
+    },
+    "GET /api/v1/workspaces/:slug/wiki": { path: `${workspace}/wiki` },
+    "DELETE /api/v1/workspaces/:slug/wiki/:path": { path: wikiPath },
+    "GET /api/v1/workspaces/:slug/wiki/:path": { path: wikiPath },
+    "PATCH /api/v1/workspaces/:slug/wiki/:path": {
+      body: { append: "taken" },
+      path: wikiPath,
+    },
+    "PUT /api/v1/workspaces/:slug/wiki/:path": {
       body: { body: "taken" },
-      params: wikiPath,
-      route: wikiPathRoute,
+      path: wikiPath,
+    },
+    "DELETE /api/v1/wiki/:pageId": { path: page },
+    "GET /api/v1/wiki/:pageId": { path: page },
+    "GET /api/v1/wiki/:pageId/revisions": { path: `${page}/revisions` },
+    "GET /api/v1/wiki/:pageId/revisions/:revision": {
+      path: `${page}/revisions/1`,
+    },
+    "POST /api/v1/wiki/:pageId/move": {
+      body: { path: "moved" },
+      path: `${page}/move`,
+    },
+    "POST /api/v1/wiki/:pageId/restore": {
+      path: `/api/v1/wiki/${ids.oldPageId}/restore`,
+    },
+    "POST /api/v1/wiki/:pageId/revisions/:revision/restore": {
+      path: `${page}/revisions/1/restore`,
     },
   };
 };
 
 const allCalls = (ids: Ids): [string, Call][] => [
-  ...Object.entries(scopedCalls(ids)),
-  [
-    "GET /workspaces/:slug/stream",
-    { params: { slug: "acme" }, route: streamRoute },
-  ],
-  [
-    "GET /files/:fileId",
-    { params: { fileId: ids.attachmentId }, route: fileRoute },
-  ],
+  ...Object.entries(contractCalls(ids)),
+  ["GET /files/:fileId", { path: `/files/${ids.attachmentId}` }],
 ];
 
 const payload = async (
-  call: Call
+  call: Pick<ContractCall, "body" | "file">
 ): Promise<{
   body: ArrayBuffer | string | null;
   headers: Record<string, string>;
@@ -424,15 +336,9 @@ const send = async (auth: string, endpoint: string, call: Call) => {
     ? { authorization: auth }
     : { cookie: auth, "sec-fetch-site": "same-origin" };
 
-  const response = await callRoute(
-    call.route,
-    appRequest(`/api/v1/access${call.query ?? ""}`, {
-      body,
-      headers: { ...credentials, ...headers },
-      method,
-    }),
-    call.params
-  );
+  const init = { body, headers: { ...credentials, ...headers }, method };
+
+  const response = await fetchApi(appRequest(call.path, init));
 
   return { endpoint, status: response.status, text: await response.text() };
 };
@@ -490,12 +396,39 @@ test.each([
   }
 );
 
+test("every contract endpoint has an outsider scenario", () => {
+  const declared: string[] = [];
+
+  HttpApi.reflect(FlintApi, {
+    onEndpoint: ({ endpoint }) => {
+      declared.push(`${endpoint.method} ${endpoint.path}`);
+    },
+    onGroup: constVoid,
+  });
+
+  const ids: Ids = {
+    attachmentId: "",
+    commentId: "",
+    issueKey: "",
+    labelId: "",
+    oldPageId: "",
+    pageId: "",
+    tokenId: "",
+    trashedKey: "",
+  };
+
+  expect([...Object.keys(contractCalls(ids)), ...unscoped].toSorted()).toEqual(
+    declared.toSorted()
+  );
+});
+
 test("the same reads succeed for an admin of the workspace", async () => {
   const { alice, ids } = await setup();
 
   const reads = allCalls(ids).filter(
     ([endpoint]) =>
-      endpoint.startsWith("GET ") && endpoint !== "GET /workspaces/:slug/stream"
+      endpoint.startsWith("GET ") &&
+      endpoint !== "GET /api/v1/workspaces/:slug/stream"
   );
 
   const answers = await Promise.all(

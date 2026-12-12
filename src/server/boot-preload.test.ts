@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { bootPreloads } from "~/server/boot-preload.server";
+import { bootPreloads } from "~/server/boot-preload";
 
 test("pages preload the requests their first render waits for", () => {
   expect(bootPreloads("/")).toBe(

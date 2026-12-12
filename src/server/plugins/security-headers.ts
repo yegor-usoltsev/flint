@@ -1,6 +1,6 @@
 import { definePlugin } from "nitro";
 
-import { securityHeaders } from "~/server/security-headers.server";
+import { securityHeaders } from "~/server/http/security-headers";
 
 export default definePlugin((nitroApp) => {
   nitroApp.hooks.hook("response", (response) => {
@@ -8,7 +8,7 @@ export default definePlugin((nitroApp) => {
       response.headers.set("Cache-Control", "no-store");
     }
 
-    for (const [name, value] of Object.entries(securityHeaders)) {
+    for (const [name, value] of Object.entries(securityHeaders())) {
       if (!response.headers.has(name)) {
         response.headers.set(name, value);
       }

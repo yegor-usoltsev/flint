@@ -1,7 +1,7 @@
 import type { Command } from "commander";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
+import { present } from "../src/contract/client.ts";
 import type {
   WikiPage,
   WikiPageSummary,
@@ -10,7 +10,7 @@ import type {
 import { attachmentMarkdown } from "../src/lib/media-html.ts";
 import {
   action,
-  call,
+  flint,
   CliError,
   confirm,
   integer,
@@ -32,14 +32,19 @@ const scoped = (command: Command) =>
     .option("-p, --project <key>", "use the workspace of this project");
 
 const target = async (config: Config, scope: Scope, path: string) => ({
-  _splat: path.split("/").filter(Boolean).join("/"),
+  path: path.split("/").filter(Boolean).join("/"),
   slug: await workspaceOf(config, scope),
 });
 
-const getPage = async (config: Config, scope: Scope, path: string) =>
-  await call(config, "GET /workspaces/:slug/wiki/*", {
-    params: await target(config, scope, path),
-  });
+const getPage = async (
+  config: Config,
+  scope: Scope,
+  path: string
+): Promise<WikiPage> => {
+  const params = await target(config, scope, path);
+
+  return await flint(config, (client) => client.wiki.get({ params }));
+};
 
 const pageText = (page: WikiPage | WikiRevision) => () =>
   `${page.title} (${"path" in page ? page.path : "revision"} r${page.revision})\n\n${page.body}`;
@@ -88,10 +93,11 @@ const listPages = async (
 ): Promise<Output> => {
   const config = await readConfig();
 
-  const pages = await call(config, "GET /workspaces/:slug/wiki", {
-    params: { slug: await workspaceOf(config, options) },
-    query: { prefix: options.prefix },
-  });
+  const params = { slug: await workspaceOf(config, options) };
+
+  const pages = await flint(config, (client) =>
+    client.wiki.list({ params, query: { prefix: options.prefix } })
+  );
 
   return { result: pages, text: () => table(treeRows(pages)) };
 };
@@ -103,15 +109,17 @@ const readPage = async (
   const config = await readConfig();
   const page = await getPage(config, options, path);
 
-  const shown =
+  const revision =
     options.revision === undefined
+      ? null
+      : integer(options.revision, "--revision");
+
+  const shown =
+    revision === null
       ? page
-      : await call(config, "GET /wiki/:pageId/revisions/:revision", {
-          params: {
-            pageId: page.id,
-            revision: String(integer(options.revision, "--revision")),
-          },
-        });
+      : await flint(config, (client) =>
+          client.wiki.revision({ params: { pageId: page.id, revision } })
+        );
 
   return {
     raw: options.raw === true ? shown.body : undefined,
@@ -143,18 +151,21 @@ const putPage = async (
 
   const config = await readConfig();
 
-  const page = await call(config, "PUT /workspaces/:slug/wiki/*", {
-    body: {
-      baseRevision:
-        options.baseRevision === undefined
-          ? undefined
-          : integer(options.baseRevision, "--base-revision"),
-      body,
-      id: options.id,
-      title: options.title,
-    },
-    params: await target(config, options, path),
+  const params = await target(config, options, path);
+
+  const payload = present({
+    baseRevision:
+      options.baseRevision === undefined
+        ? undefined
+        : integer(options.baseRevision, "--base-revision"),
+    body,
+    id: options.id,
+    title: options.title,
   });
+
+  const page = await flint(config, (client) =>
+    client.wiki.put({ params, payload })
+  );
 
   return pageOutput(page);
 };
@@ -174,11 +185,12 @@ const appendPage = async (
 
   const config = await readConfig();
 
+  const params = await target(config, options, path);
+
   return pageOutput(
-    await call(config, "PATCH /workspaces/:slug/wiki/*", {
-      body: { append },
-      params: await target(config, options, path),
-    })
+    await flint(config, (client) =>
+      client.wiki.patch({ params, payload: { append } })
+    )
   );
 };
 
@@ -188,11 +200,15 @@ const makeFolder = async (
 ): Promise<Output> => {
   const config = await readConfig();
 
+  const params = await target(config, options, path);
+
   return pageOutput(
-    await call(config, "PUT /workspaces/:slug/wiki/*", {
-      body: { kind: "folder", title: options.title },
-      params: await target(config, options, path),
-    })
+    await flint(config, (client) =>
+      client.wiki.put({
+        params,
+        payload: present({ kind: "folder" as const, title: options.title }),
+      })
+    )
   );
 };
 
@@ -205,10 +221,12 @@ const movePage = async (
   const page = await getPage(config, options, path);
 
   return pageOutput(
-    await call(config, "POST /wiki/:pageId/move", {
-      body: { path: to, sortKey: options.sortKey },
-      params: { pageId: page.id },
-    })
+    await flint(config, (client) =>
+      client.wiki.move({
+        params: { pageId: page.id },
+        payload: present({ path: to, sortKey: options.sortKey }),
+      })
+    )
   );
 };
 
@@ -216,9 +234,9 @@ const pageHistory = async (path: string, options: Scope): Promise<Output> => {
   const config = await readConfig();
   const page = await getPage(config, options, path);
 
-  const revisions = await call(config, "GET /wiki/:pageId/revisions", {
-    params: { pageId: page.id },
-  });
+  const revisions = await flint(config, (client) =>
+    client.wiki.revisions({ params: { pageId: page.id } })
+  );
 
   return {
     result: revisions,
@@ -244,9 +262,11 @@ const restorePage = async (
   const page = await getPage(config, options, path);
 
   return pageOutput(
-    await call(config, "POST /wiki/:pageId/revisions/:revision/restore", {
-      params: { pageId: page.id, revision: String(number) },
-    })
+    await flint(config, (client) =>
+      client.wiki.restoreRevision({
+        params: { pageId: page.id, revision: number },
+      })
+    )
   );
 };
 
@@ -262,7 +282,9 @@ const deletePage = async (
   const config = await readConfig();
   const page = await getPage(config, options, path);
 
-  await call(config, "DELETE /wiki/:pageId", { params: { pageId: page.id } });
+  await flint(config, (client) =>
+    client.wiki.deleteById({ params: { pageId: page.id } })
+  );
 
   return {
     result: { deleted: page.path, id: page.id },
@@ -271,8 +293,8 @@ const deletePage = async (
   };
 };
 
-const ConflictSchema = v.object({
-  error: v.object({ code: v.literal("conflict") }),
+const ConflictSchema = Schema.Struct({
+  error: Schema.Struct({ code: Schema.Literal("conflict") }),
 });
 
 const attachFiles = async (
@@ -286,10 +308,12 @@ const attachFiles = async (
   const attachments = await uploadAll(
     files,
     async (body) =>
-      await call(config, "POST /wiki/:pageId/attachments", {
-        body,
-        params: { pageId: page.id },
-      })
+      await flint(config, (client) =>
+        client.attachments.uploadPage({
+          params: { pageId: page.id },
+          payload: body,
+        })
+      )
   );
 
   const text = () =>
@@ -302,20 +326,22 @@ const attachFiles = async (
   const append = `\n${attachments.map(attachmentMarkdown).join("\n\n")}\n`;
 
   const appendTo = async (attempt: number): Promise<WikiPage> => {
-    const current = await call(config, "GET /wiki/:pageId", {
-      params: { pageId: page.id },
-    });
+    const current = await flint(config, (client) =>
+      client.wiki.getById({ params: { pageId: page.id } })
+    );
 
     try {
-      return await call(config, "PATCH /workspaces/:slug/wiki/*", {
-        body: { append, baseRevision: current.revision, id: current.id },
-        params: { _splat: current.path, slug: current.workspaceSlug },
-      });
+      return await flint(config, (client) =>
+        client.wiki.patch({
+          params: { path: current.path, slug: current.workspaceSlug },
+          payload: { append, baseRevision: current.revision, id: current.id },
+        })
+      );
     } catch (error) {
       if (
         attempt < 3 &&
         error instanceof CliError &&
-        v.is(ConflictSchema, error.body)
+        Schema.is(ConflictSchema)(error.body)
       ) {
         return await appendTo(attempt + 1);
       }

@@ -13,7 +13,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import { GripVerticalIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
-import { request } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type { LabelSummary, ProjectSummary } from "~/lib/api-types";
 import { notifyError } from "~/lib/notify";
 import { labelsQuery, projectsQuery } from "~/lib/queries";
@@ -182,10 +182,12 @@ export const useReorderProjects = (slug: string) =>
     failure: "Project not moved",
     queryKey: projectsQuery(slug).queryKey,
     send: async (item, after) => {
-      await request("PATCH /projects/:key", {
-        body: { after: after?.key ?? null },
-        params: { key: item.key },
-      });
+      await flint((client) =>
+        client.projects.update({
+          params: { key: item.key },
+          payload: { after: after?.key ?? null },
+        })
+      );
     },
   });
 
@@ -194,9 +196,11 @@ export const useReorderLabels = (slug: string) =>
     failure: "Label not moved",
     queryKey: labelsQuery(slug).queryKey,
     send: async (item, after) => {
-      await request("PATCH /labels/:labelId", {
-        body: { after: after?.id ?? null },
-        params: { labelId: item.id },
-      });
+      await flint((client) =>
+        client.labels.update({
+          params: { labelId: item.id },
+          payload: { after: after?.id ?? null },
+        })
+      );
     },
   });

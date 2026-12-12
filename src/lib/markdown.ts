@@ -26,9 +26,8 @@ import { Plugin } from "@tiptap/pm/state";
 import type { Transaction } from "@tiptap/pm/state";
 import { Mapping, ReplaceStep } from "@tiptap/pm/transform";
 import { StarterKit } from "@tiptap/starter-kit";
+import { Schema } from "effect";
 import type { createLowlight } from "lowlight";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { detailsExtensions } from "~/lib/markdown-details";
 import { mediaExtensions } from "~/lib/markdown-media";
@@ -50,8 +49,18 @@ const escapeText = (text: string) =>
     .replaceAll(/&(?=#?\w+;)/gu, String.raw`\&`)
     .replace(/^>/u, String.raw`\>`);
 
-const encodeText = v.parse(
-  v.function(),
+type EncodeText = (
+  this: MarkdownManager,
+  text: string,
+  node: JSONContent,
+  parent?: JSONContent
+) => string;
+
+const EncodeTextSchema = Schema.declare(
+  (value: unknown): value is EncodeText => typeof value === "function"
+);
+
+const encodeText = Schema.decodeUnknownSync(EncodeTextSchema)(
   Object.getOwnPropertyDescriptor(
     MarkdownManager.prototype,
     "encodeTextForMarkdown"
@@ -186,8 +195,17 @@ const withBreaks = (tokens: MarkdownToken[] = []): MarkdownToken[] =>
       : { ...token, tokens: withBreaks(token.tokens) };
   });
 
-const CellsSchema = v.optional(
-  v.array(v.custom<MarkdownToken>((value) => v.is(v.looseObject({}), value)))
+const TokenSchema = Schema.declare(
+  (value: unknown): value is MarkdownToken =>
+    typeof value === "object" && value !== null
+);
+
+const CellsSchema = Schema.UndefinedOr(Schema.Array(TokenSchema));
+
+const decodeCells = Schema.decodeUnknownSync(CellsSchema);
+
+const decodeRows = Schema.decodeUnknownSync(
+  Schema.UndefinedOr(Schema.Array(CellsSchema))
 );
 
 const cellBreaks = (cell: MarkdownToken) => ({
@@ -198,8 +216,8 @@ const cellBreaks = (cell: MarkdownToken) => ({
 // Tiptap wraps a table in newlines, which become an extra blank line on each side.
 const table = Table.extend({
   parseMarkdown(token, helpers) {
-    const header = v.parse(CellsSchema, token["header"]);
-    const rows = v.parse(v.optional(v.array(CellsSchema)), token["rows"]);
+    const header = decodeCells(token["header"]);
+    const rows = decodeRows(token["rows"]);
 
     return (
       this.parent?.(

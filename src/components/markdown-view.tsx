@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { cn } from "cn";
+import { Schema } from "effect";
 import { ChevronRightIcon } from "lucide-react";
 import {
   createElement,
@@ -12,8 +13,6 @@ import {
   useState,
 } from "react";
 import type { MouseEvent, ReactElement, ReactNode, RefObject } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import { CodeFrame, Diagram } from "~/components/code-block-view";
 import { loadEditor } from "~/components/editor-chunk";
@@ -22,8 +21,8 @@ import type { MarkdownEditorProps } from "~/components/markdown-editor";
 import { MediaViewer } from "~/components/media-viewer";
 import type { ViewerItem } from "~/components/media-viewer";
 import { IssueChip, PageChip } from "~/components/mention-chip";
-import { api } from "~/lib/api";
-import type { Attachment } from "~/lib/api-types";
+import { listAttachments } from "~/lib/attachment-owner";
+import type { AttachmentOwner } from "~/lib/attachment-owner";
 import { isSafeUrl } from "~/lib/markdown";
 import { checkTask, parseDoc } from "~/lib/markdown-doc";
 import { mediaKind } from "~/lib/media-html";
@@ -115,7 +114,7 @@ const mediaTarget = (root: HTMLElement, target: EventTarget, kind: string) => {
 
 const useMediaViewer = (
   root: RefObject<HTMLElement | null>,
-  path: string | undefined
+  owner: AttachmentOwner | undefined
 ) => {
   const [shown, setShown] = useState<{
     index: number;
@@ -123,9 +122,10 @@ const useMediaViewer = (
   } | null>(null);
 
   const attachments = useQuery({
-    enabled: shown !== null && path !== undefined,
-    queryFn: async () => await api<Attachment[]>(path ?? ""),
-    queryKey: ["attachments", path],
+    enabled: shown !== null && owner !== undefined,
+    queryFn: async () =>
+      owner === undefined ? [] : await listAttachments(owner),
+    queryKey: ["attachments", owner],
   });
 
   const files = new Map(
@@ -197,7 +197,7 @@ export const MarkdownFrame = ({
   hidden = false,
   onContextMenu,
 }: {
-  attachments?: string;
+  attachments?: AttachmentOwner;
   children: ReactNode;
   hidden?: boolean;
   onContextMenu?: (event: MouseEvent) => void;
@@ -286,7 +286,7 @@ const CodeBlock = ({
   return (
     <div className="group/code relative whitespace-normal">
       <CodeFrame code={code}>
-        <code className="min-w-0 flex-1 whitespace-pre-wrap">
+        <code className="min-w-0 flex-1 whitespace-pre in-data-wrap:break-words in-data-wrap:whitespace-pre-wrap">
           <Suspense fallback={code}>
             <Highlighted code={code} language={language} />
           </Suspense>
@@ -305,14 +305,17 @@ const MediaIcon = ({ name }: { name: keyof typeof mediaIcons }) => (
   </svg>
 );
 
-const MediaAttributesSchema = v.object({
-  alt: v.optional(v.nullable(v.string())),
-  src: v.nullable(v.string()),
-  width: v.optional(v.nullable(v.number())),
+const MediaAttributesSchema = Schema.Struct({
+  alt: Schema.optional(Schema.NullOr(Schema.String)),
+  src: Schema.NullOr(Schema.String),
+  width: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 
 const Media = ({ node }: { node: ProseMirrorNode }) => {
-  const { alt, src, width } = v.parse(MediaAttributesSchema, node.attrs);
+  const { alt, src, width } = Schema.decodeUnknownSync(MediaAttributesSchema)(
+    node.attrs
+  );
+
   const safe = src !== null && isSafeSource(src) ? src : undefined;
 
   const props = {
@@ -394,12 +397,12 @@ const Details = ({
   );
 };
 
-const LinkSchema = v.object({
-  class: v.nullable(v.string()),
-  href: v.string(),
-  rel: v.nullable(v.string()),
-  target: v.nullable(v.string()),
-  title: v.nullable(v.string()),
+const LinkSchema = Schema.Struct({
+  class: Schema.NullOr(Schema.String),
+  href: Schema.String,
+  rel: Schema.NullOr(Schema.String),
+  target: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
 });
 
 const markElement = (mark: Mark, children: ReactNode) => {
@@ -421,7 +424,7 @@ const markElement = (mark: Mark, children: ReactNode) => {
     }
 
     case "link": {
-      const link = v.parse(LinkSchema, mark.attrs);
+      const link = Schema.decodeUnknownSync(LinkSchema)(mark.attrs);
 
       return (
         // oxlint-disable-next-line github/a11y-no-title-attribute -- A Markdown link title shows as it does in the editor.
@@ -538,9 +541,9 @@ const alignClasses = new Map([
   ["right", "text-right"],
 ]);
 
-const OrderedListSchema = v.object({
-  start: v.number(),
-  type: v.nullable(v.picklist(["1", "a", "A", "i", "I"])),
+const OrderedListSchema = Schema.Struct({
+  start: Schema.Number,
+  type: Schema.NullOr(Schema.Literals(["1", "a", "A", "i", "I"])),
 });
 
 const taskLabel = (node: ProseMirrorNode) =>
@@ -595,7 +598,8 @@ const renderBlock = (
     }
 
     case "orderedList": {
-      const { start, type } = v.parse(OrderedListSchema, attrs);
+      const { start, type } =
+        Schema.decodeUnknownSync(OrderedListSchema)(attrs);
 
       return (
         <ol start={start === 1 ? undefined : start} type={type ?? undefined}>
@@ -717,7 +721,7 @@ export const MarkdownView = ({
   placeholder,
   value,
 }: {
-  attachments?: string;
+  attachments?: AttachmentOwner;
   checkable?: boolean;
   className?: string;
   editable?: boolean;

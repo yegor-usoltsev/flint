@@ -9,8 +9,9 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
 import { toast } from "~/components/ui/toast";
 import { UserAvatar } from "~/components/user-avatar";
-import { request } from "~/lib/api";
+import { flint } from "~/lib/api";
 import type { WikiRevision, WikiRevisionSummary } from "~/lib/api-types";
+import { pageFiles } from "~/lib/attachment-owner";
 import { diff, wordDiff } from "~/lib/line-diff";
 import type { DiffPart } from "~/lib/line-diff";
 import { notifyError } from "~/lib/notify";
@@ -215,9 +216,11 @@ const RevisionPane = ({
 
   const restore = useMutation({
     mutationFn: async () =>
-      await request("POST /wiki/:pageId/revisions/:revision/restore", {
-        params: { pageId, revision: String(selected.revision) },
-      }),
+      await flint((client) =>
+        client.wiki.restoreRevision({
+          params: { pageId, revision: selected.revision },
+        })
+      ),
     onError: notifyError("Could not restore this version"),
     onSuccess: async (page) => {
       setPage(queryClient, wiki, page);
@@ -270,7 +273,7 @@ const RevisionPane = ({
             <h3 className="text-title">{revision.data.title}</h3>
             <Suspense fallback={<Skeleton className="h-24 w-full" />}>
               <MarkdownView
-                attachments={`/wiki/${pageId}/attachments`}
+                attachments={pageFiles(pageId)}
                 className="text-prose"
                 value={revision.data.body}
               />
@@ -380,7 +383,7 @@ const History = ({
   return (
     <>
       <DialogTitle>
-        <span className="flex min-w-0 items-center gap-1.5 pr-8">
+        <span className="flex min-w-0 items-center gap-1.5">
           <span className="text-muted-foreground shrink-0 font-normal">
             History for
           </span>

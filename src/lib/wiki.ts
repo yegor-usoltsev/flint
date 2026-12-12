@@ -2,7 +2,8 @@ import { queryOptions } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
-import { api, ApiError, isNotFound, request } from "~/lib/api";
+import { present } from "~/contract/client";
+import { ApiError, flint, isNotFound } from "~/lib/api";
 import type {
   WikiNodeKind,
   WikiPage,
@@ -35,7 +36,10 @@ export const workspaceWiki = (workspace: Workspace): Wiki => ({
 
 export const wikiPagesQuery = (wiki: Wiki) =>
   queryOptions({
-    queryFn: async () => await api<WikiPageSummary[]>(wiki.api),
+    queryFn: async (): Promise<WikiPageSummary[]> =>
+      await flint((client) =>
+        client.wiki.list({ params: { slug: wiki.slug }, query: {} })
+      ),
     queryKey: ["wiki", wiki.key, "pages"],
   });
 
@@ -64,15 +68,18 @@ const keepNewer = (old: unknown, next: unknown) => {
 
 export const wikiPageQuery = (wiki: Wiki, path: string) =>
   queryOptions({
-    queryFn: async () => await api<WikiPage>(`${wiki.api}/${path}`),
+    queryFn: async (): Promise<WikiPage> =>
+      await flint((client) =>
+        client.wiki.get({ params: { path, slug: wiki.slug } })
+      ),
     queryKey: ["wiki", wiki.key, "page", path],
     structuralSharing: keepNewer,
   });
 
 export const wikiRevisionsQuery = (wiki: Wiki, pageId: string) =>
   queryOptions({
-    queryFn: async () =>
-      await api<WikiRevisionSummary[]>(`/wiki/${pageId}/revisions`),
+    queryFn: async (): Promise<WikiRevisionSummary[]> =>
+      await flint((client) => client.wiki.revisions({ params: { pageId } })),
     queryKey: ["wiki", wiki.key, "revisions", pageId],
   });
 
@@ -82,8 +89,10 @@ export const wikiRevisionQuery = (
   revision: number
 ) =>
   queryOptions({
-    queryFn: async () =>
-      await api<WikiRevision>(`/wiki/${pageId}/revisions/${revision}`),
+    queryFn: async (): Promise<WikiRevision> =>
+      await flint((client) =>
+        client.wiki.revision({ params: { pageId, revision } })
+      ),
     queryKey: ["wiki", wiki.key, "revisions", pageId, revision],
     staleTime: Infinity,
   });
@@ -381,12 +390,12 @@ export const dropPlacement = (
 ) => {
   const parent = zone === "inside" ? target : parentOf(target);
 
-  const present =
+  const exists =
     findNode(tree, source)?.page !== undefined &&
     findNode(tree, target) !== undefined;
 
   if (
-    !present ||
+    !exists ||
     inSubtree(parent, source) ||
     (zone !== "inside" && target === source)
   ) {
@@ -545,9 +554,9 @@ const saved = (
 
 const relocated = async (queue: PageQueue) => {
   try {
-    const { path } = await request("GET /wiki/:pageId", {
-      params: { pageId: queue.base.id },
-    });
+    const { path } = await flint((client) =>
+      client.wiki.getById({ params: { pageId: queue.base.id } })
+    );
 
     if (path === queue.base.path) {
       return false;
@@ -570,15 +579,23 @@ const attempt = async (
     saved(
       queryClient,
       queue,
-      await api<WikiPage>(`${queue.wiki.api}/${queue.base.path}`, {
-        body: {
-          [write.field]: write.text,
-          baseRevision: queue.base.revision,
-          id: queue.base.id,
+      await flint(
+        (client) => {
+          const params = { path: queue.base.path, slug: queue.wiki.slug };
+          const base = { baseRevision: queue.base.revision, id: queue.base.id };
+
+          return write.field === "body"
+            ? client.wiki.put({
+                params,
+                payload: { ...base, body: write.text },
+              })
+            : client.wiki.patch({
+                params,
+                payload: { ...base, title: write.text },
+              });
         },
-        expectedUser: write.expectedUser,
-        method: write.field === "body" ? "PUT" : "PATCH",
-      })
+        { expectedUser: write.expectedUser }
+      )
     );
   } catch (error) {
     const conflict = error instanceof ApiError && error.status === 409;
@@ -697,10 +714,12 @@ export const moveNode = async (
   path: string,
   sortKey?: string
 ) => {
-  const moved = await request("POST /wiki/:pageId/move", {
-    body: { path, sortKey },
-    params: { pageId: node.id },
-  });
+  const moved: WikiPage = await flint((client) =>
+    client.wiki.move({
+      params: { pageId: node.id },
+      payload: present({ path, sortKey }),
+    })
+  );
 
   for (const queue of queues.values()) {
     if (queue.wiki.key === wiki.key) {
@@ -825,10 +844,12 @@ export const saveAsNewPage = async (
   const path = freePath(from, taken);
 
   try {
-    return await request("PUT /workspaces/:slug/wiki/*", {
-      body: { ...content, baseRevision: 0, id: newId() },
-      params: { _splat: path, slug: wiki.slug },
-    });
+    return await flint((client) =>
+      client.wiki.put({
+        params: { path, slug: wiki.slug },
+        payload: { ...content, baseRevision: 0, id: newId() },
+      })
+    );
   } catch (error) {
     const occupied = error instanceof ApiError && error.status === 409;
 

@@ -1,31 +1,21 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { newId } from "~/lib/ids";
-import { Route as pageByIdRoute } from "~/routes/api/v1/wiki/$pageId/index";
-import { Route as moveRoute } from "~/routes/api/v1/wiki/$pageId/move";
-import { Route as revisionRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/index";
-import { Route as restoreRoute } from "~/routes/api/v1/wiki/$pageId/revisions/$revision/restore";
-import { Route as revisionsRoute } from "~/routes/api/v1/wiki/$pageId/revisions/index";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { Route as workspacePageRoute } from "~/routes/api/v1/workspaces/$slug/wiki/$";
-import { Route as workspaceWikiRoute } from "~/routes/api/v1/workspaces/$slug/wiki/index";
-import { db } from "~/server/db.server";
-import { addMember } from "~/server/members.server";
-import { createToken } from "~/server/tokens.server";
-import { createWorkspace } from "~/server/workspaces.server";
 
+import { db } from "../../test/db";
 import {
   appRequest,
-  callApi,
-  callRoute,
   createUser,
+  fetchApi,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import { addMember, createToken, createWorkspace } from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -57,22 +47,22 @@ const setup = async () => {
   };
 };
 
-const PageSchema = v.looseObject({
-  body: v.string(),
-  id: v.string(),
-  path: v.string(),
-  revision: v.number(),
-  sortKey: v.string(),
-  title: v.string(),
+const PageSchema = looseStruct({
+  body: Schema.String,
+  id: Schema.String,
+  path: Schema.String,
+  revision: Schema.Number,
+  sortKey: Schema.String,
+  title: Schema.String,
 });
 
-const SummariesSchema = v.array(v.looseObject({ path: v.string() }));
+const SummariesSchema = Schema.Array(looseStruct({ path: Schema.String }));
 
-const RevisionsSchema = v.array(
-  v.looseObject({
-    author: v.looseObject({ username: v.string() }),
-    revision: v.number(),
-    viaApi: v.boolean(),
+const RevisionsSchema = Schema.Array(
+  looseStruct({
+    author: looseStruct({ username: Schema.String }),
+    revision: Schema.Number,
+    viaApi: Schema.Boolean,
   })
 );
 
@@ -84,31 +74,21 @@ const wikiPage = async (
   path: string,
   body?: Body
 ) =>
-  await callApi(
-    workspacePageRoute,
-    auth,
-    method,
-    `/api/v1/workspaces/acme/wiki/${path}`,
-    { body, params: { _splat: path, slug: "acme" } }
-  );
+  await sendApi(auth, method, `/api/v1/workspaces/acme/wiki/${path}`, { body });
 
 const listWiki = async (auth: string, query = "") =>
-  await callApi(
-    workspaceWikiRoute,
-    auth,
-    "GET",
-    `/api/v1/workspaces/acme/wiki${query}`,
-    { params: { slug: "acme" } }
-  );
+  await sendApi(auth, "GET", `/api/v1/workspaces/acme/wiki${query}`, {
+    params: { slug: "acme" },
+  });
 
 const paths = async (auth: string) => {
   const response = await listWiki(auth);
 
-  return v.parse(SummariesSchema, response.body).map(({ path }) => path);
+  return parse(SummariesSchema, response.body).map(({ path }) => path);
 };
 
 const movePage = async (auth: string, pageId: string, body: Body) =>
-  await callApi(moveRoute, auth, "POST", `/api/v1/wiki/${pageId}/move`, {
+  await sendApi(auth, "POST", `/api/v1/wiki/${pageId}/move`, {
     body,
     params: { pageId },
   });
@@ -116,22 +96,18 @@ const movePage = async (auth: string, pageId: string, body: Body) =>
 const putPage = async (auth: string, path: string, body: Body) => {
   const response = await wikiPage(auth, "PUT", path, body);
 
-  return { ...response, page: v.parse(PageSchema, response.body) };
+  return { ...response, page: parse(PageSchema, response.body) };
 };
 
 const revisions = async (auth: string, pageId: string) =>
-  await callApi(
-    revisionsRoute,
-    auth,
-    "GET",
-    `/api/v1/wiki/${pageId}/revisions`,
-    { params: { pageId } }
-  );
+  await sendApi(auth, "GET", `/api/v1/wiki/${pageId}/revisions`, {
+    params: { pageId },
+  });
 
 const history = async (auth: string, pageId: string) => {
   const response = await revisions(auth, pageId);
 
-  return v.parse(RevisionsSchema, response.body);
+  return parse(RevisionsSchema, response.body);
 };
 
 const revisionNumbers = async (auth: string, pageId: string) => {
@@ -141,8 +117,7 @@ const revisionNumbers = async (auth: string, pageId: string) => {
 };
 
 const restore = async (auth: string, pageId: string, revision: number) =>
-  await callApi(
-    restoreRoute,
+  await sendApi(
     auth,
     "POST",
     `/api/v1/wiki/${pageId}/revisions/${revision}/restore`,
@@ -190,13 +165,13 @@ test("pages live in the workspace wiki, addressed by path", async () => {
     status: 200,
   });
   expect(
-    await callApi(pageByIdRoute, alice, "GET", `/api/v1/wiki/${id}`, {
+    await sendApi(alice, "GET", `/api/v1/wiki/${id}`, {
       params: { pageId: id },
     })
   ).toEqual({ body: created.body, status: 200 });
 
   const invalid = await Promise.all(
-    ["../etc", "a//b", "a/", "-x", "a b"].map(
+    ["..%2Fetc", "a//b", "a/", "-x", "a b"].map(
       async (path) => await wikiPage(alice, "PUT", path, { body: "x" })
     )
   );
@@ -320,7 +295,7 @@ test("deleting by id deletes the page's current subtree, not what took its old p
   await putPage(alice, "a/y", { body: "y" });
 
   expect(
-    await callApi(pageByIdRoute, alice, "DELETE", `/api/v1/wiki/${folder.id}`, {
+    await sendApi(alice, "DELETE", `/api/v1/wiki/${folder.id}`, {
       params: { pageId: folder.id },
     })
   ).toMatchObject({ status: 204 });
@@ -409,7 +384,7 @@ test("a stale base revision gets 409 with the current page; revision 0 only crea
   ).toMatchObject({ body: { error: { code: "conflict" } }, status: 409 });
 
   const unchanged = await wikiPage(alice, "PUT", "notes", {
-    body: v.parse(PageSchema, winner.body).body,
+    body: parse(PageSchema, winner.body).body,
   });
 
   expect(unchanged.body).toEqual(winner.body);
@@ -474,7 +449,7 @@ test("append is atomic, creates a missing page and keeps line breaks", async () 
   expect(responses.every(({ status }) => status === 200)).toBe(true);
 
   const log = await wikiPage(alice, "GET", "log");
-  const { body } = v.parse(PageSchema, log.body);
+  const { body } = parse(PageSchema, log.body);
 
   expect(body.split("\n").toSorted()).toEqual(
     Array.from({ length: 10 }, (_, index) => `- entry ${index}`).toSorted()
@@ -522,8 +497,7 @@ test("revisions merge per author and token during an editing session and restore
   await putPage(aliceToken, "spec", { body: "five" });
   expect(await revisionNumbers(alice, page.id)).toEqual([7, 5, 4, 3, 2]);
 
-  const old = await callApi(
-    revisionRoute,
+  const old = await sendApi(
     alice,
     "GET",
     `/api/v1/wiki/${page.id}/revisions/2`,
@@ -544,30 +518,22 @@ test("non-members cannot reach another workspace's wiki", async () => {
   const { alice, bob } = await setup();
   const { page } = await putPage(alice, "secret", { body: "classified" });
 
-  const revisionParams = { pageId: page.id, revision: "1" };
-
   const denied = await Promise.all([
     wikiPage(bob, "GET", "secret"),
     wikiPage(bob, "PUT", "secret", { body: "pwned" }),
     wikiPage(bob, "PATCH", "secret", { append: "pwned" }),
     wikiPage(bob, "PUT", "new", { body: "x" }),
     wikiPage(bob, "DELETE", "secret"),
-    callApi(pageByIdRoute, bob, "GET", "/", { params: { pageId: page.id } }),
+    sendApi(bob, "GET", `/api/v1/wiki/${page.id}`),
     movePage(bob, page.id, { path: "stolen" }),
-    callApi(workspaceWikiRoute, bob, "GET", "/api/v1/workspaces/acme/wiki", {
+    sendApi(bob, "GET", "/api/v1/workspaces/acme/wiki", {
       params: { slug: "acme" },
     }),
-    callApi(
-      workspacePageRoute,
-      bob,
-      "GET",
-      "/api/v1/workspaces/acme/wiki/secret",
-      { params: { _splat: "secret", slug: "acme" } }
-    ),
+    sendApi(bob, "GET", "/api/v1/workspaces/acme/wiki/secret"),
     revisions(bob, page.id),
     revisions(bob, "not-a-uuid"),
-    callApi(revisionRoute, bob, "GET", "/", { params: revisionParams }),
-    callApi(restoreRoute, bob, "POST", "/", { params: revisionParams }),
+    sendApi(bob, "GET", `/api/v1/wiki/${page.id}/revisions/1`),
+    sendApi(bob, "POST", `/api/v1/wiki/${page.id}/revisions/1/restore`),
   ]);
 
   for (const response of denied) {
@@ -586,13 +552,11 @@ test("writes and deletes publish wiki events; delete removes the history", async
   const { alice } = await setup();
   const controller = new AbortController();
 
-  const response = await callRoute(
-    streamRoute,
+  const response = await fetchApi(
     appRequest("/api/v1/workspaces/acme/stream", {
       headers: { cookie: alice },
       signal: controller.signal,
-    }),
-    { slug: "acme" }
+    })
   );
 
   const reader = response.body
@@ -611,8 +575,8 @@ test("writes and deletes publish wiki events; delete removes the history", async
 
   const chunk = await read();
 
-  const written = v.parse(
-    v.looseObject({ page: v.looseObject({}) }),
+  const written = parse(
+    looseStruct({ page: looseStruct({}) }),
     JSON.parse(chunk?.slice("data: ".length) ?? "null")
   );
 

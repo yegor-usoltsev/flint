@@ -1,34 +1,25 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
-
-import { Route as commentRoute } from "~/routes/api/v1/comments/$commentId";
-import { Route as issueRoute } from "~/routes/api/v1/issues/$issueKey/index";
-import { Route as meRoute } from "~/routes/api/v1/me/index";
-import { Route as tokenRoute } from "~/routes/api/v1/me/tokens/$tokenId";
-import { Route as tokensRoute } from "~/routes/api/v1/me/tokens/index";
-import { Route as projectRoute } from "~/routes/api/v1/projects/$key/index";
-import { Route as pageRoute } from "~/routes/api/v1/wiki/$pageId/index";
-import { Route as workspaceRoute } from "~/routes/api/v1/workspaces/$slug/index";
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
-import { Route as streamRoute } from "~/routes/api/v1/workspaces/$slug/stream";
-import { Route as workspacesRoute } from "~/routes/api/v1/workspaces/index";
-import { createComment } from "~/server/comments.server";
-import { createIssue } from "~/server/issues.server";
-import { addMember } from "~/server/members.server";
-import { createProject } from "~/server/projects.server";
-import { createToken } from "~/server/tokens.server";
-import { putPage } from "~/server/wiki.server";
-import { createWorkspace, deleteWorkspace } from "~/server/workspaces.server";
+import { Schema } from "effect";
 
 import {
-  callApi,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  addMember,
+  createComment,
+  createIssue,
+  createProject,
+  createToken,
+  createWorkspace,
+  deleteWorkspace,
+  putPage,
+} from "../../test/promises";
+import { looseStruct, parse } from "../../test/schema";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -79,40 +70,27 @@ const setup = async () => {
 test("a workspace token sees only its workspace, even for an instance admin", async () => {
   const { comment, full, page, rootScoped, scoped } = await setup();
 
-  expect(await callApi(meRoute, scoped, "GET", "/api/v1/me")).toMatchObject({
+  expect(await sendApi(scoped, "GET", "/api/v1/me")).toMatchObject({
     body: { username: "alice", workspaces: [{ slug: "acme" }] },
   });
-  expect(
-    await callApi(workspacesRoute, rootScoped, "GET", "/api/v1/workspaces")
-  ).toMatchObject({ body: [{ slug: "acme" }] });
-  expect(
-    await callApi(workspacesRoute, full, "GET", "/api/v1/workspaces")
-  ).toMatchObject({ body: [{ slug: "acme" }, { slug: "globex" }] });
+  expect(await sendApi(rootScoped, "GET", "/api/v1/workspaces")).toMatchObject({
+    body: [{ slug: "acme" }],
+  });
+  expect(await sendApi(full, "GET", "/api/v1/workspaces")).toMatchObject({
+    body: [{ slug: "acme" }, { slug: "globex" }],
+  });
 
   for (const auth of [scoped, rootScoped]) {
     // oxlint-disable-next-line no-await-in-loop -- Each token is checked in turn.
     const denied = await Promise.all([
-      callApi(workspaceRoute, auth, "GET", "/", { params: { slug: "globex" } }),
-      callApi(projectRoute, auth, "GET", "/", { params: { key: "OPS" } }),
-      callApi(issueRoute, auth, "GET", "/", { params: { issueKey: "OPS-1" } }),
-      callApi(issueRoute, auth, "PATCH", "/", {
-        body: { title: "x" },
-        params: { issueKey: "OPS-1" },
-      }),
-      callApi(commentRoute, auth, "DELETE", "/", {
-        params: { commentId: comment.id },
-      }),
-      callApi(pageRoute, auth, "GET", "/", { params: { pageId: page.id } }),
-      callApi(
-        searchRoute,
-        auth,
-        "GET",
-        "/api/v1/workspaces/globex/search?q=x",
-        {
-          params: { slug: "globex" },
-        }
-      ),
-      callApi(streamRoute, auth, "GET", "/", { params: { slug: "globex" } }),
+      sendApi(auth, "GET", "/api/v1/workspaces/globex"),
+      sendApi(auth, "GET", "/api/v1/projects/OPS"),
+      sendApi(auth, "GET", "/api/v1/issues/OPS-1"),
+      sendApi(auth, "PATCH", "/api/v1/issues/OPS-1", { body: { title: "x" } }),
+      sendApi(auth, "DELETE", `/api/v1/comments/${comment.id}`),
+      sendApi(auth, "GET", `/api/v1/wiki/${page.id}`),
+      sendApi(auth, "GET", "/api/v1/workspaces/globex/search?q=x"),
+      sendApi(auth, "GET", "/api/v1/workspaces/globex/stream"),
     ]);
 
     for (const response of denied) {
@@ -123,18 +101,18 @@ test("a workspace token sees only its workspace, even for an instance admin", as
     }
   }
 
-  expect(
-    await callApi(projectRoute, scoped, "GET", "/", { params: { key: "ENG" } })
-  ).toMatchObject({ status: 200 });
+  expect(await sendApi(scoped, "GET", "/api/v1/projects/ENG")).toMatchObject({
+    status: 200,
+  });
 });
 
-const TokensSchema = v.array(v.looseObject({ name: v.string() }));
+const TokensSchema = Schema.Array(looseStruct({ name: Schema.String }));
 
 test("a workspace token creates only tokens for its workspace and no workspaces", async () => {
   const { scoped } = await setup();
 
   const create = async (body: Record<string, string>) =>
-    await callApi(tokensRoute, scoped, "POST", "/api/v1/me/tokens", { body });
+    await sendApi(scoped, "POST", "/api/v1/me/tokens", { body });
 
   expect(await create({ name: "wide" })).toMatchObject({ status: 403 });
   expect(await create({ name: "other", workspace: "globex" })).toMatchObject({
@@ -145,28 +123,26 @@ test("a workspace token creates only tokens for its workspace and no workspaces"
     status: 201,
   });
   expect(
-    await callApi(workspacesRoute, scoped, "POST", "/api/v1/workspaces", {
+    await sendApi(scoped, "POST", "/api/v1/workspaces", {
       body: { name: "New", slug: "new-co" },
     })
   ).toMatchObject({ status: 403 });
 
-  const listed = await callApi(tokensRoute, scoped, "GET", "/api/v1/me/tokens");
+  const listed = await sendApi(scoped, "GET", "/api/v1/me/tokens");
 
   expect(
-    v
-      .parse(TokensSchema, listed.body)
+    parse(TokensSchema, listed.body)
       .map(({ name }) => name)
       .toSorted()
   ).toEqual(["acme", "same"]);
 });
 
-const NamesSchema = v.array(v.looseObject({ name: v.string() }));
+const NamesSchema = Schema.Array(looseStruct({ name: Schema.String }));
 
 const names = async (auth: string) => {
-  const listed = await callApi(tokensRoute, auth, "GET", "/api/v1/me/tokens");
+  const listed = await sendApi(auth, "GET", "/api/v1/me/tokens");
 
-  return v
-    .parse(NamesSchema, listed.body)
+  return parse(NamesSchema, listed.body)
     .map(({ name }) => name)
     .toSorted();
 };
@@ -190,35 +166,26 @@ test("a token for several workspaces reaches exactly those", async () => {
   const auth = `Bearer ${two.token}`;
 
   expect(two.workspaces?.map(({ slug }) => slug)).toEqual(["acme", "globex"]);
-  expect(await callApi(meRoute, auth, "GET", "/api/v1/me")).toMatchObject({
+  expect(await sendApi(auth, "GET", "/api/v1/me")).toMatchObject({
     body: { workspaces: [{ slug: "acme" }, { slug: "globex" }] },
   });
 
   const reached = await Promise.all(
     ["ENG", "OPS", "INI"].map(
-      async (key) =>
-        await callApi(projectRoute, auth, "GET", "/", { params: { key } })
+      async (key) => await sendApi(auth, "GET", `/api/v1/projects/${key}`)
     )
   );
 
   expect(reached.map(({ status }) => status)).toEqual([200, 200, 404]);
   expect(
-    await callApi(
-      searchRoute,
-      auth,
-      "GET",
-      "/api/v1/workspaces/initech/search?q=x",
-      { params: { slug: "initech" } }
-    )
+    await sendApi(auth, "GET", "/api/v1/workspaces/initech/search?q=x")
   ).toMatchObject({ status: 404 });
   expect(
-    await callApi(streamRoute, auth, "GET", "/", {
-      params: { slug: "initech" },
-    })
+    await sendApi(auth, "GET", "/api/v1/workspaces/initech/stream")
   ).toMatchObject({ status: 404 });
 
   const create = async (body: { name: string; workspaces?: string[] }) =>
-    await callApi(tokensRoute, auth, "POST", "/api/v1/me/tokens", { body });
+    await sendApi(auth, "POST", "/api/v1/me/tokens", { body });
 
   expect(await create({ name: "wide" })).toMatchObject({ status: 403 });
   expect(
@@ -228,7 +195,7 @@ test("a token for several workspaces reaches exactly those", async () => {
     status: 201,
   });
   expect(
-    await callApi(workspacesRoute, auth, "POST", "/api/v1/workspaces", {
+    await sendApi(auth, "POST", "/api/v1/workspaces", {
       body: { name: "New", slug: "new-co" },
     })
   ).toMatchObject({ status: 403 });
@@ -236,26 +203,21 @@ test("a token for several workspaces reaches exactly those", async () => {
   await createToken(alice, { name: "initech", workspaces: ["initech"] });
   expect(await names(auth)).toEqual(["acme", "sub", "two"]);
 
-  const tokens = await callApi(
-    tokensRoute,
+  const tokens = await sendApi(
     await sessionCookieFor(alice.userId),
     "GET",
     "/api/v1/me/tokens"
   );
 
   const ids = new Map(
-    v
-      .parse(
-        v.array(v.object({ id: v.string(), name: v.string() })),
-        tokens.body
-      )
-      .map(({ id, name }) => [name, id])
+    parse(
+      Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+      tokens.body
+    ).map(({ id, name }) => [name, id])
   );
 
   const revoke = async (name: string) =>
-    await callApi(tokenRoute, auth, "DELETE", "/", {
-      params: { tokenId: ids.get(name) ?? "" },
-    });
+    await sendApi(auth, "DELETE", `/api/v1/me/tokens/${ids.get(name) ?? ""}`);
 
   expect(await revoke("all")).toMatchObject({ status: 404 });
   expect(await revoke("initech")).toMatchObject({ status: 404 });
@@ -268,8 +230,7 @@ test("a token can only name workspaces its user belongs to", async () => {
   await createWorkspace(root, { name: "Hidden", slug: "hidden" });
 
   expect(
-    await callApi(
-      tokensRoute,
+    await sendApi(
       await sessionCookieFor(alice.userId),
       "POST",
       "/api/v1/me/tokens",
@@ -277,8 +238,7 @@ test("a token can only name workspaces its user belongs to", async () => {
     )
   ).toMatchObject({ body: { error: { code: "not_found" } }, status: 404 });
   expect(
-    await callApi(
-      tokensRoute,
+    await sendApi(
       await sessionCookieFor(alice.userId),
       "POST",
       "/api/v1/me/tokens",
@@ -297,19 +257,18 @@ test("deleting a workspace drops it from tokens and deletes the emptied ones", a
 
   await deleteWorkspace(root, "acme");
 
-  expect(await callApi(meRoute, scoped, "GET", "/api/v1/me")).toMatchObject({
+  expect(await sendApi(scoped, "GET", "/api/v1/me")).toMatchObject({
     status: 401,
   });
   expect(
-    await callApi(meRoute, `Bearer ${two.token}`, "GET", "/api/v1/me")
+    await sendApi(`Bearer ${two.token}`, "GET", "/api/v1/me")
   ).toMatchObject({ body: { workspaces: [{ slug: "globex" }] }, status: 200 });
-  expect(await callApi(meRoute, full, "GET", "/api/v1/me")).toMatchObject({
+  expect(await sendApi(full, "GET", "/api/v1/me")).toMatchObject({
     body: { workspaces: [{ slug: "globex" }] },
     status: 200,
   });
   expect(
-    await callApi(
-      tokensRoute,
+    await sendApi(
       await sessionCookieFor(alice.userId),
       "GET",
       "/api/v1/me/tokens"
@@ -324,6 +283,6 @@ test("deleting a workspace drops it from tokens and deletes the emptied ones", a
   await deleteWorkspace(root, "globex");
 
   expect(
-    await callApi(meRoute, `Bearer ${two.token}`, "GET", "/api/v1/me")
+    await sendApi(`Bearer ${two.token}`, "GET", "/api/v1/me")
   ).toMatchObject({ status: 401 });
 });

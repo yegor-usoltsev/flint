@@ -1,16 +1,29 @@
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
-export const Required = v.pipe(v.string(), v.nonEmpty());
+export const parse = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- It parses an API response or the environment.
+  input: unknown
+): S["Type"] => Schema.decodeUnknownSync(schema)(input);
 
-export const GiteaEnvSchema = v.object({
-  GITEA_ADMIN_PASSWORD: v.optional(Required),
-  GITEA_ADMIN_TOKEN: v.optional(Required),
-  GITEA_ADMIN_USER: v.optional(Required),
-  GITEA_URL: v.pipe(Required, v.url()),
+export const Required = Schema.String.pipe(Schema.check(Schema.isNonEmpty()));
+
+export const Url = Required.pipe(
+  Schema.check(
+    Schema.makeFilter((value: string) => URL.canParse(value), {
+      message: "must be a URL",
+    })
+  )
+);
+
+export const GiteaEnvSchema = Schema.Struct({
+  GITEA_ADMIN_PASSWORD: Schema.optional(Required),
+  GITEA_ADMIN_TOKEN: Schema.optional(Required),
+  GITEA_ADMIN_USER: Schema.optional(Required),
+  GITEA_URL: Url,
 });
 
-export const giteaClient = (env: v.InferOutput<typeof GiteaEnvSchema>) => {
+export const giteaClient = (env: typeof GiteaEnvSchema.Type) => {
   const basic = btoa(
     [env.GITEA_ADMIN_USER ?? "", env.GITEA_ADMIN_PASSWORD ?? ""].join(":")
   );
@@ -20,8 +33,8 @@ export const giteaClient = (env: v.InferOutput<typeof GiteaEnvSchema>) => {
       ? `Basic ${basic}`
       : `token ${env.GITEA_ADMIN_TOKEN}`;
 
-  return async <Schema extends v.GenericSchema>(
-    schema: Schema,
+  return async <S extends Schema.ConstraintDecoder<unknown>>(
+    schema: S,
     endpoint: string,
     init: RequestInit = {}
   ) => {
@@ -39,7 +52,7 @@ export const giteaClient = (env: v.InferOutput<typeof GiteaEnvSchema>) => {
       );
     }
 
-    return v.parse(
+    return parse(
       schema,
       response.status === 204 ? null : await response.json()
     );

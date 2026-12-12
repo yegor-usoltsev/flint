@@ -4,29 +4,33 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
+import type { FlintClient } from "../src/contract/client.ts";
 import { setChecklistItem } from "../src/lib/checklist.ts";
-import { changes, linkFile, workspaceOf, writeConfig } from "./client.ts";
+import {
+  changes,
+  fileForm,
+  linkFile,
+  workspaceOf,
+  writeConfig,
+} from "./client.ts";
 import type { Json } from "./client.ts";
 import { complete, createProgram, main } from "./program.ts";
 import { treeRows } from "./wiki.ts";
 
 type Answer = (request: Request) => Promise<Response> | Response;
 
-const FieldsSchema = v.partial(
-  v.object({
-    assigneeId: v.nullable(v.string()),
-    description: v.string(),
-    labelIds: v.array(v.string()),
-    priority: v.number(),
-    statusId: v.string(),
-    version: v.number(),
-  })
-);
+const FieldsSchema = Schema.Struct({
+  assigneeId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  description: Schema.optionalKey(Schema.String),
+  labelIds: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))),
+  priority: Schema.optionalKey(Schema.Number),
+  statusId: Schema.optionalKey(Schema.String),
+  version: Schema.optionalKey(Schema.Number),
+});
 
-type Fields = v.InferOutput<typeof FieldsSchema>;
+type Fields = typeof FieldsSchema.Type;
 
 let requests: string[] = [];
 let printed: string[] = [];
@@ -35,7 +39,7 @@ let errors: string[] = [];
 const stubApi = (answers: Record<string, Answer>) => {
   const fake = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    const route = `${request.method} ${new URL(request.url).pathname.replace("/api/v1", "")}`;
+    const route = `${request.method} ${decodeURIComponent(new URL(request.url).pathname).replace("/api/v1", "")}`;
 
     requests.push(`${route} ${await request.clone().text()}`.trim());
 
@@ -108,18 +112,41 @@ afterEach(() => {
   delete process.env["FLINT_URL"];
 });
 
-const issue = (key: string, fields: Fields = {}) => ({
+const bugId = "01a10000-0000-7000-8000-00000000000a";
+const docsId = "01a10000-0000-7000-8000-00000000000b";
+const todoId = "01a10000-0000-7000-8000-00000000000c";
+const aliceId = "01a10000-0000-7000-8000-00000000000d";
+const pageOneId = "01a10000-0000-7000-8000-00000000000e";
+
+const summary = (key: string, fields: Fields = {}) => ({
   assigneeId: null,
-  deletedAt: null,
-  description: "",
+  canceledAt: null,
+  checklistDone: 0,
+  checklistTotal: 0,
+  ciState: null,
+  completedAt: null,
+  createdAt: "2026-01-02T03:04:05.000Z",
+  creatorId: aliceId,
+  id: `id-${key}`,
   key,
-  labelIds: ["a"],
-  links: [],
+  labelIds: [bugId],
+  number: Number(key.split("-")[1]),
   priority: 0,
-  statusId: "s",
+  projectId: "p",
+  pullRequestState: null,
+  sortKey: "a0",
+  statusId: todoId,
   title: "T",
+  updatedAt: "2026-01-02T03:04:05.000Z",
   version: 5,
   ...fields,
+});
+
+const issue = (key: string, fields: Fields = {}) => ({
+  deletedAt: null,
+  description: "",
+  links: [],
+  ...summary(key, fields),
 });
 
 const reply =
@@ -127,21 +154,100 @@ const reply =
   () =>
     Response.json(body, { status });
 
+const userRef = (username: string) => ({
+  avatarUrl: "",
+  displayName: username,
+  id: username,
+  username,
+});
+
+const wikiPage = (
+  fields: {
+    body?: string;
+    id?: string;
+    path?: string;
+    revision?: number;
+    title?: string;
+  } = {}
+) => ({
+  body: "",
+  createdAt: "2026-01-01T00:00:00Z",
+  id: pageOneId,
+  kind: "page" as const,
+  path: "guides/old",
+  revision: 1,
+  sortKey: "a0",
+  title: "Old",
+  updatedAt: "2026-01-01T00:00:00Z",
+  updatedBy: userRef("alice"),
+  workspaceSlug: "acme",
+  ...fields,
+});
+
 const echo =
   (key: string): Answer =>
   async (request) =>
-    Response.json(issue(key, v.parse(FieldsSchema, await request.json())));
+    Response.json(
+      issue(key, Schema.decodeUnknownSync(FieldsSchema)(await request.json()))
+    );
 
-const project = reply({
-  key: "ENG",
-  statuses: [{ id: "s", name: "Todo" }],
-  workspaceSlug: "acme",
+const projectOf = (key: string, workspaceSlug = "acme") => ({
+  color: "blue",
+  icon: "box",
+  id: `id-${key}`,
+  key,
+  name: key,
+  statuses: [
+    {
+      category: "unstarted",
+      color: "gray",
+      id: todoId,
+      name: "Todo",
+      position: 0,
+    },
+  ],
+  workspaceSlug,
 });
 
+const project = reply(projectOf("ENG"));
+
 const labels = reply([
-  { id: "a", name: "Bug" },
-  { id: "b", name: "Docs" },
+  { color: "red", id: bugId, name: "Bug" },
+  { color: "blue", id: docsId, name: "Docs" },
 ]);
+
+const memberOf = (username: string, userId: string | null) => ({
+  avatarUrl: "",
+  displayName: username,
+  joinedAt: "2026-01-02T03:04:05.000Z",
+  pending: userId === null,
+  role: "member",
+  userId,
+  username,
+});
+
+const workspaceBody = (slug: string) => ({
+  color: "blue",
+  id: `id-${slug}`,
+  logoUrl: null,
+  name: slug,
+  role: "admin",
+  slug,
+});
+
+const meOf = (username: string) => ({
+  avatarUrl: "",
+  displayName: username,
+  email: `${username}@example.test`,
+  giteaUrl: "http://gitea.test",
+  id: aliceId,
+  isInstanceAdmin: false,
+  jev: false,
+  semanticSearch: false,
+  trashDays: 30,
+  username,
+  workspaces: [workspaceBody("acme")],
+});
 
 test.each([
   ["view", ["ENG-1"]],
@@ -158,14 +264,14 @@ test.each([
         "GET /issues/ENG-1": reply(issue("ENG-1")),
         "GET /projects/ENG": project,
         "GET /projects/ENG/issues": reply([
-          issue("ENG-1"),
-          issue("ENG-2", { assigneeId: "alice-id" }),
+          summary("ENG-1"),
+          summary("ENG-2", { assigneeId: aliceId }),
         ]),
         "GET /workspaces/acme/labels": labels,
         "GET /workspaces/acme/members": reply([
-          { userId: null, username: "vadim" },
-          { userId: null, username: "carol" },
-          { userId: "alice-id", username: "alice" },
+          memberOf("vadim", null),
+          memberOf("carol", null),
+          memberOf("alice", aliceId),
         ]),
       });
 
@@ -191,7 +297,7 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
     "GET /projects/ENG/issues": (request) => {
       query = new URL(request.url).search;
 
-      return Response.json([issue("ENG-3"), issue("ENG-4")], {
+      return Response.json([summary("ENG-3"), summary("ENG-4")], {
         headers: { "X-Total-Count": "5" },
       });
     },
@@ -201,10 +307,11 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
     await flint("issue", "list", "-p", "ENG", "--limit", "2", "--offset", "2")
   ).toBe(0);
   expect(query).toBe("?limit=2&offset=2");
-  expect(v.parse(v.array(v.unknown()), JSON.parse(printed[0] ?? ""))).toEqual([
-    issue("ENG-3"),
-    issue("ENG-4"),
-  ]);
+  expect(
+    Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(
+      JSON.parse(printed[0] ?? "")
+    )
+  ).toEqual([summary("ENG-3"), summary("ENG-4")]);
   expect(printed).toHaveLength(2);
   expect(errors).toEqual([
     "Showing 3-4 of 5 issues; pass --offset 4 for the next page or narrow the filters",
@@ -212,7 +319,7 @@ test("issue list keeps JSON on stdout and names the next page of a cut list", as
 
   stubApi({
     "GET /projects/ENG/issues": () =>
-      Response.json([issue("ENG-5")], { headers: { "X-Total-Count": "5" } }),
+      Response.json([summary("ENG-5")], { headers: { "X-Total-Count": "5" } }),
   });
 
   expect(await flint("issue", "list", "-p", "ENG", "--offset", "4")).toBe(0);
@@ -310,7 +417,7 @@ test("login reads the token from stdin, so it never appears in argv", async () =
     "GET /me": (request) => {
       tokens.push(request.headers.get("authorization"));
 
-      return Response.json({ username: "alice" });
+      return Response.json(meOf("alice"));
     },
   });
 
@@ -353,7 +460,7 @@ test("login refuses http:// on another host than localhost unless --insecure", a
     "GET /me": (request) => {
       hosts.push(new URL(request.url).host);
 
-      return Response.json({ username: "alice" });
+      return Response.json(meOf("alice"));
     },
   });
 
@@ -405,18 +512,24 @@ test("adding and removing labels sends only the change, so a concurrent label su
     )
   ).toBe(0);
   expect(requests.at(-1)).toBe(
-    'PATCH /issues/ENG-1 {"addLabelIds":["b"],"removeLabelIds":["a"]}'
+    `PATCH /issues/ENG-1 {"addLabelIds":["${docsId}"],"removeLabelIds":["${bugId}"]}`
   );
 
   expect(await flint("issue", "update", "ENG-1", "--label", "Docs")).toBe(0);
-  expect(requests.at(-1)).toBe('PATCH /issues/ENG-1 {"labelIds":["b"]}');
+  expect(requests.at(-1)).toBe(
+    `PATCH /issues/ENG-1 {"labelIds":["${docsId}"]}`
+  );
 });
 
 test("move places a project or label after another one or first", async () => {
   stubApi({
     "GET /workspaces/acme/labels": labels,
-    "PATCH /labels/b": reply({ id: "b", name: "Docs" }),
-    "PATCH /projects/OPS": reply({ key: "OPS" }),
+    [`PATCH /labels/${docsId}`]: reply({
+      color: "blue",
+      id: docsId,
+      name: "Docs",
+    }),
+    "PATCH /projects/OPS": reply(projectOf("OPS")),
   });
 
   expect(await flint("project", "move", "OPS", "--after", "ENG")).toBe(0);
@@ -424,11 +537,11 @@ test("move places a project or label after another one or first", async () => {
   expect(await flint("project", "move", "OPS", "--first")).toBe(0);
   expect(requests.at(-1)).toBe('PATCH /projects/OPS {"after":null}');
   expect(await flint("label", "move", "docs", "-w", "acme", "--first")).toBe(0);
-  expect(requests.at(-1)).toBe('PATCH /labels/b {"after":null}');
+  expect(requests.at(-1)).toBe(`PATCH /labels/${docsId} {"after":null}`);
   expect(
     await flint("label", "move", "Docs", "-w", "acme", "--after", "bug")
   ).toBe(0);
-  expect(requests.at(-1)).toBe('PATCH /labels/b {"after":"a"}');
+  expect(requests.at(-1)).toBe(`PATCH /labels/${docsId} {"after":"${bugId}"}`);
 });
 
 test("an unknown label name lists the workspace's labels", async () => {
@@ -468,8 +581,8 @@ test("a bulk update changes every issue and reports the ones that failed", async
     )
   ).toBe(0);
   expect(JSON.parse(printed.join(""))).toMatchObject([
-    { key: "ENG-1", priority: 2, statusId: "s" },
-    { key: "ENG-2", priority: 2, statusId: "s" },
+    { key: "ENG-1", priority: 2, statusId: todoId },
+    { key: "ENG-2", priority: 2, statusId: todoId },
   ]);
 
   expect(
@@ -530,7 +643,7 @@ test("text from the server cannot steer the terminal", async () => {
     "GET /projects/ENG": project,
     "GET /workspaces/acme/labels": labels,
     "GET /workspaces/acme/members": reply([]),
-    "GET /workspaces/acme/wiki/guides/old": reply({ body, id: "p1" }),
+    "GET /workspaces/acme/wiki/guides/old": reply(wikiPage({ body })),
   });
 
   const { argv } = process;
@@ -638,7 +751,7 @@ test("usage errors explain the likely mistake", async () => {
 test("workspace view and attachment list take the slug and key as arguments", async () => {
   stubApi({
     "GET /issues/ENG-1/attachments": reply([]),
-    "GET /workspaces/acme": reply({ slug: "acme" }),
+    "GET /workspaces/acme": reply(workspaceBody("acme")),
   });
 
   expect(await flint("workspace", "view", "acme")).toBe(0);
@@ -666,7 +779,7 @@ test("an explicit project picks its workspace over the link file; a contradictin
   const cwd = process.cwd();
 
   stubApi({
-    "GET /projects/OPS": reply({ key: "OPS", workspaceSlug: "globex" }),
+    "GET /projects/OPS": reply(projectOf("OPS", "globex")),
   });
   await Bun.write(
     path.join(directory, linkFile),
@@ -740,22 +853,37 @@ test("the wiki tree nests children under parents in sibling order", () => {
   ]);
 });
 
-test("an update body with a field its endpoint does not know fails the compile", () => {
-  const body: unknown = changes("PATCH /labels/:labelId", {
+const rename = (client: FlintClient) =>
+  client.labels.update({
+    params: { labelId: "x" },
     // @ts-expect-error -- UpdateLabelSchema has `name`, not `title`.
-    title: "Renamed",
+    payload: { title: "Renamed" },
   });
 
-  expect(body).toEqual({ title: "Renamed" });
-  expect(() => changes("PATCH /labels/:labelId", {})).toThrow(
-    "Pass something to change"
-  );
+const renameWithColor = (color?: string) => changes({ color, name: "Renamed" });
+
+test("an update body with a field its endpoint does not know fails the compile", () => {
+  const body: unknown = renameWithColor();
+
+  expect(rename).toBeFunction();
+  expect(body).toEqual({ name: "Renamed" });
+  expect(() => changes({})).toThrow("Pass something to change");
 });
 
 const attachment = (id: string) => ({
   contentType: "text/plain",
+  createdAt: "2026-01-01T00:00:00.000Z",
   filename: `${id}.txt`,
   id,
+  issueId: null,
+  pageId: null,
+  size: 1,
+  uploader: {
+    avatarUrl: "",
+    displayName: "Alice",
+    id: "01a10000-0000-7000-8000-0000000000a1",
+    username: "alice",
+  },
   url: `/files/${id}`,
 });
 
@@ -811,12 +939,8 @@ test("uploads check every path first and a failure lists the finished uploads", 
   });
 });
 
-const moved = (revision: number) => ({
-  id: "p1",
-  path: "guides/moved",
-  revision,
-  workspaceSlug: "acme",
-});
+const moved = (revision: number) =>
+  wikiPage({ path: "guides/moved", revision });
 
 test("wiki attach --inline appends to the page by id, wherever it moved", async () => {
   await withFiles(async (directory) => {
@@ -824,12 +948,12 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
     let patches = 0;
 
     stubApi({
-      "GET /wiki/p1": () => {
+      [`GET /wiki/${pageOneId}`]: () => {
         reads += 1;
 
         return Response.json(moved(reads + 1));
       },
-      "GET /workspaces/acme/wiki/guides/old": reply({ id: "p1" }),
+      "GET /workspaces/acme/wiki/guides/old": reply(wikiPage()),
       "PATCH /workspaces/acme/wiki/guides/moved": () => {
         patches += 1;
 
@@ -840,7 +964,7 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
             )
           : Response.json(moved(4));
       },
-      "POST /wiki/p1/attachments": reply(attachment("one"), 201),
+      [`POST /wiki/${pageOneId}/attachments`]: reply(attachment("one"), 201),
     });
 
     expect(
@@ -855,8 +979,8 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
       )
     ).toBe(0);
     expect(requests.filter((line) => line.startsWith("PATCH"))).toEqual([
-      'PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":2,"id":"p1"}',
-      'PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":3,"id":"p1"}',
+      `PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":2,"id":"${pageOneId}"}`,
+      `PATCH /workspaces/acme/wiki/guides/moved {"append":"\\n[one.txt](/files/one)\\n","baseRevision":3,"id":"${pageOneId}"}`,
     ]);
     expect(JSON.parse(printed.join(""))).toMatchObject({
       attachments: [attachment("one")],
@@ -868,31 +992,15 @@ test("wiki attach --inline appends to the page by id, wherever it moved", async 
 test("issue attach --inline embeds images, video and audio as the editor does", async () => {
   await withFiles(async (directory) => {
     const uploaded = [
-      {
-        contentType: "image/webp",
-        filename: "shot.webp",
-        id: "i",
-        url: "/files/i",
-      },
-      {
-        contentType: "video/webm",
-        filename: "rec.webm",
-        id: "v",
-        url: "/files/v",
-      },
-      {
-        contentType: "audio/ogg",
-        filename: "voice.ogg",
-        id: "a",
-        url: "/files/a",
-      },
-      {
-        contentType: "text/plain",
-        filename: "a.txt",
-        id: "t",
-        url: "/files/t",
-      },
-    ];
+      { contentType: "image/webp", filename: "shot.webp", id: "i" },
+      { contentType: "video/webm", filename: "rec.webm", id: "v" },
+      { contentType: "audio/ogg", filename: "voice.ogg", id: "a" },
+      { contentType: "text/plain", filename: "a.txt", id: "t" },
+    ].map((file) => ({
+      ...attachment(file.id),
+      ...file,
+      url: `/files/${file.id}`,
+    }));
 
     let uploads = 0;
 
@@ -931,11 +1039,11 @@ test("a network failure during uploads still lists the finished uploads", async 
     let uploads = 0;
 
     stubApi({
-      "GET /workspaces/acme/wiki/guides/old": reply({ id: "p1" }),
+      "GET /workspaces/acme/wiki/guides/old": reply(wikiPage()),
       "PATCH /workspaces/acme/wiki/guides/moved": () => {
         throw new TypeError("fetch failed");
       },
-      "GET /wiki/p1": reply(moved(2)),
+      [`GET /wiki/${pageOneId}`]: reply(moved(2)),
       "POST /issues/ENG-1/attachments": () => {
         uploads += 1;
 
@@ -945,7 +1053,7 @@ test("a network failure during uploads still lists the finished uploads", async 
 
         return Response.json(attachment("one"), { status: 201 });
       },
-      "POST /wiki/p1/attachments": reply(attachment("one"), 201),
+      [`POST /wiki/${pageOneId}/attachments`]: reply(attachment("one"), 201),
     });
 
     const a = path.join(directory, "a.txt");
@@ -970,8 +1078,8 @@ test("a network failure during uploads still lists the finished uploads", async 
 test("a failed wiki append still reports the uploaded attachments", async () => {
   await withFiles(async (directory) => {
     stubApi({
-      "GET /workspaces/acme/wiki/guides/old": reply({ id: "p1" }),
-      "POST /wiki/p1/attachments": reply(attachment("one"), 201),
+      "GET /workspaces/acme/wiki/guides/old": reply(wikiPage()),
+      [`POST /wiki/${pageOneId}/attachments`]: reply(attachment("one"), 201),
     });
 
     expect(
@@ -1070,7 +1178,7 @@ test("attachment download keeps media names and wraps every other name in flint-
 
 test("removing a workspace logo needs --yes outside a terminal", async () => {
   stubApi({
-    "DELETE /workspaces/acme/logo": () => new Response(null, { status: 204 }),
+    "DELETE /workspaces/acme/logo": reply(workspaceBody("acme")),
   });
 
   expect(await flint("workspace", "logo", "-w", "acme", "--remove")).toBe(2);
@@ -1132,7 +1240,7 @@ test("trash commands tell an issue key from a page id and list both kinds", asyn
       issues: [
         {
           deletedAt: at,
-          deletedBy: { username: "alice" },
+          deletedBy: userRef("alice"),
           id: "i",
           key: "ENG-3",
           projectId: "p",
@@ -1154,7 +1262,7 @@ test("trash commands tell an issue key from a page id and list both kinds", asyn
       ],
     }),
     "POST /issues/ENG-3/restore": reply(issue("ENG-3")),
-    [`POST /wiki/${pageId}/restore`]: reply({ path: "guides" }),
+    [`POST /wiki/${pageId}/restore`]: reply(wikiPage({ path: "guides" })),
   });
 
   const { argv } = process;
@@ -1196,23 +1304,28 @@ test("trash commands tell an issue key from a page id and list both kinds", asyn
 });
 
 test("wiki commands normalize the path, act on the page id and pass a conflict through", async () => {
-  const setup = {
+  const setup = wikiPage({
     body: "old",
-    id: "p1",
     path: "guides/setup",
     revision: 3,
     title: "Setup",
-  };
+  });
 
   const conflict = {
-    current: setup,
-    error: { code: "conflict", message: "The page changed since revision 2" },
+    error: {
+      code: "conflict",
+      current: setup,
+      message: "The page changed since revision 2",
+    },
   };
 
   stubApi({
     "GET /workspaces/acme/wiki/guides/setup": reply(setup),
-    "POST /wiki/p1/move": reply({ ...setup, path: "howto" }),
-    "POST /wiki/p1/revisions/2/restore": reply({ ...setup, revision: 4 }),
+    [`POST /wiki/${pageOneId}/move`]: reply({ ...setup, path: "howto" }),
+    [`POST /wiki/${pageOneId}/revisions/2/restore`]: reply({
+      ...setup,
+      revision: 4,
+    }),
     "PUT /workspaces/acme/wiki/guides/setup": reply(conflict, 409),
   });
 
@@ -1239,12 +1352,41 @@ test("wiki commands normalize the path, act on the page id and pass a conflict t
   expect(requests).toEqual([
     'PUT /workspaces/acme/wiki/guides/setup {"baseRevision":2,"body":"new"}',
     "GET /workspaces/acme/wiki/guides/setup",
-    'POST /wiki/p1/move {"path":"howto"}',
+    `POST /wiki/${pageOneId}/move {"path":"howto"}`,
     "GET /workspaces/acme/wiki/guides/setup",
-    "POST /wiki/p1/revisions/2/restore",
+    `POST /wiki/${pageOneId}/revisions/2/restore`,
   ]);
   expect(
     await flint("wiki", "restore", "guides/setup", "two", "-w", "acme")
   ).toBe(2);
   expect(requests).toHaveLength(5);
+});
+
+test("an uploaded file carries the media type of its extension, as Node would not infer it", async () => {
+  await withFiles(async (directory) => {
+    const types = new Map<string, string>();
+
+    for (const name of ["shot.PNG", "rec.webm", "voice.ogg", "notes.txt"]) {
+      const target = path.join(directory, name);
+
+      // oxlint-disable-next-line no-await-in-loop -- Each file is written and read on its own.
+      await Bun.write(target, "x");
+
+      // oxlint-disable-next-line no-await-in-loop -- Each file is written and read on its own.
+      const form = await fileForm(target);
+      const file = form.get("file");
+
+      types.set(
+        name,
+        file instanceof File ? (file.type.split(";")[0] ?? "") : "none"
+      );
+    }
+
+    expect(Object.fromEntries(types)).toEqual({
+      "notes.txt": "text/plain",
+      "rec.webm": "video/webm",
+      "shot.PNG": "image/png",
+      "voice.ogg": "audio/ogg",
+    });
+  });
 });

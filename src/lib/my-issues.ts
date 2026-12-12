@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { api, useMe } from "~/lib/api";
+import { useMe } from "~/lib/api";
 import type { IssueSummary, ProjectDetail, Status } from "~/lib/api-types";
 import { byClosed, isClosedStatus, matches } from "~/lib/issue-view";
 import type { MineSearch } from "~/lib/issue-view";
@@ -14,6 +14,7 @@ import {
   assignedIssuesQuery,
   projectQuery,
   projectsQuery,
+  listWorkspaceIssues,
 } from "~/lib/queries";
 
 const closedPage = 50;
@@ -24,14 +25,12 @@ export const closedMineQuery = (slug: string) =>
       last.length < closedPage ? undefined : pages.length * closedPage,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
-      await api<IssueSummary[]>(
-        `/workspaces/${slug}/issues?${new URLSearchParams([
-          ["assignee", "me"],
-          ["closed", "true"],
-          ["limit", String(closedPage)],
-          ["offset", String(pageParam)],
-        ]).toString()}`
-      ),
+      await listWorkspaceIssues(slug, {
+        assignee: ["me"],
+        closed: true,
+        limit: closedPage,
+        offset: pageParam,
+      }),
     queryKey: ["issues", "workspace", slug, "closed", "mine"],
   });
 

@@ -69,13 +69,24 @@ export default defineConfig(({ mode }) => ({
   define: { "process.env.FLINT_COMMIT": JSON.stringify(commit()) },
   plugins: [
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      importProtection: {
+        client: { files: ["**/src/server/**"] },
+      },
+    }),
     nitro({
       compressPublicAssets: { brotli: true, gzip: true },
+      errorHandler: "./src/server/routes/api-error.ts",
       plugins: [
+        "./src/server/plugins/runtime.ts",
         "./src/server/plugins/security-headers.ts",
-        "./src/server/plugins/storage-sweep.ts",
-        "./src/server/plugins/trash.ts",
+      ],
+      handlers: [
+        {
+          handler: "./src/server/routes/entry.ts",
+          middleware: true,
+          route: "/**",
+        },
       ],
       preset: "bun",
       routeRules: {
@@ -107,7 +118,8 @@ export default defineConfig(({ mode }) => ({
     allowedHosts: [
       "host-relay",
       new URL(
-        loadEnv(mode, process.cwd(), "")["APP_URL"] ?? "http://localhost:4700"
+        loadEnv(mode, process.cwd(), "")["FLINT_APP_URL"] ??
+          "http://localhost:4700"
       ).hostname,
     ],
     host: true,

@@ -12,10 +12,15 @@ import {
   SuggestionList,
   useSuggestionMenu,
 } from "~/components/suggestion-menu";
-import { request } from "~/lib/api";
+import { maxIssueLimit } from "~/contract/issues";
 import type { IssueSummary, Status, WikiPageSummary } from "~/lib/api-types";
-import { maxIssueLimit } from "~/lib/endpoints";
-import { issuesQuery, projectQuery, projectsQuery } from "~/lib/queries";
+import { suggestionPosition } from "~/lib/fit-menu";
+import {
+  issuesQuery,
+  listWorkspaceIssues,
+  projectQuery,
+  projectsQuery,
+} from "~/lib/queries";
 import { allowedPrefixes, allowTrigger } from "~/lib/suggestion-trigger";
 import { useWorkspace } from "~/lib/use-workspace";
 import { wikiPagesQuery, workspaceWiki } from "~/lib/wiki";
@@ -99,6 +104,7 @@ const MentionCommands = Extension.create<{
         editor: this.editor,
         items: async ({ query }) => await items(query.trim().toLowerCase()),
         pluginKey: new PluginKey("mention"),
+        ...suggestionPosition,
         render,
       }),
     ];
@@ -162,9 +168,9 @@ export const useMentionMenu = () => {
 
     const found =
       needle.trim() !== "" && lists.some((list) => list.length >= maxIssueLimit)
-        ? await request("GET /workspaces/:slug/issues", {
-            params: { slug: current.slug },
-            query: { limit: limit * 4, q: needle.trim() },
+        ? await listWorkspaceIssues(current.slug, {
+            limit: limit * 4,
+            q: needle.trim(),
           }).catch(() => [])
         : [];
 

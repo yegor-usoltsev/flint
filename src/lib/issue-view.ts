@@ -1,41 +1,45 @@
+import { Schema } from "effect";
 import { generateKeyBetween } from "fractional-indexing";
 import { useSyncExternalStore } from "react";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
 import type { IssueSummary, Status } from "~/lib/api-types";
+import { lenient } from "~/lib/lenient";
 
-const Ids = v.fallback(v.optional(v.array(v.string())), undefined);
+const Ids = lenient(Schema.mutable(Schema.Array(Schema.String)));
 
-export const IssueSearchSchema = v.object({
+const Closed = lenient(Schema.Boolean);
+
+const Priorities = lenient(
+  Schema.mutable(Schema.Array(Schema.Literals([0, 1, 2, 3, 4])))
+);
+
+export const IssueSearchStruct = Schema.Struct({
   assignee: Ids,
-  closed: v.fallback(v.optional(v.boolean()), undefined),
+  closed: Closed,
   label: Ids,
-  order: v.fallback(
-    v.optional(v.picklist(["manual", "priority", "updated"])),
-    undefined
-  ),
-  priority: v.fallback(
-    v.optional(v.array(v.picklist([0, 1, 2, 3, 4]))),
-    undefined
-  ),
+  order: lenient(Schema.Literals(["manual", "priority", "updated"])),
+  priority: Priorities,
   status: Ids,
 });
 
-export type IssueSearch = v.InferOutput<typeof IssueSearchSchema>;
+export const IssueSearchSchema = Schema.toStandardSchemaV1(IssueSearchStruct);
+
+export type IssueSearch = typeof IssueSearchStruct.Type;
 
 export type Order = NonNullable<IssueSearch["order"]>;
 
-export const MineSearchSchema = v.object({
-  closed: IssueSearchSchema.entries.closed,
+const MineSearchStruct = Schema.Struct({
+  closed: Closed,
   label: Ids,
-  order: v.fallback(v.optional(v.picklist(["updated"])), undefined),
-  priority: IssueSearchSchema.entries.priority,
+  order: lenient(Schema.Literals(["updated"])),
+  priority: Priorities,
   project: Ids,
   status: Ids,
 });
 
-export type MineSearch = v.InferOutput<typeof MineSearchSchema>;
+export const MineSearchSchema = Schema.toStandardSchemaV1(MineSearchStruct);
+
+export type MineSearch = typeof MineSearchStruct.Type;
 
 export type FilterKey =
   | "assignee"

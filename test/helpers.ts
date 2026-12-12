@@ -1,13 +1,18 @@
 import { spyOn } from "bun:test";
 
-import { db } from "~/server/db.server";
-import { createSession } from "~/server/sessions.server";
-import { signIn } from "~/server/users.server";
+import { createSession } from "~/server/auth/sessions";
+import { signIn } from "~/server/auth/users";
+import { handleServer } from "~/server/http/server";
+
+import { db } from "./db";
+import { runTest } from "./runtime";
+import { drainDeletions } from "./s3";
 
 const giteaIds = new Map<string, number>();
 
 export const resetDatabase = async () => {
   giteaIds.clear();
+  await drainDeletions();
 
   const tables = await db<{ tablename: string }[]>`
     select tablename from pg_tables
@@ -52,75 +57,60 @@ export const stubGiteaUsers = () =>
   );
 
 export const createUser = async (username: string) =>
-  await signIn({
-    avatarUrl: "",
-    email: `${username}@example.test`,
-    giteaId: String(addGiteaUser(username)),
-    name: username,
-    username,
-  });
-
-export const sessionCookieFor = async (userId: string) => {
-  const cookie = await createSession(userId);
-
-  return cookie.split(";")[0] ?? "";
-};
-
-type Handler = (context: {
-  params: Record<string, string>;
-  request: Request;
-}) => Response | Promise<Response>;
-
-interface ServerRoute {
-  options: { server?: { handlers?: object } };
-}
-
-export const callRoute = async (
-  route: ServerRoute,
-  request: Request,
-  params: Record<string, string> = {}
-) => {
-  const handlers = new Map<string, Handler>(
-    Object.entries(route.options.server?.handlers ?? {})
+  await runTest(
+    signIn({
+      avatarUrl: "",
+      email: `${username}@example.test`,
+      giteaId: String(addGiteaUser(username)),
+      name: username,
+      username,
+    })
   );
 
-  const handler = handlers.get(request.method) ?? handlers.get("ANY");
+export const sessionCookieFor = async (userId: string) => {
+  const cookie = await runTest(createSession(userId));
 
-  if (handler === undefined) {
-    throw new Error(`No ${request.method} handler`);
-  }
-
-  return await handler({ params, request });
+  return cookie.split(";")[0] ?? "";
 };
 
 export const appRequest = (path: string, init: RequestInit = {}) =>
   new Request(new URL(path, "http://flint.test"), init);
 
-export const callApi = async (
-  route: ServerRoute,
-  auth: string,
-  method: string,
-  path: string,
-  { body, params }: { body?: object; params?: Record<string, string> } = {}
-) => {
-  const headers = new Headers(
+export const fetchApi = async (request: Request) => {
+  const response = await handleServer(request);
+
+  if (response === undefined) {
+    throw new Error(`No server route for ${request.url}`);
+  }
+
+  return response;
+};
+
+const authHeaders = (auth: string) =>
+  new Headers(
     auth.startsWith("Bearer ")
       ? { authorization: auth }
       : { cookie: auth, "sec-fetch-site": "same-origin" }
   );
 
+export const sendApi = async (
+  auth: string,
+  method: string,
+  path: string,
+  { body }: { body?: object; params?: Record<string, string> } = {}
+) => {
+  const headers = authHeaders(auth);
+
   if (body !== undefined) {
     headers.set("content-type", "application/json");
   }
 
-  const response = await callRoute(
-    route,
+  const response = await fetchApi(
     appRequest(path, {
       body: body === undefined ? null : JSON.stringify(body),
       headers,
       method,
-    }),
-    params
+    })
   );
 
   const json: unknown =

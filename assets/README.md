@@ -7,7 +7,7 @@ read -rs TINIFY_API_KEY && export TINIFY_API_KEY
 bun scripts/dev/export-brand.ts
 ```
 
-The main README shows `screenshots/`. The image ships them too, because the Getting started page of a workspace created with demo data reads them from `assets/screenshots` in the server's working directory.
+The main README shows `screenshots/board.webp` and `screenshots/issue.webp`. The image ships all four, because the Getting started page of a workspace created with demo data reads them from `assets/screenshots` in the server's working directory.
 
 To retake the screenshots, run Flint with `bun run demo` data (a worktree can use its own database, see [docs/development.md](../docs/development.md#worktrees)) and sign `agent-browser` in as `alice` at `set viewport 1440 900 2` and `set media dark`. Capture PNGs of the Engineering project in board layout (`board`), the Cmd+K menu searching `checkout` over the list layout (`search`), the full page of ENG-5 while a second session as `bob` has it open (`issue`) and `engineering/architecture` with its wiki folder expanded (`wiki`); blur the focused element and keep the pointer off the page. Convert each PNG once with Tinify, which keeps the 2880 × 1800 size:
 

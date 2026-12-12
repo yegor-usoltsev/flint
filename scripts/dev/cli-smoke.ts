@@ -3,14 +3,17 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Option, Schema } from "effect";
 
-import { db } from "~/server/db.server";
-import { env } from "~/server/env.server";
-import { createToken, revokeToken } from "~/server/tokens.server";
+import { shutdown } from "~/server/runtime";
 
-const url = process.env["FLINT_URL"] ?? env.APP_URL;
+import { config } from "../../test/config";
+import { db } from "../../test/db";
+import { createToken, revokeToken } from "../../test/promises";
+import { looseStruct } from "../../test/schema";
+import { parse } from "../gitea-client";
+
+const url = process.env["FLINT_URL"] ?? config.appUrl;
 const binary = process.env["FLINT_BIN"] ?? "";
 
 const command =
@@ -66,13 +69,16 @@ const flint = (args: string[], stdin?: string) => {
   });
 
   const stdout = result.stdout.toString();
-  const json = v.safeParse(v.pipe(v.string(), v.parseJson()), stdout).output;
+
+  const json = Option.getOrUndefined(
+    Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(stdout)
+  );
 
   return { code: result.exitCode, json, stdout };
 };
 
-const ok = <Schema extends v.GenericSchema>(
-  schema: Schema,
+const ok = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
   args: string[],
   stdin?: string
 ) => {
@@ -80,16 +86,16 @@ const ok = <Schema extends v.GenericSchema>(
 
   assert.equal(result.code, 0, `flint ${args.join(" ")}: ${result.stdout}`);
 
-  return v.parse(schema, result.json);
+  return parse(schema, result.json);
 };
 
-const ErrorSchema = v.object({
-  error: v.looseObject({
-    code: v.string(),
-    current: v.optional(
-      v.looseObject({
-        revision: v.optional(v.number()),
-        version: v.optional(v.number()),
+const ErrorSchema = Schema.Struct({
+  error: looseStruct({
+    code: Schema.String,
+    current: Schema.optional(
+      looseStruct({
+        revision: Schema.optional(Schema.Number),
+        version: Schema.optional(Schema.Number),
       })
     ),
   }),
@@ -100,51 +106,53 @@ const failure = (args: string[], code = 1) => {
 
   assert.equal(result.code, code, `flint ${args.join(" ")}: ${result.stdout}`);
 
-  return v.parse(v.looseObject(ErrorSchema.entries), result.json).error;
+  return parse(looseStruct(ErrorSchema.fields), result.json).error;
 };
 
-const IssueSchema = v.looseObject({
-  assigneeId: v.nullable(v.string()),
-  checklistDone: v.number(),
-  checklistTotal: v.number(),
-  deletedAt: v.nullable(v.string()),
-  description: v.string(),
-  id: v.string(),
-  key: v.string(),
-  labelIds: v.array(v.string()),
-  links: v.array(v.unknown()),
-  priority: v.number(),
-  projectId: v.string(),
-  statusId: v.string(),
-  title: v.string(),
-  version: v.number(),
+const IssueSchema = looseStruct({
+  assigneeId: Schema.NullOr(Schema.String),
+  checklistDone: Schema.Number,
+  checklistTotal: Schema.Number,
+  deletedAt: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  id: Schema.String,
+  key: Schema.String,
+  labelIds: Schema.Array(Schema.String),
+  links: Schema.Array(Schema.Unknown),
+  priority: Schema.Number,
+  projectId: Schema.String,
+  statusId: Schema.String,
+  title: Schema.String,
+  version: Schema.Number,
 });
 
-const PageSchema = v.looseObject({
-  body: v.string(),
-  id: v.string(),
-  kind: v.string(),
-  path: v.string(),
-  revision: v.number(),
+const PageSchema = looseStruct({
+  body: Schema.String,
+  id: Schema.String,
+  kind: Schema.String,
+  path: Schema.String,
+  revision: Schema.Number,
 });
 
-const AnySchema = v.unknown();
-const ListSchema = v.array(v.looseObject({ key: v.string() }));
-const IdSchema = v.looseObject({ id: v.string() });
+const AnySchema = Schema.Unknown;
+const ListSchema = Schema.Array(looseStruct({ key: Schema.String }));
+const IdSchema = looseStruct({ id: Schema.String });
 
-const ProjectSchema = v.looseObject({
-  key: v.string(),
-  statuses: v.array(v.looseObject({ id: v.string(), name: v.string() })),
+const ProjectSchema = looseStruct({
+  key: Schema.String,
+  statuses: Schema.Array(
+    looseStruct({ id: Schema.String, name: Schema.String })
+  ),
 });
 
-const NamedSchema = v.array(
-  v.looseObject({ id: v.string(), name: v.string() })
+const NamedSchema = Schema.Array(
+  looseStruct({ id: Schema.String, name: Schema.String })
 );
 
-const EventSchema = v.object({
-  entity: v.string(),
-  id: v.string(),
-  projectId: v.nullable(v.string()),
+const EventSchema = Schema.Struct({
+  entity: Schema.String,
+  id: Schema.String,
+  projectId: Schema.NullOr(Schema.String),
 });
 
 const readEvents = async (signal: AbortSignal) => {
@@ -238,7 +246,7 @@ const issueFlows = async () => {
 
   clearTimeout(deadline);
 
-  assert.deepEqual(v.parse(EventSchema, JSON.parse(event.slice(6))), {
+  assert.deepEqual(parse(EventSchema, JSON.parse(event.slice(6))), {
     entity: "issue",
     id: issue.id,
     projectId: issue.projectId,
@@ -311,7 +319,7 @@ const issueFlows = async () => {
 
   const second = ok(IssueSchema, ["issue", "create", "-t", `CLI bulk ${run}`]);
 
-  const bulk = ok(v.array(IssueSchema), [
+  const bulk = ok(Schema.Array(IssueSchema), [
     "issue",
     "update",
     issue.key,
@@ -361,7 +369,9 @@ const issueFlows = async () => {
   );
 
   const view = ok(
-    v.looseObject({ comments: v.array(v.looseObject({ body: v.string() })) }),
+    looseStruct({
+      comments: Schema.Array(looseStruct({ body: Schema.String })),
+    }),
     ["issue", "view", issue.key, "--comments"]
   );
 
@@ -372,7 +382,7 @@ const issueFlows = async () => {
   assert.equal(failure(["comment", "delete", comment.id], 2).code, "usage");
   ok(AnySchema, ["comment", "delete", comment.id, "--yes"]);
   assert.deepEqual(
-    ok(v.array(v.unknown()), ["comment", "list", issue.key]),
+    ok(Schema.Array(Schema.Unknown), ["comment", "list", issue.key]),
     []
   );
 
@@ -381,8 +391,10 @@ const issueFlows = async () => {
   await writeFile(attachment, `attached ${run}`);
 
   const attached = ok(
-    v.object({
-      attachments: v.array(v.looseObject({ id: v.string(), url: v.string() })),
+    Schema.Struct({
+      attachments: Schema.Array(
+        looseStruct({ id: Schema.String, url: Schema.String })
+      ),
       issue: IssueSchema,
     }),
     ["issue", "attach", issue.key, attachment, "--inline"]
@@ -400,14 +412,22 @@ const issueFlows = async () => {
   ok(AnySchema, ["attachment", "download", file.id, "-o", downloaded]);
   assert.equal(await readFile(downloaded, "utf-8"), `attached ${run}`);
   assert.deepEqual(
-    ok(v.array(IdSchema), ["attachment", "list", "--issue", issue.key]).map(
-      ({ id }) => id
-    ),
+    ok(Schema.Array(IdSchema), [
+      "attachment",
+      "list",
+      "--issue",
+      issue.key,
+    ]).map(({ id }) => id),
     [file.id]
   );
   ok(AnySchema, ["attachment", "delete", file.id, "--yes"]);
   assert.deepEqual(
-    ok(v.array(v.unknown()), ["attachment", "list", "--issue", issue.key]),
+    ok(Schema.Array(Schema.Unknown), [
+      "attachment",
+      "list",
+      "--issue",
+      issue.key,
+    ]),
     []
   );
 
@@ -428,10 +448,10 @@ const issueFlows = async () => {
   );
   assert.ok(
     ok(
-      v.object({
+      Schema.Struct({
         issues: ListSchema,
-        pages: v.array(v.unknown()),
-        semantic: v.boolean(),
+        pages: Schema.Array(Schema.Unknown),
+        semantic: Schema.Boolean,
       }),
       ["search", issue.key]
     ).issues[0]?.key === issue.key
@@ -441,7 +461,7 @@ const issueFlows = async () => {
     `alice/${issue.key}-cli-smoke-${run}`
   );
   assert.ok(
-    ok(v.array(v.looseObject({ kind: v.string() })), [
+    ok(Schema.Array(looseStruct({ kind: Schema.String })), [
       "issue",
       "activity",
       issue.key,
@@ -458,7 +478,7 @@ const issueFlows = async () => {
     3
   );
 
-  const deleted = ok(v.array(IssueSchema), [
+  const deleted = ok(Schema.Array(IssueSchema), [
     "issue",
     "delete",
     issue.key,
@@ -480,9 +500,9 @@ const issueFlows = async () => {
   return [issue.key, second.key];
 };
 
-const TrashSchema = v.looseObject({
-  issues: v.array(v.looseObject({ key: v.string() })),
-  pages: v.array(v.looseObject({ id: v.string() })),
+const TrashSchema = looseStruct({
+  issues: Schema.Array(looseStruct({ key: Schema.String })),
+  pages: Schema.Array(looseStruct({ id: Schema.String })),
 });
 
 const wikiFlows = async () => {
@@ -532,7 +552,9 @@ const wikiFlows = async () => {
   ]);
 
   const [latest] = ok(
-    v.array(v.looseObject({ revision: v.number(), viaApi: v.boolean() })),
+    Schema.Array(
+      looseStruct({ revision: Schema.Number, viaApi: Schema.Boolean })
+    ),
     ["wiki", "history", page]
   );
 
@@ -555,8 +577,8 @@ const wikiFlows = async () => {
   await writePng(picture, 2);
 
   const pictured = ok(
-    v.object({
-      attachments: v.array(v.looseObject({ url: v.string() })),
+    Schema.Struct({
+      attachments: Schema.Array(looseStruct({ url: Schema.String })),
       page: PageSchema,
     }),
     ["wiki", "attach", page, picture, "--inline"]
@@ -566,7 +588,8 @@ const wikiFlows = async () => {
     pictured.page.body.endsWith(`![dot.png](${pictured.attachments[0]?.url})\n`)
   );
   assert.equal(
-    ok(v.array(v.unknown()), ["attachment", "list", "--page", page]).length,
+    ok(Schema.Array(Schema.Unknown), ["attachment", "list", "--page", page])
+      .length,
     1
   );
 
@@ -590,7 +613,7 @@ const wikiFlows = async () => {
     [created.id, `cli-smoke-${run}/archive/notes`]
   );
   assert.deepEqual(
-    ok(v.array(v.looseObject({ path: v.string() })), [
+    ok(Schema.Array(looseStruct({ path: Schema.String })), [
       "wiki",
       "tree",
       "--prefix",
@@ -612,7 +635,7 @@ const wikiFlows = async () => {
     "usage"
   );
 
-  const trashed = ok(v.looseObject({ id: v.string() }), [
+  const trashed = ok(looseStruct({ id: Schema.String }), [
     "wiki",
     "delete",
     `cli-smoke-${run}`,
@@ -641,7 +664,7 @@ const workspaceFlows = async () => {
     .toUpperCase()
     .replaceAll(/[^A-Z0-9]/gu, "X")}`;
 
-  ok(v.looseObject({ role: v.literal("admin") }), [
+  ok(looseStruct({ role: Schema.Literal("admin") }), [
     "workspace",
     "create",
     slug,
@@ -652,13 +675,13 @@ const workspaceFlows = async () => {
 
   try {
     assert.ok(
-      ok(v.array(v.looseObject({ slug: v.string() })), [
+      ok(Schema.Array(looseStruct({ slug: Schema.String })), [
         "workspace",
         "list",
       ]).some((item) => item.slug === slug)
     );
     assert.equal(
-      ok(v.looseObject({ name: v.string() }), [
+      ok(looseStruct({ name: Schema.String }), [
         "workspace",
         "update",
         "-w",
@@ -675,7 +698,7 @@ const workspaceFlows = async () => {
 
     await writePng(logo, 8);
     assert.match(
-      ok(v.looseObject({ logoUrl: v.string() }), [
+      ok(looseStruct({ logoUrl: Schema.String }), [
         "workspace",
         "logo",
         logo,
@@ -685,7 +708,7 @@ const workspaceFlows = async () => {
       /^\/files\//u
     );
     assert.equal(
-      ok(v.looseObject({ logoUrl: v.nullable(v.string()) }), [
+      ok(looseStruct({ logoUrl: Schema.NullOr(Schema.String) }), [
         "workspace",
         "logo",
         "--remove",
@@ -708,7 +731,7 @@ const workspaceFlows = async () => {
       "rocket",
     ]);
     assert.equal(
-      ok(v.looseObject({ name: v.string() }), [
+      ok(looseStruct({ name: Schema.String }), [
         "project",
         "update",
         key,
@@ -718,7 +741,7 @@ const workspaceFlows = async () => {
       "Smoked"
     );
     assert.deepEqual(
-      ok(v.array(v.looseObject({ name: v.string() })), [
+      ok(Schema.Array(looseStruct({ name: Schema.String })), [
         "project",
         "list",
         "-w",
@@ -741,7 +764,7 @@ const workspaceFlows = async () => {
     ]);
 
     assert.equal(
-      ok(v.looseObject({ color: v.string() }), [
+      ok(looseStruct({ color: Schema.String }), [
         "label",
         "update",
         "smoke",
@@ -754,7 +777,7 @@ const workspaceFlows = async () => {
     );
     ok(AnySchema, ["label", "delete", label.id, "-w", slug, "--yes"]);
 
-    ok(v.looseObject({ username: v.literal("bob") }), [
+    ok(looseStruct({ username: Schema.Literal("bob") }), [
       "member",
       "add",
       "@bob",
@@ -762,7 +785,7 @@ const workspaceFlows = async () => {
       slug,
     ]);
     assert.equal(
-      ok(v.looseObject({ role: v.string() }), [
+      ok(looseStruct({ role: Schema.String }), [
         "member",
         "update",
         "bob",
@@ -775,7 +798,7 @@ const workspaceFlows = async () => {
     );
     ok(AnySchema, ["member", "remove", "bob", "-w", slug, "--yes"]);
     assert.deepEqual(
-      ok(v.array(v.looseObject({ username: v.string() })), [
+      ok(Schema.Array(looseStruct({ username: Schema.String })), [
         "member",
         "list",
         "-w",
@@ -785,10 +808,10 @@ const workspaceFlows = async () => {
     );
 
     const restricted = ok(
-      v.looseObject({
-        id: v.string(),
-        token: v.string(),
-        workspaces: v.array(v.looseObject({ slug: v.string() })),
+      looseStruct({
+        id: Schema.String,
+        token: Schema.String,
+        workspaces: Schema.Array(looseStruct({ slug: Schema.String })),
       }),
       ["token", "create", `smoke-${run}`, "-w", slug, "-w", "acme"]
     );
@@ -799,7 +822,7 @@ const workspaceFlows = async () => {
     );
 
     assert.ok(
-      ok(v.array(IdSchema), ["token", "list"]).some(
+      ok(Schema.Array(IdSchema), ["token", "list"]).some(
         (item) => item.id === restricted.id
       )
     );
@@ -854,7 +877,7 @@ const cliFlows = () => {
 
 try {
   ok(
-    v.looseObject({ username: v.literal("alice") }),
+    looseStruct({ username: Schema.Literal("alice") }),
     [
       "login",
       "--url",
@@ -864,7 +887,7 @@ try {
     `${token.token}\n`
   );
   ok(AnySchema, ["link", "-w", "acme", "-p", "eng"]);
-  assert.ok(ok(v.array(v.unknown()), ["member", "list"]).length > 0);
+  assert.ok(ok(Schema.Array(Schema.Unknown), ["member", "list"]).length > 0);
 
   const keys = await issueFlows();
   const wiki = await wikiFlows();
@@ -882,5 +905,5 @@ try {
 } finally {
   await revokeToken(actor, token.id);
   await rm(home, { force: true, recursive: true });
-  await db.close();
+  await shutdown();
 }

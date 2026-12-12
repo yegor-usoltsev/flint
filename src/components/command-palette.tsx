@@ -70,7 +70,7 @@ import {
 import { useSidebar } from "~/components/ui/sidebar";
 import { WikiCreateCommands } from "~/components/wiki-actions";
 import { useMediaQuery } from "~/hooks/use-media-query";
-import { api, signOut, useMe } from "~/lib/api";
+import { flint, signOut, useMe } from "~/lib/api";
 import type {
   IssueSummary,
   SearchResults,
@@ -134,7 +134,6 @@ import { setTheme } from "~/lib/theme";
 import { listCommands, useCommands } from "~/lib/use-hotkey";
 import type { Command as PaletteCommand, Hotkey } from "~/lib/use-hotkey";
 import { writeIssues } from "~/lib/use-update-issue";
-import { useVisualViewport } from "~/lib/use-visual-viewport";
 import { useWorkspace } from "~/lib/use-workspace";
 import { wikiTarget } from "~/lib/wiki";
 
@@ -283,9 +282,9 @@ const useDebounced = (value: string, delay: number) => {
 
 const searchQuery = (slug: string, q: string, mode: "fts" | "hybrid") => ({
   enabled: q.length >= 2,
-  queryFn: async () =>
-    await api<SearchResults>(
-      `/workspaces/${slug}/search?${new URLSearchParams({ mode, q }).toString()}`
+  queryFn: async (): Promise<SearchResults> =>
+    await flint((client) =>
+      client.search.search({ params: { slug }, query: { mode, q } })
     ),
   queryKey: ["search", slug, mode, q],
   staleTime: 30_000,
@@ -349,7 +348,7 @@ const ScopeChip = ({ issues }: { issues: IssueSummary[] }) => {
   }
 
   return (
-    <div className="text-muted-foreground flex min-w-0 items-center gap-2 px-3 pt-2 text-xs">
+    <div className="text-muted-foreground flex min-w-0 items-center gap-2 px-3 pt-2 text-xs max-md:pr-11">
       {issues.length === 1 ? (
         <>
           <span className="bg-muted text-foreground shrink-0 rounded px-1.5 py-0.5 tabular-nums">
@@ -1329,10 +1328,6 @@ export const CommandLayer = ({ children }: { children: ReactNode }) => {
     setHelp(true);
   }, []);
 
-  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
-
-  useVisualViewport(popup);
-
   const commands = useLayerCommands({
     openHelp: showHelp,
     openPicker: (picker, issues) => {
@@ -1351,9 +1346,8 @@ export const CommandLayer = ({ children }: { children: ReactNode }) => {
     <OpenPalette value={openRoot}>
       <OpenHelp value={showHelp}>{children}</OpenHelp>
       <CommandDialog
-        className="flex flex-col max-sm:top-[calc(var(--visual-viewport-top,0px)+0.5rem)] max-sm:h-[calc(var(--visual-viewport-height,100dvh)-1rem)] max-sm:max-w-[calc(100%-1rem)] sm:top-32.5 sm:max-h-112.5 sm:max-w-180 [&>[data-slot=dialog-close]]:top-2.5 md:[&>[data-slot=dialog-close]]:hidden"
+        className="flex flex-col max-sm:top-[calc(var(--visual-viewport-top,0px)+0.5rem)] max-sm:h-[calc(var(--visual-viewport-height,100dvh)-1rem)] max-sm:max-h-none max-sm:max-w-[calc(100%-1rem)] sm:top-32.5 sm:max-h-112.5 sm:max-w-180 [&>[data-slot=dialog-close]]:top-2.5 md:[&>[data-slot=dialog-close]]:hidden"
         description="Run a command, jump to a page or search issues"
-        popupRef={setPopup}
         finalFocus={() => {
           const [issue] = palette.issues;
 

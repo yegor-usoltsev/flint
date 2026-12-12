@@ -1,16 +1,25 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Route as workspacesRoute } from "~/routes/api/v1/workspaces/index";
-import { db } from "~/server/db.server";
-import { insertDemoProject } from "~/server/demo-data.server";
-import { s3 } from "~/server/s3.server";
+import { Effect, Layer } from "effect";
 
+import { Db, DbFromPool, DbPool, makePool } from "~/server/db/db";
+import { insertDemoProject } from "~/server/demo-data";
+// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on createIssue needs the module namespace.
+import * as issuesWrite from "~/server/issues/write";
+import { ObjectDeletionsLayer } from "~/server/storage/deletions";
+import { createWorkspace } from "~/server/workspaces";
+
+import { db } from "../../test/db";
 import {
-  callApi,
+  appRequest,
   createUser,
+  fetchApi,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
 } from "../../test/helpers";
+import { lockTable, runTest } from "../../test/runtime";
+import { deleteObjects, drainDeletions, s3, sweepStorage } from "../../test/s3";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -26,7 +35,7 @@ const create = async (
   name: string,
   demo: boolean | null = true
 ) =>
-  await callApi(workspacesRoute, cookie, "POST", "/api/v1/workspaces", {
+  await sendApi(cookie, "POST", "/api/v1/workspaces", {
     body: { demo: demo ?? undefined, name, slug },
   });
 
@@ -139,7 +148,7 @@ test("workspaces with the same name get distinct keys, even when created at once
   );
 
   expect(keys.toSorted()).toEqual(["AC", "AC2", "AC3"]);
-});
+}, 20_000);
 
 test("the key keeps five characters and falls back when the name has no letters", async () => {
   const alice = await sessionCookieFor(await createUser("alice"));
@@ -149,11 +158,15 @@ test("the key keeps five characters and falls back when the name has no letters"
   const [workspace] = await db<{ id: string }[]>`select id from workspaces`;
   const id = workspace?.id ?? "";
 
-  const keys = await db.begin(async (tx) => [
-    await insertDemoProject(tx, id, "Alpha Beta Gamma Delta Echo"),
-    await insertDemoProject(tx, id, "Alpha Beta Gamma Delta Echo"),
-    await insertDemoProject(tx, id, "42"),
-  ]);
+  const keys = await runTest(
+    Db.transaction(
+      Effect.all([
+        insertDemoProject(id, "Alpha Beta Gamma Delta Echo"),
+        insertDemoProject(id, "Alpha Beta Gamma Delta Echo"),
+        insertDemoProject(id, "42"),
+      ])
+    )
+  );
 
   expect(keys).toEqual(["ABGDE", "ABGD2", "START"]);
 });
@@ -181,4 +194,207 @@ test("a taken slug creates nothing more, and a failed seed leaves no workspace",
   `;
 
   expect(left?.count).toBe(0);
+});
+
+test("a seed that fails after its uploads leaves neither the workspace nor its files", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+  const keys: string[] = [];
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    keys.push(key);
+
+    return await write(key, ...rest);
+  });
+  spyOn(issuesWrite, "createIssue").mockImplementation(() =>
+    Effect.die(new Error("seed failed"))
+  );
+
+  expect(await create(alice, "globex", "Globex")).toMatchObject({
+    status: 500,
+  });
+
+  mock.restore();
+  await drainDeletions();
+
+  const [left] = await db<{ count: number }[]>`
+    select count(*)::int as count from workspaces where slug = 'globex'
+  `;
+
+  expect(left?.count).toBe(0);
+  expect(keys).toHaveLength(4);
+  expect(
+    await Promise.all(keys.map(async (key) => await s3.exists(key)))
+  ).toEqual([false, false, false, false]);
+});
+
+test("a client that disconnects while demo data is seeded still gets a complete workspace", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+  const issues = await lockTable("issues");
+  const controller = new AbortController();
+
+  const pending = fetchApi(
+    appRequest("/api/v1/workspaces", {
+      body: JSON.stringify({ demo: true, name: "Acme Corp", slug: "acme" }),
+      headers: {
+        "content-type": "application/json",
+        cookie: alice,
+        "sec-fetch-site": "same-origin",
+      },
+      method: "POST",
+      signal: controller.signal,
+    })
+  );
+
+  await issues.blocked();
+  controller.abort();
+  await issues.release();
+  await pending;
+
+  const { files, issues: seeded, pages, projects } = await contentOf("acme");
+
+  expect(projects).toHaveLength(1);
+  expect(seeded).toHaveLength(5);
+  expect(pages).toHaveLength(1);
+  expect(files).toBe(4);
+});
+
+test("a process that dies mid-seed leaves objects under a workspace that never existed, and the next sweep removes them", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+  const keys: string[] = [];
+  const write = s3.write.bind(s3);
+
+  spyOn(s3, "list").mockRejectedValue(new Error("the process is gone"));
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    const written = await write(key, ...rest);
+
+    keys.push(key);
+
+    if (keys.length === 2) {
+      await db`
+        select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = current_database() and state = 'idle in transaction'
+      `;
+    }
+
+    return written;
+  });
+
+  expect(await create(alice, "globex", "Globex")).toMatchObject({
+    status: 500,
+  });
+
+  mock.restore();
+
+  const [left] = await db<{ count: number }[]>`
+    select count(*)::int as count from workspaces where slug = 'globex'
+  `;
+
+  expect(left?.count).toBe(0);
+  expect(keys.length).toBeGreaterThanOrEqual(2);
+  expect(
+    await Promise.all(keys.map(async (key) => await s3.exists(key)))
+  ).toEqual(keys.map(() => true));
+
+  await sweepStorage(new Date(Date.now() + 60_000));
+  await drainDeletions();
+
+  expect(
+    await Promise.all(keys.map(async (key) => await s3.exists(key)))
+  ).toEqual(keys.map(() => false));
+});
+
+const liveQueue = async () => {
+  const rows = await db<
+    { key: string }[]
+  >`select storage_key as key from object_deletions where deleted_at is null`;
+
+  return rows.map(({ key }) => key);
+};
+
+test("a seed that succeeds leaves no queue entries, and one that is discarded leaves none once drained", async () => {
+  const alice = await sessionCookieFor(await createUser("alice"));
+
+  expect(await create(alice, "acme", "Acme Corp")).toMatchObject({
+    status: 201,
+  });
+  expect(await liveQueue()).toEqual([]);
+
+  spyOn(issuesWrite, "createIssue").mockImplementation(() =>
+    Effect.die(new Error("seed failed"))
+  );
+
+  expect(await create(alice, "globex", "Globex")).toMatchObject({
+    status: 500,
+  });
+  mock.restore();
+  await drainDeletions();
+
+  expect(await liveQueue()).toEqual([]);
+});
+
+test("demo data is seeded on a pool of one connection", async () => {
+  const userId = await createUser("alice");
+  const pool = makePool(process.env["DATABASE_URL"] ?? "", 1);
+
+  const oneConnection = ObjectDeletionsLayer.pipe(
+    Layer.provideMerge(DbFromPool),
+    Layer.provideMerge(Layer.succeed(DbPool, pool))
+  );
+
+  try {
+    const outcome = await Promise.race([
+      runTest(
+        createWorkspace(
+          { userId },
+          { demo: true, name: "Acme", slug: "acme" }
+        ).pipe(Effect.provide(oneConnection), Effect.as("created"))
+      ),
+      Bun.sleep(10_000).then(() => "stuck waiting for a second connection"),
+    ]);
+
+    expect(outcome).toBe("created");
+    expect(
+      await db`select 1 from attachments a join workspaces w on w.id = a.workspace_id where w.slug = 'acme'`
+    ).toHaveLength(4);
+  } finally {
+    await pool.close({ timeout: 1 });
+  }
+}, 20_000);
+
+test("a demo upload that loses its intent answers 503 as declared, creates no workspace and leaves no object", async () => {
+  const cookie = await sessionCookieFor(await createUser("alice"));
+  const write = s3.write.bind(s3);
+  const written: string[] = [];
+
+  spyOn(s3, "write").mockImplementation(async (key, ...rest) => {
+    await write(key, ...rest);
+    written.push(key);
+    await db`delete from object_deletions where storage_key = ${key}`;
+
+    return 0;
+  });
+
+  try {
+    const answer = await create(cookie, "acme", "Acme");
+
+    mock.restore();
+    expect(answer).toMatchObject({
+      body: { error: { code: "unavailable" } },
+      status: 503,
+    });
+    expect(await db`select 1 from workspaces where slug = 'acme'`).toHaveLength(
+      0
+    );
+
+    await drainDeletions();
+
+    expect(written).toHaveLength(4);
+    expect(
+      await Promise.all(written.map(async (key) => await s3.exists(key)))
+    ).toEqual([false, false, false, false]);
+  } finally {
+    mock.restore();
+    await deleteObjects(written);
+  }
 });

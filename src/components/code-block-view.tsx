@@ -25,6 +25,7 @@ import {
 } from "~/components/ui/popover";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Switch } from "~/components/ui/switch";
+import { useCloseOnBack } from "~/lib/close-watcher";
 import { copyText } from "~/lib/copy";
 import {
   diagramImage,
@@ -137,13 +138,17 @@ export const CodeFrame = ({
   code: string;
   picker?: ReactNode;
 }) => {
-  const [wrap, setWrap] = useState(false);
+  const [wrap, setWrap] = useState(true);
   const [numbers, setNumbers] = useState(true);
   const lines = code.split("\n").length;
 
   return (
     <>
-      <pre className="flex" data-wrap={wrap ? "" : undefined}>
+      <pre
+        className="flex"
+        data-wrap={wrap ? "" : undefined}
+        tabIndex={wrap ? undefined : 0}
+      >
         {numbers ? (
           <span
             aria-hidden
@@ -195,46 +200,50 @@ const DiagramSheet = ({
 }: {
   onClose: () => void;
   src: string | null;
-}) => (
-  <Dialog
-    onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}
-    open={src !== null}
-  >
-    <DialogPortal>
-      <DialogPrimitive.Popup className="bg-background fixed inset-0 z-50 flex flex-col outline-none">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b pr-1.5 pl-4">
-          <DialogTitle>Diagram</DialogTitle>
-          <DialogClose
-            render={
-              <Button
-                aria-label="Close"
-                className="size-11"
-                size="icon-lg"
-                variant="ghost"
-              />
-            }
+}) => {
+  useCloseOnBack(src !== null, onClose);
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+      open={src !== null}
+    >
+      <DialogPortal>
+        <DialogPrimitive.Popup className="bg-background fixed inset-0 z-50 flex flex-col outline-none">
+          <div className="flex h-14 shrink-0 items-center justify-between border-b pr-1.5 pl-4">
+            <DialogTitle>Diagram</DialogTitle>
+            <DialogClose
+              render={
+                <Button
+                  aria-label="Close"
+                  className="size-11"
+                  size="icon-lg"
+                  variant="ghost"
+                />
+              }
+            >
+              <XIcon />
+            </DialogClose>
+          </div>
+          <section
+            aria-label="Diagram at full size"
+            className="focus-visible:ring-ring/50 flex min-h-0 flex-1 overflow-auto overscroll-contain p-4 outline-none focus-visible:ring-3 focus-visible:ring-inset"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The diagram scrolls on both axes, so the region takes focus for keyboard scrolling.
+            tabIndex={0}
           >
-            <XIcon />
-          </DialogClose>
-        </div>
-        <section
-          aria-label="Diagram at full size"
-          className="focus-visible:ring-ring/50 flex min-h-0 flex-1 overflow-auto overscroll-contain p-4 outline-none focus-visible:ring-3 focus-visible:ring-inset"
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The diagram scrolls on both axes, so the region takes focus for keyboard scrolling.
-          tabIndex={0}
-        >
-          {src === null ? null : (
-            <img alt="Diagram" className="m-auto max-w-none" src={src} />
-          )}
-        </section>
-      </DialogPrimitive.Popup>
-    </DialogPortal>
-  </Dialog>
-);
+            {src === null ? null : (
+              <img alt="Diagram" className="m-auto max-w-none" src={src} />
+            )}
+          </section>
+        </DialogPrimitive.Popup>
+      </DialogPortal>
+    </Dialog>
+  );
+};
 
 const useDiagramViewer = () => {
   const [src, setSrc] = useState<string | null>(null);

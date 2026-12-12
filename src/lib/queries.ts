@@ -5,35 +5,39 @@ import {
 } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api, request } from "~/lib/api";
+import type { IssueListQuery } from "~/contract/issues";
+import { maxIssueLimit } from "~/contract/issues";
+import { flint } from "~/lib/api";
 import type {
-  Comment,
+  ApiToken,
   Issue,
   IssueEvent,
   IssueSummary,
+  LabelSummary,
+  Member,
   Project,
   ProjectDetail,
+  ProjectSummary,
+  StatusCount,
 } from "~/lib/api-types";
-import { maxIssueLimit } from "~/lib/endpoints";
 import { filterKeys, isFiltered } from "~/lib/issue-view";
 import type { IssueSearch } from "~/lib/issue-view";
 
 export const projectsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/projects", {
-        params: { slug },
-        query: { counts: false },
-      }),
+    queryFn: async (): Promise<ProjectSummary[]> =>
+      await flint((client) =>
+        client.projects.list({ params: { slug }, query: { counts: false } })
+      ),
     queryKey: ["workspaces", slug, "projects"],
   });
 
 export const projectCountsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/projects", {
-        params: { slug },
-      }),
+    queryFn: async (): Promise<ProjectSummary[]> =>
+      await flint((client) =>
+        client.projects.list({ params: { slug }, query: {} })
+      ),
     queryKey: ["workspaces", slug, "projects", "counts"],
     select: (projects) =>
       new Map(projects.map(({ id, openIssues }) => [id, openIssues ?? 0])),
@@ -41,38 +45,39 @@ export const projectCountsQuery = (slug: string) =>
 
 export const projectQuery = (key: string) =>
   queryOptions({
-    queryFn: async () => await api<ProjectDetail>(`/projects/${key}`),
+    queryFn: async (): Promise<ProjectDetail> =>
+      await flint((client) => client.projects.get({ params: { key } })),
     queryKey: ["projects", key],
   });
 
 export const membersQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/members", { params: { slug } }),
+    queryFn: async (): Promise<Member[]> =>
+      await flint((client) => client.members.list({ params: { slug } })),
     queryKey: ["workspaces", slug, "members"],
   });
 
 export const tokensQuery = queryOptions({
-  queryFn: async () => await request("GET /me/tokens"),
+  queryFn: async (): Promise<ApiToken[]> =>
+    await flint((client) => client.tokens.list()),
   queryKey: ["tokens"],
 });
 
 export const labelsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/labels", {
-        params: { slug },
-        query: { counts: false },
-      }),
+    queryFn: async (): Promise<LabelSummary[]> =>
+      await flint((client) =>
+        client.labels.list({ params: { slug }, query: { counts: false } })
+      ),
     queryKey: ["workspaces", slug, "labels"],
   });
 
 export const labelCountsQuery = (slug: string) =>
   queryOptions({
-    queryFn: async () =>
-      await request("GET /workspaces/:slug/labels", {
-        params: { slug },
-      }),
+    queryFn: async (): Promise<LabelSummary[]> =>
+      await flint((client) =>
+        client.labels.list({ params: { slug }, query: {} })
+      ),
     queryKey: ["workspaces", slug, "labels", "counts"],
     select: (labels) =>
       new Map(labels.map(({ id, issueCount }) => [id, issueCount ?? 0])),
@@ -81,14 +86,35 @@ export const labelCountsQuery = (slug: string) =>
 export const trashQuery = (slug: string) =>
   queryOptions({
     queryFn: async () =>
-      await request("GET /workspaces/:slug/trash", { params: { slug } }),
+      await flint((client) => client.trash.list({ params: { slug } })),
     queryKey: ["workspaces", slug, "trash"],
   });
 
+export const listProjectIssues = async (
+  key: string,
+  query: IssueListQuery = {}
+): Promise<IssueSummary[]> => {
+  const { body } = await flint((client) =>
+    client.issues.listProject({ params: { key }, query })
+  );
+
+  return body;
+};
+
+export const listWorkspaceIssues = async (
+  slug: string,
+  query: IssueListQuery = {}
+): Promise<IssueSummary[]> => {
+  const { body } = await flint((client) =>
+    client.issues.listWorkspace({ params: { slug }, query })
+  );
+
+  return body;
+};
+
 export const issuesQuery = (project: Project) =>
   queryOptions({
-    queryFn: async () =>
-      await api<IssueSummary[]>(`/projects/${project.key}/issues`),
+    queryFn: async () => await listProjectIssues(project.key),
     queryKey: ["issues", project.id],
   });
 
@@ -96,9 +122,7 @@ const assignedPages = async (
   slug: string,
   offset = 0
 ): Promise<IssueSummary[]> => {
-  const page = await api<IssueSummary[]>(
-    `/workspaces/${slug}/issues?assignee=me&offset=${offset}`
-  );
+  const page = await listWorkspaceIssues(slug, { assignee: ["me"], offset });
 
   return page.length < maxIssueLimit
     ? page
@@ -122,14 +146,19 @@ export const filteredIssuesKey = (project: Project) => [
   "filtered",
 ];
 
+const filterQuery = (search: IssueSearch) => ({
+  assignee: search.assignee,
+  label: search.label,
+  priority: search.priority,
+  status: search.status,
+});
+
 export const filteredIssuesQuery = (project: Project, search: IssueSearch) => {
   const filters = filterParams(search);
 
   return queryOptions({
     queryFn: async () =>
-      await api<IssueSummary[]>(
-        `/projects/${project.key}/issues?${new URLSearchParams(filters).toString()}`
-      ),
+      await listProjectIssues(project.key, filterQuery(search)),
     queryKey: [...filteredIssuesKey(project), filters],
   });
 };
@@ -167,48 +196,46 @@ export const closedIssuesQuery = (project: Project, search: IssueSearch) => {
       last.length < closedPage ? undefined : pages.length * closedPage,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
-      await api<IssueSummary[]>(
-        `/projects/${project.key}/issues?${new URLSearchParams([
-          ["closed", "true"],
-          ["limit", String(closedPage)],
-          ["offset", String(pageParam)],
-          ...filters,
-        ]).toString()}`
-      ),
+      await listProjectIssues(project.key, {
+        ...filterQuery(search),
+        closed: true,
+        limit: closedPage,
+        offset: pageParam,
+      }),
     queryKey: ["issues", project.id, "closed", filters],
   });
 };
 
 export const issueCountsQuery = (project: Project, search: IssueSearch) => {
-  const query = {
-    assignee: search.assignee,
-    label: search.label,
-    priority: search.priority,
-    status: search.status,
-  };
+  const query = filterQuery(search);
 
   return queryOptions({
-    queryFn: async () =>
-      await request("GET /projects/:key/issue-counts", {
-        params: { key: project.key },
-        query,
-      }),
+    queryFn: async (): Promise<StatusCount[]> =>
+      await flint((client) =>
+        client.issues.counts({ params: { key: project.key }, query })
+      ),
     queryKey: ["issues", project.id, "counts", query],
   });
 };
 
 export const issueQuery = (projectId: string, key: string) =>
   queryOptions({
-    queryFn: async () => await api<Issue>(`/issues/${key}`),
+    queryFn: async (): Promise<Issue> =>
+      await flint((client) => client.issues.get({ params: { issueKey: key } })),
     queryKey: ["issues", projectId, "detail", key.toUpperCase()],
   });
+
+export const listActivity = async (issueKey: string): Promise<IssueEvent[]> =>
+  await flint((client) => client.issues.activity({ params: { issueKey } }));
 
 export const timelineQuery = (issue: Pick<IssueSummary, "id" | "key">) =>
   queryOptions({
     queryFn: async () => {
       const [comments, events] = await Promise.all([
-        api<Comment[]>(`/issues/${issue.key}/comments`),
-        api<IssueEvent[]>(`/issues/${issue.key}/activity`),
+        flint((client) =>
+          client.comments.list({ params: { issueKey: issue.key } })
+        ),
+        listActivity(issue.key),
       ]);
 
       return { comments, events };

@@ -2,8 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { QueryClient } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
 import { toast } from "~/components/ui/toast";
 import type { Issue, IssueSummary } from "~/lib/api-types";
@@ -13,6 +12,15 @@ import {
   writeIssue,
   writeIssues,
 } from "~/lib/use-update-issue";
+
+import { parse } from "../../test/schema";
+
+const todo = "01a10000-0000-7000-8000-000000000001";
+const doing = "01a10000-0000-7000-8000-000000000002";
+const done = "01a10000-0000-7000-8000-000000000003";
+const theirs = "01a10000-0000-7000-8000-000000000004";
+const ops = "01a10000-0000-7000-8000-000000000005";
+const bug = "01a10000-0000-7000-8000-000000000006";
 
 const issue = (id: string, statusId: string): Issue => ({
   assigneeId: null,
@@ -47,13 +55,13 @@ const summaryOf = ({
   ...summary
 }: Issue): IssueSummary => summary;
 
-const BodySchema = v.object({
-  statusId: v.optional(v.string()),
-  version: v.optional(v.number()),
+const BodySchema = Schema.Struct({
+  statusId: Schema.optional(Schema.String),
+  version: Schema.optional(Schema.Number),
 });
 
 const bodyOf = async (init?: RequestInit) =>
-  v.parse(BodySchema, await new Response(init?.body).json());
+  parse(BodySchema, await new Response(init?.body).json());
 
 const urlOf = (input: RequestInfo | URL) =>
   input instanceof Request ? input.url : input.toString();
@@ -92,7 +100,7 @@ afterEach(() => {
 });
 
 test("queued writes keep the account captured for each draft", async () => {
-  const item = issue("owner", "todo");
+  const item = issue("owner", todo);
   const { queryClient } = setup([item]);
   const first = deferred();
   const users: (string | null)[] = [];
@@ -117,7 +125,7 @@ test("queued writes keep the account captured for each draft", async () => {
     { title: "Alice's text" },
     { expectedUser: "alice" }
   );
-  writeIssue(queryClient, item, { statusId: "done" }, { expectedUser: "bob" });
+  writeIssue(queryClient, item, { statusId: done }, { expectedUser: "bob" });
   first.resolve(Response.json({ ...item, version: 2 }));
   await settle();
 
@@ -126,8 +134,8 @@ test("queued writes keep the account captured for each draft", async () => {
 
 describe("issue writes", () => {
   test("a failed write rolls back only its own issue", async () => {
-    const a = { ...issue("1", "todo"), assigneeId: "u" };
-    const b = issue("2", "todo");
+    const a = { ...issue("1", todo), assigneeId: "u" };
+    const b = issue("2", todo);
     const { queryClient, statuses } = setup([a, b]);
     const assignedKey = ["issues", "workspace", "acme", "mine", "u"];
 
@@ -147,14 +155,14 @@ describe("issue writes", () => {
       )
     );
 
-    writeIssue(queryClient, a, { statusId: "doing" });
-    writeIssue(queryClient, b, { statusId: "done" });
+    writeIssue(queryClient, a, { statusId: doing });
+    writeIssue(queryClient, b, { statusId: done });
     expect(queryClient.getQueryData(assignedKey)).toMatchObject([
-      { id: a.id, statusId: "doing" },
+      { id: a.id, statusId: doing },
     ]);
     answers
       .get("2")
-      ?.resolve(Response.json({ ...b, statusId: "done", version: 2 }));
+      ?.resolve(Response.json({ ...b, statusId: done, version: 2 }));
     await Bun.sleep(1);
     answers.get("1")?.resolve(
       Response.json(
@@ -166,14 +174,14 @@ describe("issue writes", () => {
     );
     await settle();
 
-    expect(statuses()).toEqual({ "1": "todo", "2": "done" });
+    expect(statuses()).toEqual({ "1": todo, "2": done });
     expect(queryClient.getQueryData(assignedKey)).toMatchObject([
-      { id: a.id, statusId: "todo" },
+      { id: a.id, statusId: todo },
     ]);
   });
 
   test("writes to one issue reach the server in order", async () => {
-    const a = issue("1", "todo");
+    const a = issue("1", todo);
     const { queryClient, statuses } = setup([a]);
     const sent: string[] = [];
     let version = 1;
@@ -184,7 +192,7 @@ describe("issue writes", () => {
           const { statusId = "" } = await bodyOf(init);
 
           sent.push(statusId);
-          await Bun.sleep(statusId === "doing" ? 20 : 1);
+          await Bun.sleep(statusId === doing ? 20 : 1);
           version += 1;
 
           return Response.json({ ...a, statusId, version });
@@ -193,20 +201,20 @@ describe("issue writes", () => {
       )
     );
 
-    writeIssue(queryClient, a, { statusId: "doing" });
-    writeIssue(queryClient, a, { statusId: "done" });
+    writeIssue(queryClient, a, { statusId: doing });
+    writeIssue(queryClient, a, { statusId: done });
 
-    expect(statuses()).toEqual({ "1": "done" });
+    expect(statuses()).toEqual({ "1": done });
     await Bun.sleep(5);
-    expect(statuses()).toEqual({ "1": "done" });
+    expect(statuses()).toEqual({ "1": done });
     await settle();
 
-    expect(sent).toEqual(["doing", "done"]);
-    expect(statuses()).toEqual({ "1": "done" });
+    expect(sent).toEqual([doing, done]);
+    expect(statuses()).toEqual({ "1": done });
   });
 
   test("a version conflict on untouched fields retries on the new version", async () => {
-    const a = { ...issue("1", "todo"), description: "old" };
+    const a = { ...issue("1", todo), description: "old" };
     const { queryClient } = setup([a]);
     const versions: unknown[] = [];
 
@@ -223,7 +231,7 @@ describe("issue writes", () => {
                   {
                     error: {
                       code: "conflict",
-                      current: { ...a, statusId: "doing", version: 2 },
+                      current: { ...a, statusId: doing, version: 2 },
                       message: "stale",
                     },
                   },
@@ -256,7 +264,7 @@ describe("issue writes", () => {
   });
 
   test("a draft based on an older description conflicts without a request", async () => {
-    const a = { ...issue("1", "todo"), description: "theirs", version: 3 };
+    const a = { ...issue("1", todo), description: "theirs", version: 3 };
     const { queryClient } = setup([a]);
     const fetches = spyOn(globalThis, "fetch");
     let conflict: Issue | undefined;
@@ -279,7 +287,7 @@ describe("issue writes", () => {
   });
 
   test("text edits to two fields behind a pending write are both acknowledged", async () => {
-    const a = { ...issue("1", "todo"), description: "old" };
+    const a = { ...issue("1", todo), description: "old" };
     const { queryClient } = setup([a]);
     const first = deferred();
     let version = 1;
@@ -287,8 +295,8 @@ describe("issue writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const patch = v.parse(
-            v.record(v.string(), v.unknown()),
+          const patch = parse(
+            Schema.Record(Schema.String, Schema.Unknown),
             await new Response(init?.body).json()
           );
 
@@ -306,7 +314,7 @@ describe("issue writes", () => {
 
     const saved: string[] = [];
 
-    writeIssue(queryClient, a, { statusId: "doing" });
+    writeIssue(queryClient, a, { statusId: doing });
     writeIssue(
       queryClient,
       a,
@@ -329,14 +337,14 @@ describe("issue writes", () => {
         },
       }
     );
-    first.resolve(Response.json({ ...a, statusId: "doing", version: 2 }));
+    first.resolve(Response.json({ ...a, statusId: doing, version: 2 }));
     await settle();
 
     expect(saved).toEqual(["new title", "new"]);
   });
 
   test("typing behind a pending write sends the latest text once and updates every cached list", async () => {
-    const a = { ...issue("1", "todo"), description: "old" };
+    const a = { ...issue("1", todo), description: "old" };
     const { queryClient } = setup([a]);
     const summary = summaryOf(a);
     const pagedKey = ["issues", "p", "paged"];
@@ -351,8 +359,8 @@ describe("issue writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const patch = v.parse(
-            v.record(v.string(), v.unknown()),
+          const patch = parse(
+            Schema.Record(Schema.String, Schema.Unknown),
             await new Response(init?.body).json()
           );
 
@@ -368,7 +376,7 @@ describe("issue writes", () => {
       )
     );
 
-    writeIssue(queryClient, a, { statusId: "doing" });
+    writeIssue(queryClient, a, { statusId: doing });
     writeIssue(
       queryClient,
       a,
@@ -389,26 +397,24 @@ describe("issue writes", () => {
       ...summary,
       checklistDone: 1,
       checklistTotal: 2,
-      statusId: "doing",
+      statusId: doing,
     });
     expect(findCachedIssue(queryClient, "p", a.key)).toMatchObject({
       description: "- [x] a\n- [ ] b",
-      statusId: "doing",
+      statusId: doing,
     });
 
-    first.resolve(Response.json({ ...a, statusId: "doing", version: 2 }));
+    first.resolve(Response.json({ ...a, statusId: doing, version: 2 }));
     await settle();
 
     expect(bodies).toEqual([
-      { statusId: "doing" },
+      { statusId: doing },
       { description: "- [x] a\n- [ ] b", version: 2 },
     ]);
   });
 
   test("bulk writes run four at a time and report failures in one toast", async () => {
-    const issues = ["1", "2", "3", "4", "5", "6"].map((id) =>
-      issue(id, "todo")
-    );
+    const issues = ["1", "2", "3", "4", "5", "6"].map((id) => issue(id, todo));
 
     const { queryClient, statuses } = setup(issues);
     const toasts: Parameters<typeof toast.add>[0][] = [];
@@ -445,7 +451,7 @@ describe("issue writes", () => {
 
     writeIssues(
       queryClient,
-      issues.map((item) => ({ issue: item, patch: { statusId: "done" } }))
+      issues.map((item) => ({ issue: item, patch: { statusId: done } }))
     );
     await settle();
 
@@ -453,29 +459,33 @@ describe("issue writes", () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.title).toBe("Could not update 2 issues");
     expect(statuses()).toEqual({
-      "1": "done",
-      "2": "todo",
-      "3": "done",
-      "4": "done",
-      "5": "todo",
-      "6": "done",
+      "1": done,
+      "2": todo,
+      "3": done,
+      "4": done,
+      "5": todo,
+      "6": done,
     });
   });
 
   test("label changes send deltas and keep a label someone else added", async () => {
-    const a = issue("1", "todo");
+    const a = issue("1", todo);
     const { queryClient } = setup([a]);
     const bodies: unknown[] = [];
-    let labelIds = ["theirs"];
+    let labelIds = [theirs];
     let version = 1;
 
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            v.object({
-              addLabelIds: v.optional(v.array(v.string()), []),
-              removeLabelIds: v.optional(v.array(v.string()), []),
+          const body = parse(
+            Schema.Struct({
+              addLabelIds: Schema.Array(Schema.String).pipe(
+                Schema.withDecodingDefaultKey(Effect.succeed([]))
+              ),
+              removeLabelIds: Schema.Array(Schema.String).pipe(
+                Schema.withDecodingDefaultKey(Effect.succeed([]))
+              ),
             }),
             await new Response(init?.body).json()
           );
@@ -494,25 +504,25 @@ describe("issue writes", () => {
       )
     );
 
-    writeIssue(queryClient, a, { addLabelIds: ["ops"] });
-    writeIssue(queryClient, a, { addLabelIds: ["bug"] });
+    writeIssue(queryClient, a, { addLabelIds: [ops] });
+    writeIssue(queryClient, a, { addLabelIds: [bug] });
 
     const labels = () =>
       queryClient.getQueryData<IssueSummary[]>(["issues", "p"])?.[0]?.labelIds;
 
-    expect(labels()).toEqual(["ops", "bug"]);
+    expect(labels()).toEqual([ops, bug]);
     await settle();
 
     expect(bodies).toEqual([
-      { addLabelIds: ["ops"], removeLabelIds: [] },
-      { addLabelIds: ["bug"], removeLabelIds: [] },
+      { addLabelIds: [ops], removeLabelIds: [] },
+      { addLabelIds: [bug], removeLabelIds: [] },
     ]);
-    expect(labels()).toEqual(["theirs", "ops", "bug"]);
+    expect(labels()).toEqual([theirs, ops, bug]);
   });
 });
 
 test("writes update the workspace-wide issue lists too", async () => {
-  const a = issue("1", "done");
+  const a = issue("1", done);
   const { queryClient } = setup([]);
   const workspaceKey = ["issues", "workspace", "acme", "closed", "mine"];
 
@@ -525,22 +535,22 @@ test("writes update the workspace-wide issue lists too", async () => {
     Object.assign(
       async () =>
         await Promise.resolve(
-          Response.json({ ...a, statusId: "todo", version: 2 })
+          Response.json({ ...a, statusId: todo, version: 2 })
         ),
       { preconnect: fetch.preconnect }
     )
   );
 
-  writeIssue(queryClient, a, { statusId: "todo" });
+  writeIssue(queryClient, a, { statusId: todo });
 
   const workspaceIssue = () =>
     queryClient.getQueryData<InfiniteData<IssueSummary[]>>(workspaceKey)
       ?.pages[0]?.[0];
 
-  expect(workspaceIssue()?.statusId).toBe("todo");
-  expect(findCachedIssue(queryClient, "p", a.key)?.statusId).toBe("todo");
+  expect(workspaceIssue()?.statusId).toBe(todo);
+  expect(findCachedIssue(queryClient, "p", a.key)?.statusId).toBe(todo);
 
   await settle();
 
-  expect(workspaceIssue()).toMatchObject({ statusId: "todo", version: 2 });
+  expect(workspaceIssue()).toMatchObject({ statusId: todo, version: 2 });
 });

@@ -180,7 +180,7 @@ test.each(bootstrapCases)(
           cwd: directory,
           env: {
             ...process.env,
-            APP_URL: "http://localhost:4700",
+            FLINT_APP_URL: "http://localhost:4700",
             GITEA_CLIENT_ID: "retained-client",
             GITEA_CLIENT_SECRET: "retained-secret",
             GITEA_URL: server.url.href,

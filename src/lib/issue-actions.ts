@@ -4,10 +4,8 @@ import type {
   QueryClient,
   QueryKey,
 } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
 
-import { api, ApiError } from "~/lib/api";
+import { ApiError, flint } from "~/lib/api";
 import type { Issue, IssueSummary } from "~/lib/api-types";
 import { deselect } from "~/lib/issue-selection";
 import { notifyError, notifyWithAction } from "~/lib/notify";
@@ -78,8 +76,7 @@ const projectsOf = (issues: IssueSummary[]) => [
 const settleAll = async (
   queryClient: QueryClient,
   issues: IssueSummary[],
-  path: (issue: IssueSummary) => string,
-  method: "DELETE" | "POST"
+  send: (issueKey: string) => Promise<Issue>
 ) => {
   const results = await Promise.allSettled(
     issues.map(
@@ -87,7 +84,7 @@ const settleAll = async (
         await queueIssueRequest(
           queryClient,
           issue,
-          async () => await api<Issue>(path(issue), { method })
+          async () => await send(issue.key)
         )
     )
   );
@@ -101,9 +98,10 @@ const settleAll = async (
       !(result.reason instanceof ApiError && result.reason.code === "deleted")
         ? [
             {
-              error: v.is(v.instance(Error), result.reason)
-                ? result.reason
-                : new Error("Request failed"),
+              error:
+                result.reason instanceof Error
+                  ? result.reason
+                  : new Error("Request failed"),
               issue: issues[index],
             },
           ]
@@ -145,8 +143,8 @@ export const restoreIssues = async (
   const { failed } = await settleAll(
     queryClient,
     issues,
-    (issue) => `/issues/${issue.key}/restore`,
-    "POST"
+    async (issueKey) =>
+      await flint((client) => client.issues.restore({ params: { issueKey } }))
   );
 
   report("restore", failed);
@@ -177,8 +175,8 @@ export const deleteIssues = async (
   const { changed, failed } = await settleAll(
     queryClient,
     issues,
-    (issue) => `/issues/${issue.key}`,
-    "DELETE"
+    async (issueKey) =>
+      await flint((client) => client.issues.delete({ params: { issueKey } }))
   );
 
   if (changed.length > 0) {

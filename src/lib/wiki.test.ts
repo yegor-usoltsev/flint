@@ -9,8 +9,7 @@ import {
 } from "bun:test";
 
 import { QueryClient } from "@tanstack/react-query";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Schema } from "effect";
 
 import { ApiError } from "~/lib/api";
 import type { WikiPage } from "~/lib/api-types";
@@ -46,6 +45,8 @@ import {
 } from "~/lib/wiki";
 import type { Wiki } from "~/lib/wiki";
 
+import { parse } from "../../test/schema";
+
 const wiki: Wiki = {
   api: "/workspaces/acme/wiki",
   key: "acme",
@@ -54,10 +55,22 @@ const wiki: Wiki = {
   workspaceId: "w1",
 };
 
+const firstId = "01a10000-0000-7000-8000-0000000000a1";
+const secondId = "01a10000-0000-7000-8000-0000000000a2";
+
+const requestPath = (input: RequestInfo | URL) => {
+  const url = new URL(
+    input instanceof Request ? input.url : input.toString(),
+    "http://localhost"
+  );
+
+  return decodeURIComponent(`${url.pathname}${url.search}`);
+};
+
 const page: WikiPage = {
   body: "old body",
   createdAt: "2026-01-01T00:00:00Z",
-  id: "p1",
+  id: firstId,
   kind: "page",
   path: "guides/setup",
   revision: 1,
@@ -73,10 +86,10 @@ const page: WikiPage = {
   workspaceSlug: "acme",
 };
 
-const BodySchema = v.object({
-  baseRevision: v.number(),
-  body: v.optional(v.string()),
-  title: v.optional(v.string()),
+const BodySchema = Schema.Struct({
+  baseRevision: Schema.Number,
+  body: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
 });
 
 const conflict = (current: WikiPage) =>
@@ -368,10 +381,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            BodySchema,
-            await new Response(init?.body).json()
-          );
+          const body = parse(BodySchema, await new Response(init?.body).json());
 
           users.push(new Headers(init?.headers).get("X-Flint-User"));
           expect(body.baseRevision).toBe(page.revision);
@@ -401,10 +411,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            BodySchema,
-            await new Response(init?.body).json()
-          );
+          const body = parse(BodySchema, await new Response(init?.body).json());
 
           revisions.push(body.baseRevision);
 
@@ -434,7 +441,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (input: RequestInfo | URL) => {
-          const url = input instanceof Request ? input.url : input.toString();
+          const url = requestPath(input);
 
           urls.push(url);
 
@@ -465,7 +472,7 @@ describe("wiki page writes", () => {
     expect(await title).toBe("saved:Start:r3");
     expect(urls).toEqual([
       "/api/v1/workspaces/acme/wiki/guides/setup",
-      "/api/v1/wiki/p1/move",
+      `/api/v1/wiki/${firstId}/move`,
       "/api/v1/workspaces/acme/wiki/guides/start",
     ]);
   });
@@ -479,7 +486,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
-          const url = input instanceof Request ? input.url : input.toString();
+          const url = requestPath(input);
 
           calls.push(`${init?.method ?? "GET"} ${url}`);
 
@@ -489,7 +496,7 @@ describe("wiki page writes", () => {
             return await held.promise;
           }
 
-          if (url.endsWith("/wiki/p1")) {
+          if (url.endsWith(`/wiki/${firstId}`)) {
             return Response.json({ ...page, path: "guides/start" });
           }
 
@@ -516,7 +523,7 @@ describe("wiki page writes", () => {
     expect(calls).toEqual([
       "PUT /api/v1/workspaces/acme/wiki/guides/setup",
       "PATCH /api/v1/workspaces/acme/wiki/guides/setup",
-      "GET /api/v1/wiki/p1",
+      `GET /api/v1/wiki/${firstId}`,
       "PATCH /api/v1/workspaces/acme/wiki/guides/start",
     ]);
   });
@@ -569,7 +576,7 @@ describe("wiki page writes", () => {
     expect(isOlderPage(deleted, recreated)).toBe(true);
     expect(isOlderPage(recreated, deleted)).toBe(false);
     expect(isOlderPage(page, deleted)).toBe(true);
-    expect(isOlderPage(deleted, { ...deleted, id: "p2" })).toBe(false);
+    expect(isOlderPage(deleted, { ...deleted, id: secondId })).toBe(false);
   });
 
   test("a recreated page replaces the cached deleted page", async () => {
@@ -607,10 +614,7 @@ describe("wiki page writes", () => {
     spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         async (_input: RequestInfo | URL, init?: RequestInit) => {
-          const body = v.parse(
-            BodySchema,
-            await new Response(init?.body).json()
-          );
+          const body = parse(BodySchema, await new Response(init?.body).json());
 
           revisions.push(body.baseRevision);
 
@@ -645,7 +649,13 @@ describe("wiki page writes", () => {
 
   test("a write to a replaced page fails and caches the replacement", async () => {
     const queryClient = new QueryClient();
-    const replacement = { ...page, body: "new page", id: "p2", revision: 1 };
+
+    const replacement = {
+      ...page,
+      body: "new page",
+      id: secondId,
+      revision: 1,
+    };
 
     spyOn(globalThis, "fetch").mockResolvedValue(conflict(replacement));
 
@@ -654,7 +664,7 @@ describe("wiki page writes", () => {
     );
     expect(
       queryClient.getQueryData(wikiPageQuery(wiki, page.path).queryKey)?.id
-    ).toBe("p2");
+    ).toBe(secondId);
   });
 });
 
@@ -689,7 +699,7 @@ test("pathProblem names what makes a path invalid", () => {
 });
 
 describe("replaced page", () => {
-  const replacement = { ...page, body: "alice", id: "p2" };
+  const replacement = { ...page, body: "alice", id: secondId };
   const base = { kept: null };
 
   test("an editor with a draft keeps its page when another takes the path", () => {
@@ -782,11 +792,11 @@ test("two rescues of the same page each get a new id and a free path", async () 
   spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(
       async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = input instanceof Request ? input.url : input.toString();
+        const url = requestPath(input);
         const path = url.slice(url.indexOf("/wiki/") + "/wiki/".length);
 
-        const { id } = v.parse(
-          v.object({ id: v.string() }),
+        const { id } = parse(
+          Schema.Struct({ id: Schema.String }),
           await new Response(init?.body).json()
         );
 

@@ -1,32 +1,36 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
-import { Route as searchRoute } from "~/routes/api/v1/workspaces/$slug/search";
-import { db } from "~/server/db.server";
+import { Embeddings } from "~/server/integrations/openrouter";
+
+import { config, restoreConfig } from "../../test/config";
+import { db } from "../../test/db";
 import {
   backfillEmbeddings,
   embed,
   settleEmbeddings,
-} from "~/server/embeddings.server";
-import { env } from "~/server/env.server";
-import { createIssue, updateIssue } from "~/server/issues.server";
-import { createProject } from "~/server/projects.server";
-import { putPage } from "~/server/wiki.server";
-import { createWorkspace } from "~/server/workspaces.server";
-
+} from "../../test/embeddings";
 import {
-  callApi,
   createUser,
   resetDatabase,
+  sendApi,
   sessionCookieFor,
   stubGiteaUsers,
 } from "../../test/helpers";
+import {
+  createIssue,
+  createProject,
+  createWorkspace,
+  putPage,
+  updateIssue,
+} from "../../test/promises";
+import { runTest } from "../../test/runtime";
+import { looseStruct, parse } from "../../test/schema";
 
 const live = process.env["LIVE_EMBEDDINGS"] === "1";
-const savedKey = env.EMBEDDING_API_KEY;
-const savedUrl = env.EMBEDDING_API_URL;
+const savedKey = config.openRouter.apiKey;
+const savedUrl = config.openRouter.apiUrl;
 
 const concepts = [
   ["login", "sign in", "вход", "войти"],
@@ -46,10 +50,8 @@ const vectorFor = (text: string) => {
   return vector;
 };
 
-const BodySchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({ input: v.array(v.string()) })
+const BodySchema = Schema.fromJsonString(
+  Schema.Struct({ input: Schema.mutable(Schema.Array(Schema.String)) })
 );
 
 const stubEmbeddings = (failures = 0) => {
@@ -73,7 +75,10 @@ const stubEmbeddings = (failures = 0) => {
       return Response.json({ error: "busy" }, { status: 503 });
     }
 
-    const { input: texts } = v.parse(BodySchema, init?.body);
+    const { input: texts } = parse(
+      BodySchema,
+      await new Response(init?.body).text()
+    );
 
     calls.push(texts);
 
@@ -89,13 +94,14 @@ const stubEmbeddings = (failures = 0) => {
 
 beforeEach(async () => {
   await resetDatabase();
-  env.EMBEDDING_API_KEY = live ? savedKey : "test-key";
+  config.openRouter.apiKey = live ? savedKey : "test-key";
 });
 
 afterEach(async () => {
+  restoreConfig();
   await settleEmbeddings();
   mock.restore();
-  env.EMBEDDING_API_KEY = savedKey;
+  config.openRouter.apiKey = savedKey;
 });
 
 const issue = (title: string, description = "") => ({
@@ -116,22 +122,21 @@ const setup = async () => {
   return { auth: await sessionCookieFor(rootId), root };
 };
 
-const SearchSchema = v.object({
-  issues: v.array(v.looseObject({ key: v.string() })),
-  pages: v.array(v.looseObject({ path: v.string() })),
-  semantic: v.boolean(),
+const SearchSchema = Schema.Struct({
+  issues: Schema.Array(looseStruct({ key: Schema.String })),
+  pages: Schema.Array(looseStruct({ path: Schema.String })),
+  semantic: Schema.Boolean,
 });
 
 const search = async (auth: string, query: string) => {
-  const response = await callApi(
-    searchRoute,
+  const response = await sendApi(
     auth,
     "GET",
     `/api/v1/workspaces/acme/search?${query}`,
     { params: { slug: "acme" } }
   );
 
-  const results = v.parse(SearchSchema, response.body);
+  const results = parse(SearchSchema, response.body);
 
   return {
     issues: results.issues.map(({ key }) => key),
@@ -182,16 +187,16 @@ test.skipIf(live)(
 );
 
 test.skipIf(live)(
-  "past SEARCH_EMBEDDINGS_PER_MINUTE a user's searches stay full-text without asking for embeddings",
+  "past FLINT_SEARCH_EMBEDDINGS_PER_MINUTE a user's searches stay full-text without asking for embeddings",
   async () => {
     const calls = stubEmbeddings();
     const { auth, root } = await setup();
-    const saved = env.SEARCH_EMBEDDINGS_PER_MINUTE;
+    const saved = config.searchEmbeddingsPerMinute;
 
     await createIssue(root, "ENG", issue("Fix login redirect"));
     await settleEmbeddings();
     calls.length = 0;
-    env.SEARCH_EMBEDDINGS_PER_MINUTE = 2;
+    config.searchEmbeddingsPerMinute = 2;
 
     try {
       const results = [];
@@ -209,7 +214,7 @@ test.skipIf(live)(
       expect(results[2]?.issues).toEqual(["ENG-1"]);
       expect(calls).toEqual([["login"], ["redirect"]]);
     } finally {
-      env.SEARCH_EMBEDDINGS_PER_MINUTE = saved;
+      config.searchEmbeddingsPerMinute = saved;
     }
   }
 );
@@ -220,7 +225,7 @@ test.skipIf(live)(
     stubEmbeddings();
     const { auth, root } = await setup();
 
-    env.EMBEDDING_API_KEY = "";
+    config.openRouter.apiKey = "";
 
     const seed = await createIssue(root, "ENG", issue("Seed"));
 
@@ -247,7 +252,7 @@ test.skipIf(live)(
         (array[1.0, case when p.key = 'ENG' and g <= 64 then 0.1 + g / 1000.0 else 0 end]
           || array_fill(0.0, array[1021]) || array[0.1])::vector,
         case when p.key = 'ENG' and g > 74 then 'old-model'
-          else ${env.EMBEDDING_MODEL} end,
+          else ${config.embeddingModel} end,
         case when p.key = 'ENG' and g between 65 and 74 then now() end
       from projects p cross join generate_series(1, 10000) g
       cross join issues i
@@ -264,7 +269,7 @@ test.skipIf(live)(
         (array[1.0, case when w.slug = 'acme' and g <= 64 then 0.1 + g / 1000.0 else 0 end]
           || array_fill(0.0, array[1021]) || array[0.1])::vector,
         case when w.slug = 'acme' and g between 75 and 84 then 'old-model'
-          else ${env.EMBEDDING_MODEL} end,
+          else ${config.embeddingModel} end,
         case when w.slug = 'acme' and g between 65 and 74 then now() end
       from workspaces w cross join generate_series(1, 94) g
     `;
@@ -273,7 +278,7 @@ test.skipIf(live)(
     await db`analyze issues`;
     await db`analyze projects`;
     await db`analyze wiki_pages`;
-    env.EMBEDDING_API_KEY = "test-key";
+    config.openRouter.apiKey = "test-key";
 
     expect(await search(auth, "q=вход&limit=50")).toEqual({
       issues: Array.from({ length: 50 }, (_, index) => `ENG-${index + 2}`),
@@ -339,18 +344,21 @@ test.skipIf(live)("scores rank issues and pages on one scale", async () => {
   );
   await settleEmbeddings();
 
-  const response = await callApi(
-    searchRoute,
+  const response = await sendApi(
     auth,
     "GET",
     "/api/v1/workspaces/acme/search?q=payment%20webhooks",
     { params: { slug: "acme" } }
   );
 
-  const { issues, pages } = v.parse(
-    v.object({
-      issues: v.array(v.object({ key: v.string(), score: v.number() })),
-      pages: v.array(v.object({ path: v.string(), score: v.number() })),
+  const { issues, pages } = parse(
+    Schema.Struct({
+      issues: Schema.Array(
+        Schema.Struct({ key: Schema.String, score: Schema.Number })
+      ),
+      pages: Schema.Array(
+        Schema.Struct({ path: Schema.String, score: Schema.Number })
+      ),
     }),
     response.body
   );
@@ -386,7 +394,7 @@ test.skipIf(live)(
       select embedding_model as model from issues where embedding is not null
     `;
 
-    expect(row?.model).toBe(env.EMBEDDING_MODEL);
+    expect(row?.model).toBe(config.embeddingModel);
   }
 );
 
@@ -415,12 +423,12 @@ test.skipIf(live)(
         "https://embeddings.test/v1",
         "https://embeddings.test/v1//",
       ]) {
-        env.EMBEDDING_API_URL = base;
+        config.openRouter.apiUrl = base;
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each base URL needs its own request.
-        await embed(["login"], []);
+        await embed(["login"]);
       }
     } finally {
-      env.EMBEDDING_API_URL = savedUrl;
+      config.openRouter.apiUrl = savedUrl;
     }
 
     expect(urls).toEqual([
@@ -437,14 +445,129 @@ test.skipIf(live)(
       Response.json({ data: [{ embedding: [0.1, 0.2], index: 0 }] })
     );
 
-    const [result] = await Promise.allSettled([embed(["Fix login"], [])]);
+    const [result] = await Promise.allSettled([embed(["Fix login"])]);
 
     expect(result).toMatchObject({
       reason: {
-        message: `Embedding model ${env.EMBEDDING_MODEL} returned 2 dimensions; Flint needs 1024`,
+        message: `Embedding model ${config.embeddingModel} returned 2 dimensions; Flint needs 1024`,
       },
       status: "rejected",
     });
+  }
+);
+
+test.skipIf(live)(
+  "embeddings that are missing, repeated or out of range are rejected instead of stored under other texts",
+  async () => {
+    const vector = Array.from({ length: 1024 }, () => 0.1);
+
+    const answers = [
+      [{ embedding: vector, index: 0 }],
+      [
+        { embedding: vector, index: 0 },
+        { embedding: vector, index: 0 },
+      ],
+      [
+        { embedding: vector, index: 1 },
+        { embedding: vector, index: 2 },
+      ],
+    ];
+
+    const outcomes: string[] = [];
+
+    for (const data of answers) {
+      stubGiteaUsers().mockResolvedValue(Response.json({ data }));
+
+      // oxlint-disable-next-line no-await-in-loop -- Each answer needs its own stub.
+      const [result] = await Promise.allSettled([
+        embed(["Fix login", "Fix logout"]),
+      ]);
+
+      mock.restore();
+      outcomes.push(
+        result.status === "rejected" && result.reason instanceof Error
+          ? result.reason.message
+          : result.status
+      );
+    }
+
+    expect(outcomes).toEqual(
+      Array.from(
+        { length: 3 },
+        () => "OpenRouter returned embeddings that do not match the input"
+      )
+    );
+  }
+);
+
+test.skipIf(live)("a 200 whose body is not JSON is not retried", async () => {
+  const spy = stubGiteaUsers();
+  let calls = 0;
+
+  spy.mockImplementation(
+    Object.assign(
+      async () => {
+        calls += 1;
+
+        return await Promise.resolve(
+          new Response("<html>bad gateway</html>", { status: 200 })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    )
+  );
+
+  const [result] = await Promise.allSettled([
+    runTest(
+      Effect.flatMap(Embeddings, (embeddings) =>
+        embeddings.embed(["Fix login"])
+      )
+    ),
+  ]);
+
+  expect(result.status).toBe("rejected");
+  expect(calls).toBe(1);
+});
+
+test.skipIf(live)(
+  "an embeddings failure never shows its host or model to the search client",
+  async () => {
+    const { auth } = await setup();
+
+    const failures = [
+      () => Response.json({ data: [{ embedding: [0.1], index: 0 }] }),
+      () => new Response("<html>secret upstream text</html>", { status: 200 }),
+      () => Response.json({ error: "secret upstream text" }, { status: 400 }),
+      () => {
+        throw new Error("connect ECONNREFUSED embeddings.test secret");
+      },
+    ];
+
+    for (const failure of failures) {
+      stubGiteaUsers().mockImplementation(
+        Object.assign(async () => await Promise.resolve(failure()), {
+          preconnect: fetch.preconnect,
+        })
+      );
+
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each failure needs its own stub.
+      const response = await sendApi(
+        auth,
+        "GET",
+        "/api/v1/workspaces/acme/search?q=login",
+        { params: { slug: "acme" } }
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        issues: [],
+        pages: [],
+        semantic: false,
+      });
+      expect(JSON.stringify(response.body)).not.toContain(
+        config.embeddingModel
+      );
+    }
   }
 );
 
@@ -454,7 +577,7 @@ test.skipIf(live)(
     const calls = stubEmbeddings(5);
     const { auth, root } = await setup();
 
-    env.EMBEDDING_API_KEY = "";
+    config.openRouter.apiKey = "";
     await createIssue(root, "ENG", issue("Fix login"));
     await settleEmbeddings();
     expect(await search(auth, "q=login")).toEqual({
@@ -463,7 +586,7 @@ test.skipIf(live)(
       semantic: false,
     });
 
-    env.EMBEDDING_API_KEY = "test-key";
+    config.openRouter.apiKey = "test-key";
     expect(await search(auth, "q=login")).toEqual({
       issues: ["ENG-1"],
       pages: [],
@@ -478,9 +601,9 @@ test.skipIf(live)(
   async () => {
     const { auth, root } = await setup();
 
-    env.EMBEDDING_API_KEY = "";
+    config.openRouter.apiKey = "";
     await createIssue(root, "ENG", issue("Fix login"));
-    env.EMBEDDING_API_KEY = "test-key";
+    config.openRouter.apiKey = "test-key";
 
     const stalled = Bun.serve({
       fetch: async (request) => {
@@ -502,7 +625,7 @@ test.skipIf(live)(
 
     try {
       for (const stage of ["headers", "body"]) {
-        env.EMBEDDING_API_URL = `${stalled.url.origin}/${stage}`;
+        config.openRouter.apiUrl = `${stalled.url.origin}/${stage}`;
 
         const started = performance.now();
 
@@ -515,7 +638,7 @@ test.skipIf(live)(
         expect(performance.now() - started).toBeLessThan(3000);
       }
     } finally {
-      env.EMBEDDING_API_URL = savedUrl;
+      config.openRouter.apiUrl = savedUrl;
       await stalled.stop(true);
     }
   }

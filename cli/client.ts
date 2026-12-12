@@ -14,16 +14,16 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { text as readStream } from "node:stream/consumers";
 
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Valibot documents `import * as v`.
-import * as v from "valibot";
+import { Effect, Schema } from "effect";
 
-import { endpointPath, totalCountHeader } from "../src/lib/endpoints.ts";
-import type {
-  Body,
-  Endpoint,
-  RequestOptions,
-  ResponseOf,
-} from "../src/lib/endpoints.ts";
+import {
+  makeFlintClient,
+  present,
+  RequestHeaders,
+  runFlint,
+} from "../src/contract/client.ts";
+import type { Failure, FlintClient } from "../src/contract/client.ts";
+import type { Me, ProjectDetail } from "../src/lib/api-types.ts";
 
 export type Json =
   | boolean
@@ -132,12 +132,14 @@ export const localTime = (iso: string) =>
 
 const missing = (error: Error) => "code" in error && error.code === "ENOENT";
 
-const readJson = async <Schema extends v.GenericSchema>(
+const readJson = async <S extends Schema.ConstraintDecoder<unknown>>(
   file: string,
-  schema: Schema
+  schema: S
 ) => {
   try {
-    return v.parse(schema, JSON.parse(await readFile(file, "utf-8")));
+    return Schema.decodeUnknownSync(schema)(
+      JSON.parse(await readFile(file, "utf-8"))
+    );
   } catch (error) {
     if (error instanceof Error && missing(error)) {
       return null;
@@ -155,12 +157,20 @@ export const configPath = () =>
     "config.json"
   );
 
-const ConfigSchema = v.object({ token: v.string(), url: v.string() });
+const ConfigSchema = Schema.Struct({
+  token: Schema.String,
+  url: Schema.String,
+});
 
-export type Config = v.InferOutput<typeof ConfigSchema>;
+const SavedConfigSchema = Schema.Struct({
+  token: Schema.optionalKey(Schema.String),
+  url: Schema.optionalKey(Schema.String),
+});
+
+export type Config = typeof ConfigSchema.Type;
 
 export const readConfig = async (): Promise<Config> => {
-  const saved = (await readJson(configPath(), v.partial(ConfigSchema))) ?? {};
+  const saved = (await readJson(configPath(), SavedConfigSchema)) ?? {};
 
   const token = process.env["FLINT_TOKEN"] ?? saved.token;
   const url = process.env["FLINT_URL"] ?? saved.url;
@@ -196,17 +206,17 @@ export const removeConfig = async () => {
 // oxlint-disable-next-line typescript/no-unsafe-return -- JSON.parse yields JSON values by definition.
 export const parseJson = (source: string): Json => JSON.parse(source);
 
-const ErrorSchema = v.object({
-  error: v.object({ code: v.string(), message: v.string() }),
+const ErrorBodySchema = Schema.Struct({
+  error: Schema.Struct({ code: Schema.String, message: Schema.String }),
 });
 
 const httpError = (status: number, json: Json) => {
-  const failure = v.safeParse(ErrorSchema, json);
+  const failure = Schema.decodeUnknownOption(ErrorBodySchema)(json);
 
   return new CliError(
-    failure.success ? failure.output.error.message : `HTTP ${status}`,
+    failure._tag === "Some" ? failure.value.error.message : `HTTP ${status}`,
     1,
-    failure.success
+    failure._tag === "Some"
       ? json
       : { error: { code: "http_error", message: `HTTP ${status}` } }
   );
@@ -285,65 +295,78 @@ export const request = async (
     method: method.toUpperCase(),
   });
 
-export const call = async <E extends Endpoint>(
-  config: Config,
-  endpoint: E,
-  ...[options]: object extends RequestOptions<E>
-    ? [RequestOptions<E>?]
-    : [RequestOptions<E>]
-) => {
-  const { method, path: apiPath } = endpointPath(
-    endpoint,
-    options?.params,
-    options?.query
-  );
+const clients = new Map<string, FlintClient>();
 
-  const body = options?.body;
+const clientFor = (origin: string) => {
+  const known = clients.get(origin);
 
-  // SAFETY: the endpoint map types every body but FormData as JSON.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
-  const json = body as Json | undefined;
+  if (known !== undefined) {
+    return known;
+  }
 
-  const answer: unknown =
-    body instanceof FormData
-      ? await send(config, apiPath, { body, method })
-      : await request(config, method, apiPath, json);
+  const created = Effect.runSync(makeFlintClient(origin));
 
-  // SAFETY: the server answers each endpoint with its mapped response type.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
-  return answer as ResponseOf<E>;
+  clients.set(origin, created);
+
+  return created;
 };
 
-export const callWithTotal = async <E extends Endpoint>(
-  config: Config,
-  endpoint: E,
-  options: RequestOptions<E>
-) => {
-  const { method, path: apiPath } = endpointPath(
-    endpoint,
-    options.params,
-    options.query
-  );
+const cliErrorOf = (failure: Failure) => {
+  if (failure.kind === "api") {
+    return new CliError(failure.envelope.error.message, 1, failure.envelope);
+  }
 
-  const { headers, json } = await exchange(config, apiPath, { method });
-  const answer: unknown = json;
-  const total = headers.get(totalCountHeader);
+  if (failure.kind === "http") {
+    return new CliError(`HTTP ${failure.status}`, 1, {
+      error: { code: "http_error", message: `HTTP ${failure.status}` },
+    });
+  }
 
-  return {
-    // SAFETY: the server answers each endpoint with its mapped response type.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- See the SAFETY note.
-    result: answer as ResponseOf<E>,
-    total: total === null ? undefined : Number(total),
-  };
+  return failure.error;
 };
 
-export const changes = <E extends Endpoint>(_endpoint: E, body: Body<E>) => {
-  if (Object.values(body ?? {}).every((value) => value === undefined)) {
+export const flint = async <A, E>(
+  config: Config,
+  run: (client: FlintClient) => Effect.Effect<A, E>
+) =>
+  await runFlint(
+    Effect.provideService(
+      run(clientFor(new URL(config.url).origin)),
+      RequestHeaders,
+      { authorization: `Bearer ${config.token}` }
+    ),
+    cliErrorOf
+  );
+
+export const changes = <Payload extends object>(payload: Payload) => {
+  if (Object.values(payload).every((value) => value === undefined)) {
     throw usageError("Pass something to change");
   }
 
-  return body;
+  return present(payload);
 };
+
+const mediaTypes = new Map([
+  [".aac", "audio/aac"],
+  [".avif", "image/avif"],
+  [".flac", "audio/flac"],
+  [".gif", "image/gif"],
+  [".jpeg", "image/jpeg"],
+  [".jpg", "image/jpeg"],
+  [".m4a", "audio/mp4"],
+  [".mov", "video/quicktime"],
+  [".mp3", "audio/mpeg"],
+  [".mp4", "video/mp4"],
+  [".ogg", "audio/ogg"],
+  [".ogv", "video/ogg"],
+  [".pdf", "application/pdf"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain"],
+  [".wav", "audio/wav"],
+  [".webm", "video/webm"],
+  [".webp", "image/webp"],
+]);
 
 const openFile = async (file: string) => {
   const info = await stat(file);
@@ -352,7 +375,9 @@ const openFile = async (file: string) => {
     throw new CliError(`Not a file: ${file}`, 1);
   }
 
-  return await openAsBlob(file);
+  return await openAsBlob(file, {
+    type: mediaTypes.get(path.extname(file).toLowerCase()) ?? "",
+  });
 };
 
 export const fileForm = async (file: string) => {
@@ -376,15 +401,24 @@ export const fileForm = async (file: string) => {
   return form;
 };
 
-const EnvelopeSchema = v.fallback(v.looseObject({}), {});
+const EnvelopeSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+const decodeEnvelope = Schema.decodeUnknownOption(EnvelopeSchema);
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- It takes what a catch clause caught, which may be a network TypeError.
 export const withAttachments = (error: unknown, attachments: unknown[]) => {
   const message = error instanceof Error ? error.message : String(error);
   const failure = error instanceof CliError ? error : new CliError(message, 1);
 
+  const envelope = decodeEnvelope(failure.body);
+
+  const base =
+    envelope._tag === "Some" && !Array.isArray(envelope.value)
+      ? envelope.value
+      : {};
+
   return new CliError(failure.message, failure.exitCode, {
-    ...v.parse(EnvelopeSchema, failure.body),
+    ...base,
     attachments,
   });
 };
@@ -444,7 +478,9 @@ const promptHidden = async (question: string) => {
 
   try {
     while (!stdin.readableEnded) {
-      const chunk = v.parse(v.nullable(v.string()), stdin.read());
+      const chunk = Schema.decodeUnknownSync(Schema.NullOr(Schema.String))(
+        stdin.read()
+      );
 
       if (chunk === null) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keys arrive one chunk at a time.
@@ -537,16 +573,16 @@ export const mapLimit = async <Item, Result>(
   return results;
 };
 
-const LinkSchema = v.object({
-  project: v.optional(v.string()),
-  workspace: v.optional(v.string()),
+const LinkSchema = Schema.Struct({
+  project: Schema.optionalKey(Schema.String),
+  workspace: Schema.optionalKey(Schema.String),
 });
 
 export const linkFile = ".flint.json";
 
 const findLink = async (
   directory = process.cwd()
-): Promise<v.InferOutput<typeof LinkSchema>> => {
+): Promise<typeof LinkSchema.Type> => {
   const link = await readJson(path.join(directory, linkFile), LinkSchema);
 
   if (link !== null) {
@@ -573,8 +609,17 @@ export const projectOf = async (scope: Scope) => {
   return link.project ?? process.env["FLINT_PROJECT"];
 };
 
+export const getMe = async (config: Config): Promise<Me> =>
+  await flint(config, (client) => client.me.get());
+
+export const getProject = async (
+  config: Config,
+  key: string
+): Promise<ProjectDetail> =>
+  await flint(config, (client) => client.projects.get({ params: { key } }));
+
 export const workspaceOfProject = async (config: Config, key: string) => {
-  const project = await call(config, "GET /projects/:key", { params: { key } });
+  const project = await getProject(config, key);
 
   return project.workspaceSlug;
 };
@@ -607,7 +652,7 @@ export const workspaceOf = async (config: Config, scope: Scope) => {
     return await workspaceOfProject(config, project);
   }
 
-  const { workspaces } = await call(config, "GET /me");
+  const { workspaces } = await getMe(config);
   const [only] = workspaces;
 
   if (only === undefined || workspaces.length > 1) {
