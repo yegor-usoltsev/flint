@@ -1237,7 +1237,7 @@ test("the stream delivers workspace events and drops removed members", async () 
   const eng = await getProject({ userId: rootId }, "ENG");
 
   expect(await aliceStream.next()).toBe(
-    `data: ${JSON.stringify({ actorId: rootId, entity: "issue", id: issue.id, projectId: eng.id })}\n\n`
+    `data: ${JSON.stringify({ id: issue.id, actorId: rootId, entity: "issue", projectId: eng.id })}\n\n`
   );
 
   await issueCall(root, "PATCH", issue.key, { priority: 2, title: "Live!" });
