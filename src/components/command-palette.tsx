@@ -978,10 +978,10 @@ const useLayerCommands = ({
     hotkey: Hotkey | undefined,
     action: (issues: IssueSummary[]) => void
   ): PaletteCommand => ({
-    group: "Issue",
     hotkey,
     id,
     label,
+    group: "Issue",
     run: onIssues(action),
     when: hasIssue,
   });
@@ -1333,8 +1333,8 @@ export const CommandLayer = ({ children }: { children: ReactNode }) => {
     openPicker: (picker, issues) => {
       setPalette((current) => ({
         index: current.open ? current.index : focusedIndex(),
-        issues,
         open: true,
+        issues,
         picker,
       }));
     },

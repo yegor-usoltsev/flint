@@ -56,9 +56,9 @@ const normalize = Effect.fn("normalize")(function* (
 
   return image === null
     ? {
-        body: file.bytes,
         contentType,
         filename,
+        body: file.bytes,
         normalized: false,
         size: file.bytes.byteLength,
       }
@@ -115,10 +115,10 @@ const prepareUpload = Effect.fn("prepareUpload")(function* (
     contentType,
     filename,
     id,
-    intended: intendedId !== undefined,
     key,
     size,
     target,
+    intended: intendedId !== undefined,
   };
 });
 

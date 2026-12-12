@@ -379,6 +379,7 @@ function SidebarGroupLabel({
   ...props
 }: useRender.ComponentProps<"div"> & React.ComponentProps<"div">) {
   return useRender({
+    render,
     defaultTagName: "div",
     props: mergeProps<"div">(
       {
@@ -389,7 +390,6 @@ function SidebarGroupLabel({
       },
       props
     ),
-    render,
     state: {
       slot: "sidebar-group-label",
       sidebar: "group-label",
@@ -403,6 +403,7 @@ function SidebarGroupAction({
   ...props
 }: useRender.ComponentProps<"button"> & React.ComponentProps<"button">) {
   return useRender({
+    render,
     defaultTagName: "button",
     props: mergeProps<"button">(
       {
@@ -413,7 +414,6 @@ function SidebarGroupAction({
       },
       props
     ),
-    render,
     state: {
       slot: "sidebar-group-action",
       sidebar: "group-action",
@@ -505,9 +505,9 @@ function SidebarMenuButton({
     ),
     render: tooltip ? <TooltipTrigger render={render} /> : render,
     state: {
+      size,
       slot: "sidebar-menu-button",
       sidebar: "menu-button",
-      size,
       active: isActive,
     },
   });
@@ -545,6 +545,7 @@ function SidebarMenuAction({
     showOnHover?: boolean;
   }) {
   return useRender({
+    render,
     defaultTagName: "button",
     props: mergeProps<"button">(
       {
@@ -557,7 +558,6 @@ function SidebarMenuAction({
       },
       props
     ),
-    render,
     state: {
       slot: "sidebar-menu-action",
       sidebar: "menu-action",
@@ -658,6 +658,7 @@ function SidebarMenuSubButton({
     isActive?: boolean;
   }) {
   return useRender({
+    render,
     defaultTagName: "a",
     props: mergeProps<"a">(
       {
@@ -668,11 +669,10 @@ function SidebarMenuSubButton({
       },
       props
     ),
-    render,
     state: {
+      size,
       slot: "sidebar-menu-sub-button",
       sidebar: "menu-sub-button",
-      size,
       active: isActive,
     },
   });

@@ -160,9 +160,9 @@ const sentBodies = async (send: (form: FormData) => Promise<Workspace>) => {
   spy.mockRestore();
 
   return {
+    form,
     body: init?.body,
     contentType: new Headers(init?.headers).get("content-type"),
-    form,
     url: input instanceof Request ? input.url : String(input),
   };
 };

@@ -154,11 +154,11 @@ const putPage = async (
   const params = await target(config, options, path);
 
   const payload = present({
+    body,
     baseRevision:
       options.baseRevision === undefined
         ? undefined
         : integer(options.baseRevision, "--base-revision"),
-    body,
     id: options.id,
     title: options.title,
   });

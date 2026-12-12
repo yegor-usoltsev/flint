@@ -52,6 +52,7 @@ const browser = {
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 const issue = (id: string): Issue => ({
+  id,
   assigneeId: null,
   canceledAt: null,
   checklistDone: 0,
@@ -62,7 +63,6 @@ const issue = (id: string): Issue => ({
   creatorId: "u",
   deletedAt: null,
   description: "",
-  id,
   key: `ENG-${id}`,
   labelIds: [],
   links: [],
@@ -78,12 +78,12 @@ const issue = (id: string): Issue => ({
 });
 
 const member = (userId: string, displayName: string): Member => ({
-  avatarUrl: "",
   displayName,
+  userId,
+  avatarUrl: "",
   joinedAt: "2026-01-01T00:00:00Z",
   pending: false,
   role: "member",
-  userId,
   username: userId,
 });
 
@@ -123,12 +123,12 @@ const change = (
   rendered = true
 ) => {
   noticeOffscreen({
+    queryClient,
     actors: new Map([[id, new Set([actorId])]]),
     before: new Map([[id, before(status, rendered)]]),
     openIssue: (key) => {
       opened.push(key);
     },
-    queryClient,
     slug: "acme",
   });
 };
@@ -189,10 +189,10 @@ test("two teammates in one realtime batch are not merged into one name", () => {
   const add = spyOn(toast, "add").mockReturnValue("t");
 
   noticeOffscreen({
+    queryClient,
     actors: new Map([["1", new Set(["bob", "carol"])]]),
     before: new Map([["1", before("backlog")]]),
     openIssue: () => {},
-    queryClient,
     slug: "acme",
   });
   jest.advanceTimersByTime(1200);

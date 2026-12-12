@@ -21,10 +21,10 @@ const trigger = (markdown: string) => {
   const end = (state.doc.firstChild?.nodeSize ?? 2) - 1;
 
   const match = findSuggestionMatch({
+    allowedPrefixes,
     $position: state.doc.resolve(end),
     allowSpaces: false,
     allowToIncludeChar: false,
-    allowedPrefixes,
     char: "/",
     startOfLine: false,
   });

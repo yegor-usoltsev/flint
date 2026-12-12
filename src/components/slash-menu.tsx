@@ -259,8 +259,8 @@ export const useSlashMenu = ({
   const { isOpen, menu, render, selected } = useSuggestionMenu<SlashItem>();
 
   return {
-    extension: SlashCommands.configure({ pick, render, uploads }),
     isOpen,
+    extension: SlashCommands.configure({ pick, render, uploads }),
     menu:
       menu === null ? null : (
         <SuggestionList

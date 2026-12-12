@@ -81,8 +81,8 @@ export const attachmentColumns = sql`
 
 export const notifyChange = (target: Target, id: string) => {
   const event: RealtimeEvent = {
-    entity: "attachment",
     id,
+    entity: "attachment",
     projectId: target.projectId,
   };
 

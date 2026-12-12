@@ -8,8 +8,8 @@ const page = (path: string, score: number) => ({ id: path, score });
 
 const outline = (groups: ReturnType<typeof resultGroups>) =>
   groups.map(({ extra, hits, kind, open }) => ({
-    extra,
     ids: hits.map(({ id }) => id),
+    extra,
     kind,
     open,
   }));

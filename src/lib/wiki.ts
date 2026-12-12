@@ -259,8 +259,8 @@ export const buildTree = (pages: WikiPageSummary[]) => {
     }
 
     const node: WikiNode = {
-      children: [],
       path,
+      children: [],
       title: humanize(path),
     };
 
@@ -676,7 +676,7 @@ export const writePage = (
   options: DraftWrite<WikiPage>
 ) => {
   const existing = queues.get(page.id);
-  const queue = existing ?? { base: page, retries: 0, wiki, writes: [] };
+  const queue = existing ?? { wiki, base: page, retries: 0, writes: [] };
   const last = queue.writes.length > 1 ? queue.writes.at(-1) : undefined;
 
   if (last?.field === field) {
@@ -789,7 +789,7 @@ export const nextKept = (
   dirty: boolean
 ): KeptState | null => {
   if (state.key !== key) {
-    return { kept: readKept(key), key, shown: fetched };
+    return { key, kept: readKept(key), shown: fetched };
   }
 
   if (state.shown === fetched) {
@@ -797,8 +797,8 @@ export const nextKept = (
   }
 
   return {
-    kept: keptPage({ dirty, fetched, kept: state.kept, shown: state.shown }),
     key,
+    kept: keptPage({ dirty, fetched, kept: state.kept, shown: state.shown }),
     shown: fetched,
   };
 };

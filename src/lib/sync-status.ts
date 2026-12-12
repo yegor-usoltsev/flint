@@ -143,6 +143,7 @@ export const createSyncStatus = () => {
 
   return {
     dispose,
+    update,
     get: () => shown,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -151,6 +152,5 @@ export const createSyncStatus = () => {
         listeners.delete(listener);
       };
     },
-    update,
   };
 };

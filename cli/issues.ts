@@ -257,11 +257,11 @@ const properties = async (
   options: PropertyOptions,
   description: string | undefined
 ): Promise<Pick<Update, Shared> & Pick<Create, Shared>> => ({
+  description,
   assigneeId:
     options.assignee === undefined
       ? undefined
       : await resolveAssignee(lookup, project.workspaceSlug, options.assignee),
-  description,
   priority:
     options.priority === undefined
       ? undefined

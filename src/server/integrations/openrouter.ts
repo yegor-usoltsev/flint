@@ -247,6 +247,8 @@ export const EmbeddingsLayer = Layer.effect(
     const enabled = () => config.openRouter.apiKey !== "";
 
     return Embeddings.of({
+      embed,
+      enabled,
       backfill: Effect.suspend(() =>
         enabled()
           ? Effect.map(
@@ -255,8 +257,6 @@ export const EmbeddingsLayer = Layer.effect(
             )
           : Effect.succeed(0)
       ),
-      embed,
-      enabled,
       refreshLater: (kind, id) =>
         Effect.sync(() => {
           if (enabled()) {

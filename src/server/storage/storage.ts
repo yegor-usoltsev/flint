@@ -19,8 +19,8 @@ const storageError = (operation: string, key?: string) => (cause: unknown) => {
   return new StorageError({
     cause,
     key,
-    message: `S3 ${target} failed: ${reason}`,
     operation,
+    message: `S3 ${target} failed: ${reason}`,
   });
 };
 

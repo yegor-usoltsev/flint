@@ -683,13 +683,13 @@ const CommentBox = ({ issue }: { issue: Issue }) => {
     }
 
     create.mutate({
+      body,
       author: {
         avatarUrl: me.avatarUrl,
         displayName: me.displayName,
         id: me.id,
         username: me.username,
       },
-      body,
       createdAt: new Date().toISOString(),
       editedAt: null,
       version: 1,
@@ -856,9 +856,9 @@ const useHeldComments = (
   if (data !== undefined && (current === null || current.data !== data)) {
     setSeen({
       data,
+      issueId,
       ids: seenIds({ comments: data.comments, known, me, reader }),
       initial: current?.initial ?? allIds(data.comments),
-      issueId,
       pin: current !== null && pinned(),
     });
   }

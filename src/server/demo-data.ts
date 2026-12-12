@@ -35,9 +35,9 @@ export const insertDemoProject = Effect.fn("insertDemoProject")(function* (
     const key = `${base.slice(0, 5 - suffix.length)}${suffix}`;
 
     const id = yield* insertProject(workspaceId, {
+      key,
       color: "green",
       icon: "rocket",
-      key,
       name: "Getting started",
     });
 

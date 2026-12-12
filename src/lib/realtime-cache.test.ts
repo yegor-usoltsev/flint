@@ -70,18 +70,18 @@ const page = (
 });
 
 const edited = (issue: IssueSummary, fields: IssueField[]): RealtimeEvent => ({
+  fields,
+  issue,
   actorId: "b",
   entity: "issue",
-  fields,
   id: issue.id,
-  issue,
   projectId: "p",
 });
 
 const commented = (id: string, issueId = "1"): RealtimeEvent => ({
-  entity: "comment",
   id,
   issueId,
+  entity: "comment",
   projectId: "p",
 });
 

@@ -69,7 +69,6 @@ export const createUploadTarget = (
       write(appendMarkdown(read(), markdown));
     },
     detached: () => state.current.source,
-    read,
     upload: async (file, onProgress) => {
       const key = state.current.draft?.key;
 
@@ -85,6 +84,7 @@ export const createUploadTarget = (
         }
       }
     },
+    read,
     write,
   };
 };

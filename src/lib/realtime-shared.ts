@@ -44,11 +44,7 @@ export const watchStall = (source: EventSource, stalled: () => void) => {
 export const retryBaseMs = 1000;
 export const retryMaxMs = 30_000;
 
-export const retryDelay = (
-  attempt: number,
-  // oxlint-disable-next-line sonarjs/pseudo-random -- Jitter only spreads reconnects; it guards nothing.
-  random = Math.random()
-) =>
+export const retryDelay = (attempt: number, random = Math.random()) =>
   Math.round(
     Math.min(retryMaxMs, retryBaseMs * 2 ** attempt) * (1 - random / 4)
   );

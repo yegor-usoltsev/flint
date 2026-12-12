@@ -79,7 +79,10 @@ export const IconPicker = ({
           placeholder="Search icons…"
           value={query}
         />
-        <fieldset aria-label="Icon" className="grid grid-cols-12 gap-0.5">
+        <fieldset
+          aria-label="Choose an icon"
+          className="grid grid-cols-12 gap-0.5"
+        >
           {shown.map((name) => (
             <button
               aria-label={iconLabel(name)}

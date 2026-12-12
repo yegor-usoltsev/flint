@@ -420,13 +420,13 @@ export const SettingsInput = ({
   const invalid = !disabled && field.problem !== null;
 
   const props = {
+    disabled,
+    id,
+    maxLength,
     "aria-describedby": invalid ? `${id}-problem` : undefined,
     "aria-invalid": invalid || undefined,
     autoCapitalize: "none",
     autoComplete: "off",
-    disabled,
-    id,
-    maxLength,
     onBlur: () => {
       void field.flush();
     },

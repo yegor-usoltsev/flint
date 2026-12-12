@@ -35,8 +35,8 @@ export const trackSave = (state: SaveTrack, event: SaveEvent): SaveTrack => {
 
   if (event.type === "fail") {
     return {
-      failed: { ...state.failed, [event.key]: event.retry },
       pending,
+      failed: { ...state.failed, [event.key]: event.retry },
       saved: false,
     };
   }

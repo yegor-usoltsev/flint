@@ -295,9 +295,9 @@ const registerProjects = (program: Command) => {
             client.projects.create({
               params,
               payload: present({
+                key,
                 color: options.color,
                 icon: options.icon,
-                key,
                 name: options.name,
               }),
             })
@@ -838,7 +838,7 @@ const registerAttachments = (program: Command) => {
         const { size } = await stat(target);
 
         return {
-          result: { id, path: target, size },
+          result: { id, size, path: target },
           text: () => `Saved ${target} (${size} bytes)`,
         };
       })

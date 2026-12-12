@@ -65,7 +65,7 @@ const listOf = async (cookie: string, slug: string, what: string) =>
 
 const createProject = async (cookie: string, slug: string, key: string) =>
   await sendApi(cookie, "POST", `/api/v1/workspaces/${slug}/projects`, {
-    body: { color: "blue", key, name: `Project ${key}` },
+    body: { key, color: "blue", name: `Project ${key}` },
     params: { slug },
   });
 
@@ -528,7 +528,7 @@ test("withdrawing or re-roling an invite during its first login is serialized", 
 
 const signInAs = async (giteaId: string, username: string) =>
   await sessionCookieFor(
-    await signIn({ avatarUrl: "", email: "", giteaId, name: "", username })
+    await signIn({ avatarUrl: "", email: "", name: "", giteaId, username })
   );
 
 test("an invite goes to the Gitea account it was made for, whatever names change", async () => {

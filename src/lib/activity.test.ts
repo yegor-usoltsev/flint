@@ -4,9 +4,9 @@ import { activityFeed } from "~/lib/activity";
 import type { Comment, IssueEvent, UserRef } from "~/lib/api-types";
 
 const user = (id: string): UserRef => ({
+  id,
   avatarUrl: "",
   displayName: id,
-  id,
   username: id,
 });
 
@@ -40,12 +40,12 @@ const event = (
   sequence += 1;
 
   return {
-    actor,
     createdAt: at(minutes),
     fromValue: from,
     id: `e${sequence}`,
-    kind,
     toValue: to,
+    actor,
+    kind,
     viaApi,
     viaJev,
   };

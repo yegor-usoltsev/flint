@@ -187,12 +187,12 @@ const useNeighbors = (project: ProjectDetail, key: string, ready: boolean) => {
   const index = keys.indexOf(key);
 
   return {
-    count: keys.length,
     index,
     issues,
     keys,
-    next: keys[index + 1],
     origin,
+    count: keys.length,
+    next: keys[index + 1],
     previous: keys[index - 1],
     statuses: mine
       ? assigned.statuses
@@ -885,7 +885,7 @@ const IssueScreen = ({
       void navigate({
         params: { issueKey: key, slug: workspace.slug },
         replace: true,
-        state: { from: origin, full, walk: neighbors.keys },
+        state: { full, from: origin, walk: neighbors.keys },
         to: "/$slug/issue/$issueKey",
       });
     }

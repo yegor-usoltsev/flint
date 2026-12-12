@@ -118,9 +118,9 @@ export const createIssue = Effect.fn("createIssue")(function* (
       yield* Db.afterCommit(
         Effect.andThen(
           Realtime.publish(workspaceId, {
+            id,
             actorId: actor.userId,
             entity: "issue",
-            id,
             projectId: project.id,
           }),
           Embeddings.refreshLater("issue", id)

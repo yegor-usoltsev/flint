@@ -400,7 +400,7 @@ const RecentRows = ({
         <NodeMenu node={page} wiki={wiki}>
           <RowFrame>
             <RowLink
-              node={{ children: [], page, path: page.path, title: page.title }}
+              node={{ page, children: [], path: page.path, title: page.title }}
               wiki={wiki}
             />
           </RowFrame>
@@ -900,9 +900,9 @@ const readHeadings = (content: HTMLElement) => {
       return [
         {
           element,
+          text,
           id: `${text}#${count}`,
           level: Number(element.tagName[1]),
-          text,
         },
       ];
     }
@@ -1761,8 +1761,8 @@ const useKeptPage = (
   const key = keptKey(wiki, path);
 
   const [current, setCurrent] = useState<KeptState>(() => ({
-    kept: readKept(key),
     key,
+    kept: readKept(key),
     shown: fetched,
   }));
 
@@ -1782,7 +1782,7 @@ const useKeptPage = (
 
   const release = () => {
     storeKept(key, null);
-    setCurrent({ kept: null, key, shown: fetched });
+    setCurrent({ key, kept: null, shown: fetched });
   };
 
   return [current.key === key ? current.kept : null, release] as const;

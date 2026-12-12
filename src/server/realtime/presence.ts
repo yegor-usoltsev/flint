@@ -131,6 +131,7 @@ export const PresenceLayer = Layer.effect(
     );
 
     return Presence.of({
+      sweep,
       list: (workspaceId) => {
         const targetIds = new Set(
           [...(workspaces.get(workspaceId)?.values() ?? [])].flatMap(
@@ -153,7 +154,6 @@ export const PresenceLayer = Layer.effect(
             }
           })
         ),
-      sweep,
       tabsOf: (workspaceId, userId) =>
         [...(workspaces.get(workspaceId) ?? [])].flatMap(([key, tab]) =>
           tab.userId === userId ? [key] : []

@@ -105,4 +105,4 @@ export const ensureParents = Effect.fn("ensureParents")(function* (
 });
 
 export const pageChanged = (workspaceId: string, id: string) =>
-  Realtime.publish(workspaceId, { entity: "wiki", id, projectId: null });
+  Realtime.publish(workspaceId, { id, entity: "wiki", projectId: null });

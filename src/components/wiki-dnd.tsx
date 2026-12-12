@@ -210,9 +210,9 @@ export const useWikiDrag = <Row extends HTMLElement>(node: WikiNode) => {
   });
 
   return {
-    dragging: isDragSource,
     handleRef,
     row,
+    dragging: isDragSource,
     zone: drop?.path === node.path ? drop.zone : null,
   };
 };

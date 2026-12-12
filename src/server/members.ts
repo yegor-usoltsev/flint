@@ -209,11 +209,11 @@ export const addMember = Effect.fn("addMember")(function* (
         }
 
         member = {
+          role,
           avatarUrl: "",
           displayName: giteaUser.username,
           joinedAt: invited.joinedAt.toISOString(),
           pending: true,
-          role,
           userId: null,
           username: giteaUser.username,
         };

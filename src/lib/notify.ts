@@ -1,7 +1,7 @@
 import { toast } from "~/components/ui/toast";
 
 export const notifyError = (title: string) => (error: Error) => {
-  toast.add({ description: error.message, title, type: "error" });
+  toast.add({ title, description: error.message, type: "error" });
 };
 
 export const notifyWithAction = ({

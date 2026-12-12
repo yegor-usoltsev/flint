@@ -424,10 +424,10 @@ const SortableRow = ({
   selected: boolean;
 }) => {
   const { ref } = useSortable({
-    accept: "item",
     group,
     id,
     index,
+    accept: "item",
     transition: sortableTransition,
     type: "item",
   });
@@ -1541,7 +1541,11 @@ const Issues = ({
     if (how === "prefetch") {
       queryClient.query(issueQuery(project.id, issue.key)).catch(() => null);
     } else if (how === "tab") {
-      window.open(`/${workspace.slug}/issue/${issue.key}`, "_blank");
+      window.open(
+        `/${workspace.slug}/issue/${issue.key}`,
+        "_blank",
+        "noopener"
+      );
     } else if (!openIssueRow(issue.key)) {
       void navigate({
         params: { issueKey: issue.key, slug: workspace.slug },

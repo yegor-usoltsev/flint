@@ -56,7 +56,7 @@ export const refresh = async (
 ) => {
   const preloads = queryClient
     .getQueryCache()
-    .findAll({ fetchStatus: "fetching", predicate, type: "inactive" });
+    .findAll({ predicate, fetchStatus: "fetching", type: "inactive" });
 
   await queryClient.cancelQueries({ predicate });
   await Promise.allSettled([

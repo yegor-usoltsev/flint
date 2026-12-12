@@ -136,9 +136,9 @@ const writePage = Effect.fn("writePage")(function* (
         yield* ensureParents(actor, workspace.id, path);
 
         const node = {
-          id: newId,
           kind,
           path,
+          id: newId,
           sortKey: options.sortKey ?? null,
           workspaceId: workspace.id,
         };
@@ -174,8 +174,8 @@ const writePage = Effect.fn("writePage")(function* (
       yield* Db.afterCommit(
         Effect.andThen(
           Realtime.publish(workspace.id, {
-            entity: "wiki",
             id,
+            entity: "wiki",
             page: summaryOf(saved),
             projectId: null,
           }),

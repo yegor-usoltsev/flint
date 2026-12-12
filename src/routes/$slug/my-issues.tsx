@@ -307,7 +307,7 @@ const AssignedIssues = ({
         .query(issueQuery(issue.projectId, issue.key))
         .catch(() => null);
     } else if (how === "tab") {
-      window.open(`/${slug}/issue/${issue.key}`, "_blank");
+      window.open(`/${slug}/issue/${issue.key}`, "_blank", "noopener");
     } else if (!openIssueRow(issue.key)) {
       void navigate({
         params: { issueKey: issue.key, slug },

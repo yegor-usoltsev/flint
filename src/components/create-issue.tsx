@@ -390,7 +390,7 @@ const CreateForm = ({
             : sortKeyBetween(undefined, first.sortKey),
         title: title.trim(),
       },
-      { projectKey: project.key, properties, text: { description, title } }
+      { properties, projectKey: project.key, text: { description, title } }
     );
 
     if (more) {
@@ -518,6 +518,7 @@ const CreateForm = ({
                   labelIds: next.labelIds.slice(0, 100),
                 };
 
+                // oxlint-disable-next-line react-doctor/no-side-effect-in-state-updater-function -- Saving the same draft again is harmless, and the updater must read the newest state after the async suggestion.
                 savedProperties.set(project.key, capped);
 
                 return capped;

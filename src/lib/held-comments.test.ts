@@ -14,9 +14,9 @@ const idle: Reader = { draft: "", endInView: true, focused: false };
 
 const seen = (reader: Partial<Reader>, me = "alice", list = comments) => [
   ...seenIds({
-    comments: list,
     known,
     me,
+    comments: list,
     reader: () => ({ ...idle, ...reader }),
   }),
 ];

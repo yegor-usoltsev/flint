@@ -41,7 +41,7 @@ const slugTaken = (slug: string) =>
   conflict("conflict", `Slug “${slug}” is taken`);
 
 const workspaceChanged = (id: string) =>
-  Realtime.publish(id, { entity: "workspace", id, projectId: null });
+  Realtime.publish(id, { id, entity: "workspace", projectId: null });
 
 export const listWorkspaces = Effect.fn("listWorkspaces")(function* (
   actor: Actor

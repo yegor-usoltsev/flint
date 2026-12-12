@@ -182,8 +182,8 @@ export const useMentionMenu = () => {
     return [
       ...pick(issues, needle, (issue) => [issue.key, issue.title]).map(
         (issue): MentionItem => ({
-          group: "Issues",
           issue,
+          group: "Issues",
           status: statuses.get(issue.statusId),
         })
       ),
@@ -196,9 +196,9 @@ export const useMentionMenu = () => {
   };
 
   return {
+    isOpen,
     // oxlint-disable-next-line react/refs -- The plugin calls items when the menu opens, not during render.
     extension: MentionCommands.configure({ items, render }),
-    isOpen,
     menu:
       menu === null ? null : (
         <SuggestionList

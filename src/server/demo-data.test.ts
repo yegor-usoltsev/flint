@@ -4,7 +4,6 @@ import { Effect, Layer } from "effect";
 
 import { Db, DbFromPool, DbPool, makePool } from "~/server/db/db";
 import { insertDemoProject } from "~/server/demo-data";
-// oxlint-disable-next-line sonarjs/no-wildcard-import -- Spying on createIssue needs the module namespace.
 import * as issuesWrite from "~/server/issues/write";
 import { ObjectDeletionsLayer } from "~/server/storage/deletions";
 import { createWorkspace } from "~/server/workspaces";

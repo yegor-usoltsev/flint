@@ -113,8 +113,12 @@ export const JevButton = ({
 
   const run = async () => {
     setPending(true);
-    await ask().catch(notifyFailure);
-    setPending(false);
+
+    await ask()
+      .catch(notifyFailure)
+      .finally(() => {
+        setPending(false);
+      });
   };
 
   const disabled =

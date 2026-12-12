@@ -1119,6 +1119,7 @@ const linkPullRequest = async () => {
   await deliver(
     "push",
     JSON.stringify({
+      repository,
       after: sha,
       commits: [
         {
@@ -1134,7 +1135,6 @@ const linkPullRequest = async () => {
       ],
       pusher: { login: "alice" },
       ref: `refs/heads/${prBranch}`,
-      repository,
       total_commits: 1,
     })
   );

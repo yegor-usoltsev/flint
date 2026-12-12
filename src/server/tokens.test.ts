@@ -59,9 +59,9 @@ const setup = async () => {
   return {
     alice,
     comment,
-    full: `Bearer ${full.token}`,
     page,
     root,
+    full: `Bearer ${full.token}`,
     rootScoped: `Bearer ${rootScoped.token}`,
     scoped: `Bearer ${scoped.token}`,
   };

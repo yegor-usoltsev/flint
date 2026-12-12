@@ -6,6 +6,8 @@ const view = { bottom: 300, left: 0, right: 375, top: 0 };
 
 const fit = (anchorTop: number, height = 320, anchorLeft = 16) =>
   fitMenu({
+    height,
+    view,
     anchor: {
       bottom: anchorTop + 20,
       left: anchorLeft,
@@ -13,9 +15,7 @@ const fit = (anchorTop: number, height = 320, anchorLeft = 16) =>
       top: anchorTop,
     },
     gap: 4,
-    height,
     padding: 8,
-    view,
     width: 224,
   });
 

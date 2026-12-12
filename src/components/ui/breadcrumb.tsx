@@ -44,6 +44,7 @@ function BreadcrumbLink({
   ...props
 }: useRender.ComponentProps<"a">) {
   return useRender({
+    render,
     defaultTagName: "a",
     props: mergeProps<"a">(
       {
@@ -54,7 +55,6 @@ function BreadcrumbLink({
       },
       props
     ),
-    render,
     state: {
       slot: "breadcrumb-link",
     },

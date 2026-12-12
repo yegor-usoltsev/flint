@@ -184,7 +184,7 @@ const CreateForm = ({
       await flint((client) =>
         client.wiki.put({
           params: { path, slug: wiki.slug },
-          payload: { baseRevision: 0, id: newId(), kind, title: title.trim() },
+          payload: { kind, baseRevision: 0, id: newId(), title: title.trim() },
         })
       ),
     onSuccess: async (page) => {
@@ -565,11 +565,11 @@ export const useNodeActions = (
 
   const dialog = (...names: string[]) => ({
     finalFocus,
+    wiki,
     onOpenChange: (open: boolean) => {
       setAction(open ? (names[0] ?? null) : null);
     },
     open: action !== null && names.includes(action),
-    wiki,
   });
 
   const opener = (name: string) => () => {

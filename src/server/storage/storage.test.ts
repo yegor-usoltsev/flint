@@ -118,9 +118,9 @@ test("put, get, open, list, exists and delete work against the bucket", async ()
       return {
         existed,
         exists,
-        keys: page.objects.map((object) => object.key),
         results,
         streamed,
+        keys: page.objects.map((object) => object.key),
         text: new TextDecoder().decode(bytes),
         truncated: page.truncated,
       };

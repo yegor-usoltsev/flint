@@ -10,6 +10,8 @@ import {
 } from "~/lib/issue-focus";
 
 const issue = (id: string, deletedAt: string | null = null): Issue => ({
+  deletedAt,
+  id,
   assigneeId: null,
   canceledAt: null,
   checklistDone: 0,
@@ -18,9 +20,7 @@ const issue = (id: string, deletedAt: string | null = null): Issue => ({
   completedAt: null,
   createdAt: "2026-01-01T00:00:00Z",
   creatorId: "u",
-  deletedAt,
   description: "",
-  id,
   key: `ENG-${id}`,
   labelIds: [],
   links: [],

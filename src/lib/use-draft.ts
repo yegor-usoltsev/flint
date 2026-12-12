@@ -395,11 +395,11 @@ export const useDraft = <
   const orphaned = (text: string, title: string) => {
     if ((mounted.get(key) ?? 0) === 0) {
       notifyWithAction({
+        title,
         action: "Copy text",
         onAction: () => {
           void copyText(text, `your ${label}`);
         },
-        title,
         type: "error",
       });
     }

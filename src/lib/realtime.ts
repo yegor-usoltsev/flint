@@ -78,8 +78,8 @@ export const useRealtime = (
         const { key } = project.params;
 
         return {
-          projectKey: key.toUpperCase(),
           search,
+          projectKey: key.toUpperCase(),
           view: projectView(key),
         };
       }

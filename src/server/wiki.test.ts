@@ -135,8 +135,8 @@ test("pages live in the workspace wiki, addressed by path", async () => {
 
   expect(created.status).toBe(200);
   expect(created.body).toMatchObject({
-    body: "# Hello",
     id,
+    body: "# Hello",
     kind: "page",
     path: "guides/getting-started",
     revision: 1,

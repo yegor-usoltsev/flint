@@ -4,10 +4,10 @@ import type { IssueSummary, Status } from "~/lib/api-types";
 import { pickerChecked, pickerWrites } from "~/lib/issue-options";
 
 const status = (id: string, name: string): Status => ({
-  category: "unstarted",
-  color: "gray",
   id,
   name,
+  category: "unstarted",
+  color: "gray",
   position: 0,
 });
 

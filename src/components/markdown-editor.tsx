@@ -502,14 +502,14 @@ export const MarkdownEditor = ({
   >({
     checkable,
     draft,
-    focused: false,
     onCancel,
     onChange,
     onSubmit,
-    pattern: null,
     source,
-    target: null,
     value,
+    focused: false,
+    pattern: null,
+    target: null,
   });
 
   const target = useUploadTarget(uploadTo, live);
@@ -549,10 +549,10 @@ export const MarkdownEditor = ({
   const mentionMenu = useMentionMenu();
 
   const editor = useEditor({
+    editable,
     autofocus: autoFocus && !source ? "end" : false,
     content: value,
     contentType: "markdown",
-    editable,
     editorProps: {
       attributes: { "aria-label": label, class: "markdown" },
       handleKeyDown: (view, event) => {

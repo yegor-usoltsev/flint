@@ -647,11 +647,15 @@ test("concurrent snapshots of one pull request end on the newest one's issues", 
   await createIssue(actor, "ENG", newIssue());
   await createIssue(actor, "ENG", newIssue());
 
-  await Promise.all([
-    send("pull_request", await mention("pull-request-opened", "eng-2")),
-    send("pull_request", await mention("pull-request-draft", "eng-3")),
-    send("pull_request", await mention("pull-request-merged", "eng-1")),
+  const bodies = await Promise.all([
+    mention("pull-request-opened", "eng-2"),
+    mention("pull-request-draft", "eng-3"),
+    mention("pull-request-merged", "eng-1"),
   ]);
+
+  await Promise.all(
+    bodies.map(async (body) => await send("pull_request", body))
+  );
 
   const links = await Promise.all(
     ["ENG-1", "OPS-1", "ENG-2", "ENG-3"].map(
@@ -878,9 +882,9 @@ const pushTo = async (
       after,
       before,
       commits: commits.map(({ id, message }) => ({
-        author: { name: "Root", username: "root" },
         id,
         message,
+        author: { name: "Root", username: "root" },
         timestamp: "2026-12-11T12:00:00Z",
         url: `http://gitea.test/acme/app/commit/${id}`,
       })),
@@ -918,13 +922,13 @@ test("a branch forced back to an earlier commit shows no head, so no CI, instead
     await send(
       "status",
       JSON.stringify({
+        sha,
         context: "ci/test",
         id: index + 1,
         repository: {
           full_name: "acme/app",
           html_url: "http://gitea.test/acme/app",
         },
-        sha,
         state: "success",
         updated_at: "2026-12-11T12:01:00Z",
       })
@@ -939,12 +943,12 @@ test("a branch forced back to an earlier commit shows no head, so no CI, instead
 const createdBranch = (ref: string, sha: string) =>
   JSON.stringify({
     ref,
+    sha,
     ref_type: "branch",
     repository: {
       full_name: "acme/app",
       html_url: "http://gitea.test/acme/app",
     },
-    sha,
   });
 
 const deletedBranch = (ref: string) =>
@@ -997,14 +1001,14 @@ test.each([
       await send(
         "status",
         JSON.stringify({
+          sha,
+          state,
           context: "ci/test",
           id: index + 1,
           repository: {
             full_name: "acme/app",
             html_url: "http://gitea.test/acme/app",
           },
-          sha,
-          state,
           updated_at: "2026-12-11T12:01:00Z",
         })
       );
