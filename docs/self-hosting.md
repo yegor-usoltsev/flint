@@ -85,13 +85,13 @@ FLINT_APP_URL=https://flint.example.com bun run gitea:external-tracker acme alic
 | `FLINT_STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
 | `PORT` | `3000` | Listening port |
 
-Versions up to 0.1.3 used other names for most of these; [Upgrading](#upgrading-to-the-next-major-version) lists them. A server that still has an old name set stops at startup and names the replacement.
+Versions up to 0.1.3 used other names for most of these; [Upgrading](#upgrading-to-020) lists them. A server that still has an old name set stops at startup and names the replacement.
 
 Cron schedules use the container's time zone, UTC unless `TZ` is set. They take the syntax of `Bun.cron`: five fields (minute, hour, day of month, month, day of week; `7` and `SUN` both mean Sunday) or a nickname such as `@daily`, `@weekly` or `@hourly`; a six-field form with seconds is rejected. A schedule that does not parse, or never fires (`0 0 31 2 *`), stops startup and names its variable. After setting `OPENROUTER_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.
 
-## Upgrading to the next major version
+## Upgrading to 0.2.0
 
-The next major version renames environment variables, adds migrations `0010_object_deletions.sql` and `0011_git_branches.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
+Version 0.2.0 renames environment variables, adds migrations `0010_object_deletions.sql` and `0011_git_branches.sql` and tightens the HTTP API. Take a database dump first. Roll the new image out together with the new variable names: a container that still has an old name set stops at startup with a message naming the replacement, and the previous version ignores the new names.
 
 | Old name                       | New name                             |
 | ------------------------------ | ------------------------------------ |
