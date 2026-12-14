@@ -293,7 +293,7 @@ export const MediaViewer = (props: ViewerProps) => {
   const item = index === null ? undefined : items[index];
 
   const close = () => {
-    if (viewer.current === null) {
+    if (viewer.current === null || viewer.current.pswp.opener.isOpening) {
       onIndex(null);
     } else {
       viewer.current.pswp.close();
@@ -327,9 +327,23 @@ export const MediaViewer = (props: ViewerProps) => {
   const attach = useCallback((root: HTMLDivElement) => {
     const mounted = mount(root, latest, setSlots);
 
+    const keepFocus = (event: FocusEvent) => {
+      const dialog = popup.current;
+
+      if (
+        dialog !== null &&
+        event.target instanceof Node &&
+        !dialog.contains(event.target)
+      ) {
+        dialog.focus({ preventScroll: true });
+      }
+    };
+
+    document.addEventListener("focusin", keepFocus);
     viewer.current = mounted;
 
     return () => {
+      document.removeEventListener("focusin", keepFocus);
       viewer.current = null;
       mounted.dispose();
     };
@@ -349,15 +363,22 @@ export const MediaViewer = (props: ViewerProps) => {
           className="fixed inset-0 z-50 outline-none"
           initialFocus={popup}
           onKeyDown={(event) => {
+            if (event.ctrlKey || event.metaKey) {
+              event.stopPropagation();
+
+              return;
+            }
+
             const pswp = viewer.current?.pswp;
 
             const plain =
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.altKey &&
-              !(event.target instanceof HTMLMediaElement);
+              !event.altKey && !(event.target instanceof HTMLMediaElement);
 
-            if (plain && pswp !== undefined && handleKey(pswp, event.key)) {
+            if (
+              plain &&
+              pswp?.opener.isOpen === true &&
+              handleKey(pswp, event.key)
+            ) {
               event.preventDefault();
             }
           }}

@@ -16,7 +16,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
   ChevronLeftIcon,
@@ -690,6 +690,7 @@ const BoardColumn = ({
   railed: boolean;
   status: Status;
 }) => {
+  const path = useLocation({ select: (location) => location.pathname });
   const closed = railed && isClosedStatus(status);
   const expanded = useRailExpanded(status.id);
   const rail = closed && !expanded;
@@ -766,6 +767,7 @@ const BoardColumn = ({
           <div
             className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2.25 pb-2 max-md:pt-2.25"
             data-rows
+            data-scroll-restoration-id={`column-${encodeURIComponent(path)}-${status.id}`}
           >
             {ids.map((id, index) => {
               const issue = issues.get(id);
@@ -1722,6 +1724,8 @@ export const IssuesView = ({
                 view === "list" ? "overflow-y-auto" : "flex flex-col"
               )}
               data-rows={view === "list" ? "" : undefined}
+              data-scroll-restoration-id={`project-${project.id}`}
+              key={project.id}
             >
               <Issues
                 onClearFilters={clearFilters}

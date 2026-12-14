@@ -511,6 +511,7 @@ const MyIssues = () => {
               view === "list" ? "overflow-y-auto" : "flex flex-col"
             )}
             data-rows={view === "list" ? "" : undefined}
+            data-scroll-restoration-id={`mine-${workspace.id}`}
           >
             <AssignedIssues
               onClear={clearFilters}

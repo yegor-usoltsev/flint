@@ -234,7 +234,10 @@ export const SettingsPage = ({
 }) => (
   <>
     <SettingsHeader label={title} parent={parent} />
-    <div className="settings-controls min-h-0 flex-1 overflow-y-auto">
+    <div
+      className="settings-controls min-h-0 flex-1 overflow-y-auto"
+      data-page-scroll
+    >
       <SaveScope>
         {(status) => (
           <div className="mx-auto flex w-full max-w-192 flex-col gap-8 px-4 pt-8 pb-16 md:pt-12">
