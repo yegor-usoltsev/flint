@@ -42,6 +42,7 @@ With `bun run demo` data and an `agent-browser` session signed in as Alice, chec
 ```sh
 agent-browser open "http://${PUBLIC_HOST:-localhost}:4700/acme/wiki/getting-started"
 agent-browser wait '.tiptap img[alt="Command menu"]'
+agent-browser scrollintoview '.tiptap img[alt="Command menu"]'
 agent-browser click '.tiptap img[alt="Command menu"]'
 agent-browser wait '.pswp--ui-visible'
 agent-browser eval 'document.querySelector(".tiptap").focus(); if (!document.activeElement.closest("[role=dialog]")) throw Error("Editor reclaimed focus")'
