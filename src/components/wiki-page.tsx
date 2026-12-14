@@ -1074,9 +1074,11 @@ const useWideBlocks = (
 
 const PageGrid = ({
   children,
+  pageId,
   scroller,
 }: {
   children: ReactNode;
+  pageId: string;
   scroller: RefObject<HTMLDivElement | null>;
 }) => (
   <div
@@ -1086,6 +1088,7 @@ const PageGrid = ({
         ? "xl:grid-cols-[minmax(2rem,1fr)_minmax(0,calc(var(--container-document)+6rem))_minmax(14rem,1fr)]"
         : "xl:grid-cols-[minmax(6rem,1fr)_minmax(0,calc(var(--container-document)+6rem))_minmax(14rem,1fr)]"
     )}
+    data-scroll-restoration-id={`wiki-${pageId}`}
     ref={scroller}
   >
     {children}
@@ -1577,7 +1580,7 @@ const PageEditor = ({
       switcher={<NavSwitcher place={{ kind: "wiki", path: page.path }} />}
       title={title.value.trim() || page.title}
     >
-      <PageGrid scroller={scroller}>
+      <PageGrid pageId={page.id} scroller={scroller}>
         <article className="max-w-document mx-auto box-content flex flex-col gap-2 px-4 pt-5 pb-16 md:px-8 md:pt-8 xl:col-start-2 xl:row-start-1 xl:mx-0 xl:px-12">
           {lookupError === null ? null : (
             <LoadFailed

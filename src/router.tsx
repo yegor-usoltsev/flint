@@ -50,6 +50,7 @@ export const getRouter = () => {
           pathChanged && !mobileSidebarShown() ? ["page"] : false,
       },
     scrollRestoration: true,
+    scrollToTopSelectors: ["[data-page-scroll]"],
     ssr: { nonce: getGlobalStartContext()?.nonce },
     Wrap: QueryProvider,
   });

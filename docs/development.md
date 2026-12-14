@@ -35,6 +35,21 @@ Delete it afterwards with `delete from sessions where token_hash = '<H>'`.
 
 Every checkout, dev server and test run shares the bucket `flint`. The storage sweep only deletes objects under the workspaces of its own database, so a database copied with `createdb -T` would delete the source's newer files: start a server on such a copy with `FLINT_STORAGE_SWEEP_CRON="0 0 29 2 *"`, and keep tests to keys under their own workspace ids.
 
+## Viewer focus regression check
+
+With `bun run demo` data and an `agent-browser` session signed in as Alice, check that a delayed editor focus cannot steal keyboard input while the viewer opens. The last check catches the command palette opening over the image.
+
+```sh
+agent-browser open "http://${PUBLIC_HOST:-localhost}:4700/acme/wiki/getting-started"
+agent-browser wait '.tiptap img[alt="Command menu"]'
+agent-browser click '.tiptap img[alt="Command menu"]'
+agent-browser wait '.pswp--ui-visible'
+agent-browser eval 'document.querySelector(".tiptap").focus(); if (!document.activeElement.closest("[role=dialog]")) throw Error("Editor reclaimed focus")'
+agent-browser press Control+k
+agent-browser eval 'if (document.querySelectorAll("[role=dialog]").length !== 1) throw Error("Shortcut escaped the viewer")'
+agent-browser press Escape
+```
+
 ## Databases from before the final migration 0010
 
 Migrations `0010` to `0014` existed only on the Effect branch and were folded into one final `0010`. A development database that applied the old ones stops `bun run migrate` with the names it does not know. Repair it with:

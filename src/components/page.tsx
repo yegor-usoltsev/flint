@@ -279,7 +279,10 @@ export const Page = ({
           {pane === "list" ? null : <PanelToggle />}
         </div>
       </header>
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", className)}>
+      <div
+        className={cn("min-h-0 flex-1 overflow-y-auto", className)}
+        data-page-scroll={pane === "list" ? undefined : ""}
+      >
         {children}
       </div>
     </>
