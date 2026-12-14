@@ -293,7 +293,7 @@ export const MediaViewer = (props: ViewerProps) => {
   const item = index === null ? undefined : items[index];
 
   const close = () => {
-    if (viewer.current === null) {
+    if (viewer.current === null || viewer.current.pswp.opener.isOpening) {
       onIndex(null);
     } else {
       viewer.current.pswp.close();
@@ -374,7 +374,11 @@ export const MediaViewer = (props: ViewerProps) => {
             const plain =
               !event.altKey && !(event.target instanceof HTMLMediaElement);
 
-            if (plain && pswp !== undefined && handleKey(pswp, event.key)) {
+            if (
+              plain &&
+              pswp?.opener.isOpen === true &&
+              handleKey(pswp, event.key)
+            ) {
               event.preventDefault();
             }
           }}
