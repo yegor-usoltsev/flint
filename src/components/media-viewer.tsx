@@ -284,6 +284,8 @@ const mount = (
   };
 };
 
+const editEvents = ["beforeinput", "cut", "drop", "paste"] as const;
+
 export const MediaViewer = (props: ViewerProps) => {
   const { index, items, onIndex } = props;
   const [slots, setSlots] = useState<Slots>(new Map());
@@ -327,23 +329,44 @@ export const MediaViewer = (props: ViewerProps) => {
   const attach = useCallback((root: HTMLDivElement) => {
     const mounted = mount(root, latest, setSlots);
 
-    const keepFocus = (event: FocusEvent) => {
+    const outside = (event: Event) => {
       const dialog = popup.current;
 
-      if (
+      return (
         dialog !== null &&
         event.target instanceof Node &&
         !dialog.contains(event.target)
-      ) {
-        dialog.focus({ preventScroll: true });
+      );
+    };
+
+    const keepFocus = (event: FocusEvent) => {
+      if (outside(event)) {
+        popup.current?.focus({ preventScroll: true });
+      }
+    };
+
+    const blockEdit = (event: Event) => {
+      if (outside(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
       }
     };
 
     document.addEventListener("focusin", keepFocus);
+
+    for (const type of editEvents) {
+      window.addEventListener(type, blockEdit, true);
+    }
+
     viewer.current = mounted;
 
     return () => {
       document.removeEventListener("focusin", keepFocus);
+
+      for (const type of editEvents) {
+        window.removeEventListener(type, blockEdit, true);
+      }
+
       viewer.current = null;
       mounted.dispose();
     };
