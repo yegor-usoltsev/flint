@@ -152,15 +152,30 @@ const autoSubset = [
 const sampleSize = 2000;
 const autoLimit = 20_000;
 
+const isJsonDocument = (text: string) => {
+  const trimmed = text.trim();
+
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return false;
+  }
+
+  try {
+    JSON.parse(trimmed);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const detectLanguageId = (code: string) => {
   const sample = code.slice(0, sampleSize);
 
-  return remember(
-    detected,
-    sample,
-    () =>
-      base.highlightAuto(sample, { subset: autoSubset }).data?.language ??
-      "plaintext"
+  return remember(detected, sample, () =>
+    isJsonDocument(sample)
+      ? "json"
+      : (base.highlightAuto(sample, { subset: autoSubset }).data?.language ??
+        "plaintext")
   );
 };
 

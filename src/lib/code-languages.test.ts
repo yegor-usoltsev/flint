@@ -11,6 +11,12 @@ test("auto detection recognizes common languages", () => {
     detectLanguage('def add(a, b):\n    """Sum."""\n    return a + b\n')
   ).toBe("Python");
   expect(detectLanguage('{"a": 1, "b": [true, null]}')).toBe("JSON");
+  expect(
+    detectLanguage(
+      '{\n  "items": [{ "id": 1, "done": false }],\n  "total": 1\n}'
+    )
+  ).toBe("JSON");
+  expect(detectLanguage("fun main() {\n    val x = 1\n}")).toBe("Kotlin");
 });
 
 test("auto highlighting stays fast on large blocks", () => {
