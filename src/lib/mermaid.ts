@@ -12,12 +12,14 @@ const minLabelPx = 12;
 
 const palettes = {
   dark: {
+    edgeLabelBackground: "#1c1d21",
     lineColor: "#8d919c",
     primaryBorderColor: "#4a4d57",
     primaryColor: "#1c1d21",
     primaryTextColor: "#e4e5e9",
   },
   light: {
+    edgeLabelBackground: "#f6f6f8",
     lineColor: "#6f737d",
     primaryBorderColor: "#c3c6ce",
     primaryColor: "#f6f6f8",
@@ -49,7 +51,6 @@ export const diagramConfig = (
   fontFamily: string
 ): MermaidConfig => ({
   secure,
-  look: "classic",
   securityLevel: "strict",
   startOnLoad: false,
   suppressErrorRendering: true,

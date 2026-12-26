@@ -1,4 +1,4 @@
-FROM oven/bun:1.4-alpine
+FROM oven/bun:1.5-alpine
 
 RUN apk add --no-cache --update ca-certificates tini tzdata
 
