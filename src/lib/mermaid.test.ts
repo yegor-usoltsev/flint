@@ -18,13 +18,17 @@ test.each([
 ])("diagram source cannot change theme or security config", async (source) => {
   const { default: mermaid } = await import("mermaid");
 
-  mermaid.initialize(diagramConfig("light", "monospace"));
-  await mermaid.parse(source);
+  mermaid.initialize({
+    ...diagramConfig("light", "monospace"),
+    deterministic: true,
+  });
 
-  // oxlint-disable-next-line typescript/no-deprecated -- The resolved config with directives applied is only reachable through mermaidAPI.
-  const config = mermaid.mermaidAPI.getConfig();
+  const { config } = await mermaid.prepare(source);
+  const { svg } = await mermaid.render("mermaid-secure", source);
 
-  expect(config.themeCSS).toBeUndefined();
+  expect(svg).not.toContain("@keyframes");
+  expect(svg).not.toContain("Comic Sans");
+  expect(config).not.toHaveProperty("themeCSS");
   expect(config.securityLevel).toBe("strict");
   expect(config.themeVariables).toMatchObject({
     fontFamily: "monospace",

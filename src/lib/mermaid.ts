@@ -49,7 +49,6 @@ export const diagramConfig = (
   fontFamily: string
 ): MermaidConfig => ({
   secure,
-  look: "classic",
   securityLevel: "strict",
   startOnLoad: false,
   suppressErrorRendering: true,
