@@ -109,7 +109,7 @@ export const PageChip = ({ href, label }: { href: string; label: string }) => {
   );
 
   const title = page?.title ?? label;
-  const [firstWord = ""] = title.split(" ", 1);
+  const [firstWord = ""] = title.split(/\s/u, 1);
 
   return (
     <span className="whitespace-normal">
