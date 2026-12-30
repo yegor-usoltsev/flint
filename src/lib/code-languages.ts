@@ -43,7 +43,7 @@ interface CodeLanguage {
   label: string;
 }
 
-// The picker order; the id is the fence info string. Cypher, ReScript and Terraform have no highlight.js grammar and stay plain.
+// Cypher, ReScript and Terraform have no highlight.js grammar and stay plain.
 export const codeLanguages: CodeLanguage[] = [
   { grammar: bash, id: "bash", label: "Bash" },
   { grammar: csharp, id: "csharp", label: "C#" },
@@ -125,7 +125,7 @@ const remember = <Value>(
 const highlighted = new Map<string, Root>();
 const detected = new Map<string, string>();
 
-// Auto detection runs every grammar over the text, so it samples the start of the block against common languages and leaves long blocks plain.
+// highlight.js detects a language by running every grammar over the text.
 const autoSubset = [
   "bash",
   "cpp",
