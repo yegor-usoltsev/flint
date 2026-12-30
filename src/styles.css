@@ -449,9 +449,6 @@
   & > span:first-child {
     @apply whitespace-nowrap;
   }
-  & > span + span {
-    @apply ml-1;
-  }
   .ProseMirror-selectednode & {
     @apply ring-ring/50 ring-2;
   }

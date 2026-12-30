@@ -93,7 +93,7 @@ export const IssueChip = ({ issueKey: key }: { issueKey: string }) => {
             )}
             <span className="text-muted-foreground">{key}</span>
           </span>
-          {issue === null ? null : <span>{issue.title}</span>}
+          {issue === null ? null : <span> {issue.title}</span>}
         </Link>
       )}
     </span>
@@ -108,6 +108,9 @@ export const PageChip = ({ href, label }: { href: string; label: string }) => {
     (item) => item.id === id
   );
 
+  const title = page?.title ?? label;
+  const [firstWord = ""] = title.split(" ", 1);
+
   return (
     <span className="whitespace-normal">
       <Link
@@ -118,8 +121,11 @@ export const PageChip = ({ href, label }: { href: string; label: string }) => {
           ? { params: { pageId: id }, to: "/doc/$pageId" as const }
           : wikiTarget(workspace, page.path))}
       >
-        <FileTextIcon />
-        <span>{page?.title ?? label}</span>
+        <span>
+          <FileTextIcon />
+          {firstWord}
+        </span>
+        <span>{title.slice(firstWord.length)}</span>
       </Link>
     </span>
   );
