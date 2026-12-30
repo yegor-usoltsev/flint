@@ -9,6 +9,11 @@ import tanstackJsPlugins from "ultracite/oxlint/tanstack/js-plugins";
 
 const jsPlugins = selectJsPlugins(["github", "sonarjs", "react-doctor"]);
 
+const noServerCode = {
+  message: "The browser and the CLI share this code; keep server code out.",
+  regex: "(^|/)server/",
+};
+
 export default defineConfig({
   extends: [
     core,
@@ -34,36 +39,51 @@ export default defineConfig({
               "Use the Db or Storage service; only src/server/db and src/server/storage own clients.",
             name: "bun",
           },
+          {
+            allowTypeImports: true,
+            message:
+              "Import LazyMarkdownEditor from ~/components/lazy-editor, which keeps Tiptap out of the main chunk.",
+            name: "~/components/markdown-editor",
+          },
+        ],
+        patterns: [
+          {
+            message:
+              "Use the wrapper in src/components/ui, which closes on Android's system Back; a popup built here must call useCloseOnBack itself.",
+            regex: "^@base-ui/react/(alert-dialog|dialog|drawer|popover)$",
+          },
         ],
       },
     ],
   },
   overrides: [
     {
-      // The services own the clients; scripts and tests open scratch
-      // databases and buckets of their own.
-      files: [
-        "src/server/db/**",
-        "src/server/storage/**",
-        "scripts/**/*",
-        "test/**",
-        "**/*.test.ts",
-      ],
-      rules: { "no-restricted-imports": "off" },
+      files: ["src/contract/**"],
+      rules: {
+        "no-restricted-imports": ["error", { patterns: [noServerCode] }],
+      },
     },
     {
-      // The contract is shared by the server, the browser and the CLI, so it
-      // must not pull in server modules.
-      files: ["src/contract/**"],
+      files: ["cli/**"],
       rules: {
         "no-restricted-imports": [
           "error",
           {
             patterns: [
+              noServerCode,
               {
-                regex: "(^|/)server/",
+                group: [
+                  "*",
+                  "!node:*",
+                  "!node:*/*",
+                  "!commander",
+                  "!effect",
+                  "!effect/*",
+                  "!./**",
+                  "!../**",
+                ],
                 message:
-                  "src/contract is shared with the browser and the CLI; keep server code out of it.",
+                  "The CLI is one small file for Node: use node:*, effect, commander or src/lib.",
               },
             ],
           },
@@ -71,9 +91,42 @@ export default defineConfig({
       },
     },
     {
-      // shadcn components are upstream registry code updated through the
-      // shadcn CLI, so they keep the registry's idioms. These are the rules
-      // that code breaks; every other rule still applies.
+      files: ["src/server/**"],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          {
+            message:
+              "Call other services with sendJson from src/server/integrations/http.ts.",
+            name: "fetch",
+          },
+        ],
+        "node/no-process-env": "error",
+      },
+    },
+    {
+      files: ["src/server/config.ts"],
+      rules: { "node/no-process-env": "off" },
+    },
+    {
+      // Scripts and tests open scratch databases and buckets of their own.
+      files: [
+        "src/components/ui/**",
+        "src/server/db/**",
+        "src/server/storage/**",
+        "scripts/**/*",
+        "test/**",
+        "**/*.test.ts",
+      ],
+      rules: {
+        "no-restricted-globals": "off",
+        "no-restricted-imports": "off",
+        "node/no-process-env": "off",
+      },
+    },
+    {
+      // Registry code that the shadcn CLI updates: these are the rules it
+      // breaks, every other rule still applies.
       files: ["src/components/ui/**"],
       rules: {
         "anti-slop/no-runtime-typeof": "off",
@@ -130,13 +183,9 @@ export default defineConfig({
       },
     },
     {
-      // Effect code passes anonymous generators to Effect.gen and Effect.fn
-      // (which names the span), keeps a service and its tagged errors in one
-      // module, and builds error classes with calls such as
-      // Schema.TaggedError<Self>()(...), which throw-new-error mistakes for
-      // an Error call without new. Effect.forEach, Effect.map and
-      // Effect.flatMap take the collection or effect first, which the array
-      // rules read as a thisArg or as Array#forEach.
+      // These rules misread Effect: Effect.gen and Effect.fn take anonymous
+      // generators, Schema.TaggedError<Self>()(...) looks like an Error made
+      // without new, and Effect.map(self, f) like an array method.
       files: [
         "cli/**",
         "scripts/**",
@@ -154,9 +203,8 @@ export default defineConfig({
       },
     },
     {
-      // react-doctor checks scripts/ and cli/ only when the checkout path
-      // contains a src/ segment, as CI checkouts often do. Migrations,
-      // the demo and CLI uploads await in order on purpose.
+      // react-doctor checks these only when the path of the checkout contains
+      // a src/ segment. Migrations, the demo and CLI uploads await in order.
       files: ["cli/**", "scripts/**"],
       rules: {
         "react-doctor/async-await-in-loop": "off",

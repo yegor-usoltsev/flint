@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- The viewer calls useCloseOnBack itself.
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { DownloadIcon, FileIcon } from "lucide-react";
 import PhotoSwipe from "photoswipe";
