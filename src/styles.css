@@ -438,7 +438,7 @@
 
 @utility mention {
   @apply bg-surface-2 hover:bg-surface-3 text-foreground rounded-[4px] border-[0.5px] box-decoration-clone font-normal no-underline;
-  padding: 1.5px 4.5px 1.5px 3px;
+  padding: 1px 4.5px 1px 3px;
 
   & svg {
     @apply mr-1 inline size-3.5 align-[-2px];
@@ -448,22 +448,6 @@
   }
   & > span:first-child {
     @apply whitespace-nowrap;
-  }
-  & > span + span {
-    @apply ml-1;
-  }
-  @variant md {
-    :is(td, th) & {
-      @apply inline-flex items-baseline align-bottom;
-      max-width: calc(100% - 1em);
-
-      & > span:last-child {
-        @apply truncate;
-      }
-      & svg {
-        @apply shrink-0 self-center;
-      }
-    }
   }
   .ProseMirror-selectednode & {
     @apply ring-ring/50 ring-2;
