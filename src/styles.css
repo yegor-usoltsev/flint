@@ -452,19 +452,6 @@
   & > span + span {
     @apply ml-1;
   }
-  @variant md {
-    :is(td, th) & {
-      @apply inline-flex items-baseline align-bottom;
-      max-width: calc(100% - 1em);
-
-      & > span:last-child {
-        @apply truncate;
-      }
-      & svg {
-        @apply shrink-0 self-center;
-      }
-    }
-  }
   .ProseMirror-selectednode & {
     @apply ring-ring/50 ring-2;
   }
