@@ -4,7 +4,7 @@
 
 Docker runs only the dependencies: Gitea on port `4701`, PostgreSQL on `4702`, S3 on `4703` and its console on `4704`. Gitea reaches the dev server through the container `host-relay`; set `DEV_SERVER_HOST` in `.env` if that machine is not `host.docker.internal`.
 
-`bun run cli:smoke` drives every group of CLI commands as alice against the running app with `bun run demo` data; `FLINT_BIN="node cli/dist/flint.js"` runs the CLI that `bun run cli:build` made instead. Run `scripts/dev/viewer-focus.sh` after a change to the media viewer.
+`bun run cli:smoke` drives every group of CLI commands as alice against the running app with `bun run demo` data; `FLINT_BIN="node cli/dist/flint.js"` runs the CLI that `bun run cli:build` made instead. Run `scripts/dev/viewer-focus.sh` after a change to the media viewer; its header says what it needs.
 
 ## Worktrees
 

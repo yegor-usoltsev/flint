@@ -8,7 +8,7 @@ docker run -d --name flint -p 3000:3000 --env-file flint.env yusoltsev/flint:lat
 
 The image is also on `ghcr.io/yegor-usoltsev/flint`. Each start applies pending migrations (the first creates the `vector` extension), and `/api/health` answers 200 when PostgreSQL and the bucket are reachable, 503 otherwise. It checks them at most once every two seconds, so frequent probes do not run up bucket requests.
 
-A deleted attachment's object leaves the bucket right after the commit, whatever deleted the attachment; a failed deletion stays queued in the table `object_deletions` and is retried on every `FLINT_STORAGE_SWEEP_CRON`. The sweep also deletes unlinked uploads of a new issue that was never created after `FLINT_DRAFT_UPLOAD_RETENTION_DAYS`, and uploads that died halfway. It never lists the bucket, so deployments with separate databases can share one. `docker exec flint bun dist/storage-orphans.js` lists every object this database does not know, such as those from before version 0.2 (`--prefix=<workspace id>/` limits it to one workspace); objects of another deployment in the same bucket appear too, so deleting needs both `--delete` and `--bucket-belongs-to-this-deployment`.
+A deleted attachment's object leaves the bucket right after the commit, whatever deleted the attachment; a failed deletion stays queued in the table `object_deletions` and is retried on every `FLINT_STORAGE_SWEEP_CRON`. The sweep also deletes unlinked uploads of a new issue that was never created after `FLINT_DRAFT_UPLOAD_RETENTION_DAYS`, and uploads that died halfway. It never lists the bucket, so deployments with separate databases can share one. `docker exec flint bun dist/storage-orphans.js` lists every object this database does not know, such as those from before version 0.2 (`--prefix=<workspace id>/` limits it to one workspace); `--delete --bucket-belongs-to-this-deployment` deletes them. In a shared bucket the list also holds the objects of the other deployments, so delete only when no other database stores files there.
 
 On SIGTERM Flint finishes the writes that are running and waits at most ten seconds.
 
@@ -34,7 +34,7 @@ By hand, create a confidential OAuth2 application with the redirect URI `https:/
 
 In Gitea's `app.ini`, raise `[ui] FEED_MAX_COMMIT_NUM` (the local stack uses 50), because a push event carries only that many commits and Flint never sees the rest. If Flint's host resolves to a private address, add it to `[security] ALLOWED_HOST_LIST`, or Gitea refuses to deliver webhooks to it.
 
-Gitea may deliver webhooks late, twice or out of order, and Flint ends in the same state. When the recorded pushes do not prove the head of a branch (it was forced back to an earlier commit, or deleted and created again), the branch shows no head and no CI for as long as it keeps its name; its pull requests keep theirs.
+Gitea may deliver webhooks late, twice or out of order, and Flint ends in the same state; only a create or delete event that you redeliver by hand counts once more. When the recorded pushes do not prove the head of a branch (it was forced back to an earlier commit, or deleted and created again), the branch shows no head and no CI for as long as it keeps its name; its pull requests keep theirs.
 
 ### Members
 

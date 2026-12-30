@@ -125,7 +125,7 @@ const remember = <Value>(
 const highlighted = new Map<string, Root>();
 const detected = new Map<string, string>();
 
-// highlight.js detects a language by running every grammar over the text.
+// highlight.js detects a language by running each of these grammars over the whole sample, so both stay small.
 const autoSubset = [
   "bash",
   "cpp",

@@ -9,7 +9,7 @@ Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in; th
 - Take the database as `const db = yield* Db` inside the effect that queries, so the query joins the open transaction.
 - Inside a transaction never call a service that has its own `Db`, such as `ObjectDeletions`: once such transactions hold every connection of the pool, they wait for each other forever.
 - What a write causes outside the database (realtime events, closed streams, embeddings, `ObjectDeletions.wake`) runs through `Db.afterCommit`.
-- Record the key of an object with `ObjectDeletions.intend` before you put it into S3 and never use a key twice. Nothing lists the bucket, so an unrecorded object stays forever.
+- Record the key of an object with `ObjectDeletions.intend` before you put it into S3 and never use a key twice. The sweep never lists the bucket, so an unrecorded object stays until someone runs `bun run storage:orphans`.
 - Bun SQL encodes `${value}::jsonb` itself: pass the raw value. Pass arrays as `sql.array(ids, "uuid")`.
 - Users see fixed messages for failures of Gitea, OpenRouter and Jev, never the host, status or text of the answer. A column that keeps error text stores `redactText(...)`.
 - Endpoint functions use `Effect.fn`, so error logs name them; helpers that run on every request use the cheaper `Effect.fnUntraced`.
