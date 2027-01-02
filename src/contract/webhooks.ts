@@ -41,13 +41,14 @@ export const WebhookDeliverySchema = Schema.Struct({
 });
 
 const isPlainUrl = (value: string) => {
-  const url = URL.parse(value);
+  if (!URL.canParse(value)) {
+    return false;
+  }
+
+  const { password, protocol, username } = new URL(value);
 
   return (
-    url !== null &&
-    ["http:", "https:"].includes(url.protocol) &&
-    url.username === "" &&
-    url.password === ""
+    ["http:", "https:"].includes(protocol) && username === "" && password === ""
   );
 };
 

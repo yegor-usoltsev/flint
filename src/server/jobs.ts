@@ -84,7 +84,13 @@ export const JobsLayer = Layer.unwrap(
         "Trash purge",
         "FLINT_TRASH_PURGE_CRON",
         config.trashPurgeCron,
-        Effect.andThen(purgeDeliveries(), purgeTrash())
+        purgeTrash()
+      ),
+      cronJob(
+        "Webhook log purge",
+        "FLINT_TRASH_PURGE_CRON",
+        config.trashPurgeCron,
+        purgeDeliveries()
       ),
       WebhookDeliveriesLayer
     )

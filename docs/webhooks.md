@@ -10,7 +10,7 @@ Flint sends a `POST` with a JSON body for these events:
 | --- | --- |
 | `issue.created` | An issue is created; labels it starts with are in `issue.labels` and send no event of their own |
 | `issue.status_changed` | The status changes; `previousStatus` holds the old one |
-| `issue.label_added`, `issue.label_removed` | One event per label; `label` names it |
+| `issue.label_added`, `issue.label_removed` | One event per label; `label` names it. Deleting a label in the workspace settings sends nothing |
 | `comment.created` | Someone comments; `comment` holds the Markdown |
 
 ```json
