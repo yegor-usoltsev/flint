@@ -103,10 +103,15 @@ const withIssue = (
   data: IssueData | undefined,
   issue: IssueSummary
 ): IssueData | undefined => {
-  const one = <Row extends IssueSummary>(row: Row): Row =>
-    row.id === issue.id && row.version < issue.version
+  const one = <Row extends IssueSummary>(row: Row): Row => {
+    if (row.id !== issue.id || row.version > issue.version) {
+      return row;
+    }
+
+    return row.version < issue.version
       ? { ...row, ...issue }
-      : row;
+      : { ...row, blocked: issue.blocked };
+  };
 
   if (data === undefined || Array.isArray(data)) {
     return data?.map(one);
@@ -157,6 +162,8 @@ const filteredBy = (query: Query): IssueField[] => {
     (record.value[key]?.length ?? 0) > 0 ? [filterFields[key]] : []
   );
 };
+
+const detailFields = new Set<IssueField>(["description", "relations"]);
 
 const regroups = (
   query: Query,
@@ -354,7 +361,7 @@ const changedIssue = (
     if (
       fetching ||
       regroups(query, fields, present, rows.length) ||
-      (kind === "detail" && fields.has("description"))
+      (kind === "detail" && !fields.isDisjointFrom(detailFields))
     ) {
       plan.stale.add(query);
     }

@@ -186,7 +186,7 @@ const IconSlot = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
-type Layout = "pills" | "rail";
+export type Layout = "pills" | "rail";
 
 const triggerClass = {
   pills:
@@ -194,8 +194,11 @@ const triggerClass = {
   rail: "-ml-1.5 flex min-h-7 max-w-full min-w-0 items-center gap-2 rounded-full py-0.5 pr-2.5 pl-1.5 text-left font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-accent",
 } satisfies Record<Layout, string>;
 
-export const PillButton = (props: ComponentProps<"button">) => (
-  <button className={triggerClass.pills} type="button" {...props} />
+export const PropertyButton = ({
+  layout,
+  ...props
+}: ComponentProps<"button"> & { layout: Layout }) => (
+  <button className={triggerClass[layout]} type="button" {...props} />
 );
 
 const Checklist = ({
@@ -344,9 +347,9 @@ export const IssueProperties = ({
   });
 
   const button = (name: string, content: ReactNode) => (
-    <button aria-label={name} className={triggerClass[layout]} type="button">
+    <PropertyButton aria-label={name} layout={layout}>
       {content}
-    </button>
+    </PropertyButton>
   );
 
   const toggleLabel = (id: string) => {

@@ -40,6 +40,7 @@ import { IssueContextMenu } from "~/components/issue-menu";
 import {
   Assignee,
   CheckBox,
+  BlockedIcon,
   Checklist,
   IssueLabels,
   CiIcon,
@@ -277,6 +278,7 @@ const RowContent = ({
     >
       {issue.title}
     </span>
+    <BlockedIcon blocked={issue.blocked} />
     <span
       className={cn(
         "flex max-w-[40%] min-w-0 shrink items-center gap-1 overflow-hidden empty:hidden md:w-40 md:max-w-none md:shrink-0 md:justify-end md:@max-3xl/list:w-24 md:@max-xl/list:hidden @5xl/list:hidden"
@@ -393,6 +395,7 @@ const CardContent = ({
           <PriorityIcon priority={issue.priority} />
         </span>
       )}
+      <BlockedIcon blocked={issue.blocked} />
       <span className={cn("flex items-center gap-1.5 empty:hidden")}>
         <IssueLabels
           className={remote?.field("labels")}

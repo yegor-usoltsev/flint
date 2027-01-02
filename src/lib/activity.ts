@@ -8,7 +8,7 @@ import type {
 
 export const activityWindowMs = 10 * 60 * 1000;
 
-type MoveKind = "assignee" | "priority" | "status" | "title";
+type MoveKind = "assignee" | "parent" | "priority" | "status" | "title";
 
 type FlagKind = "created" | "deleted" | "description" | "restored";
 
@@ -16,7 +16,7 @@ export type ActivityChange =
   | { from: IssueEventValue; kind: MoveKind; to: IssueEventValue }
   | {
       added: string[];
-      kind: FlagKind | "labels";
+      kind: FlagKind | "blockers" | "labels";
       removed: string[];
     };
 
@@ -45,6 +45,7 @@ const hiddenKinds = new Set<IssueEventKind>([
 
 const moveKinds = new Set<IssueEventKind>([
   "assignee",
+  "parent",
   "priority",
   "status",
   "title",
@@ -54,6 +55,7 @@ const isMoveKind = (kind: IssueEventKind): kind is MoveKind =>
   moveKinds.has(kind);
 
 const pairedKinds: Partial<Record<IssueEventKind, IssueEventKind>> = {
+  blocker_removed: "blocker_added",
   label_removed: "label_added",
   restored: "deleted",
 };
@@ -66,6 +68,27 @@ const toggle = (from: Set<string>, into: Set<string>, id: IssueEventValue) => {
   }
 };
 
+const netSet = (
+  events: IssueEvent[],
+  kind: "blockers" | "labels",
+  [addedKind, removedKind]: [IssueEventKind, IssueEventKind]
+): ActivityChange[] => {
+  const added = new Set<string>();
+  const removed = new Set<string>();
+
+  for (const event of events) {
+    if (event.kind === addedKind) {
+      toggle(removed, added, event.toValue);
+    } else if (event.kind === removedKind) {
+      toggle(added, removed, event.fromValue);
+    }
+  }
+
+  return added.size + removed.size === 0
+    ? []
+    : [{ kind, added: [...added], removed: [...removed] }];
+};
+
 const flag = (kind: FlagKind) => ({
   kind,
   added: [],
@@ -74,8 +97,6 @@ const flag = (kind: FlagKind) => ({
 
 const netChanges = (events: IssueEvent[]) => {
   const moves = new Map<MoveKind, Move>();
-  const added = new Set<string>();
-  const removed = new Set<string>();
   const order = new Set<IssueEventKind>();
   let lifecycle = 0;
 
@@ -89,10 +110,6 @@ const netChanges = (events: IssueEvent[]) => {
         from: previous === undefined ? event.fromValue : previous.from,
         to: event.toValue,
       });
-    } else if (event.kind === "label_added") {
-      toggle(removed, added, event.toValue);
-    } else if (event.kind === "label_removed") {
-      toggle(added, removed, event.fromValue);
     } else if (event.kind === "deleted") {
       lifecycle += 1;
     } else if (event.kind === "restored") {
@@ -110,9 +127,11 @@ const netChanges = (events: IssueEvent[]) => {
     }
 
     if (kind === "label_added") {
-      return added.size + removed.size === 0
-        ? []
-        : [{ added: [...added], kind: "labels", removed: [...removed] }];
+      return netSet(events, "labels", [kind, "label_removed"]);
+    }
+
+    if (kind === "blocker_added") {
+      return netSet(events, "blockers", [kind, "blocker_removed"]);
     }
 
     if (kind === "description") {

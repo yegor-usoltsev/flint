@@ -290,7 +290,7 @@ const searchQuery = (slug: string, q: string, mode: "fts" | "hybrid") => ({
   staleTime: 30_000,
 });
 
-const useSearch = (slug: string, query: string) => {
+export const useSearch = (slug: string, query: string) => {
   const q = useDebounced(query.trim(), 120);
   const semantic = useMe().data?.semanticSearch === true;
 
@@ -323,7 +323,7 @@ const useSearch = (slug: string, query: string) => {
   };
 };
 
-const useStatuses = (slug: string) => {
+export const useStatuses = (slug: string) => {
   const projects = useQuery(projectsQuery(slug));
 
   return useQueries({

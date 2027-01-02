@@ -24,8 +24,15 @@ export interface LabelChanges {
   removeLabelIds?: string[];
 }
 
+export interface RelationChanges {
+  addBlockedByIds?: string[];
+  parentId?: string | null;
+  removeBlockedByIds?: string[];
+}
+
 export type IssuePatch = Partial<Pick<Issue, (typeof patchKeys)[number]>> &
-  LabelChanges;
+  LabelChanges &
+  RelationChanges;
 
 export const withLabelChanges = <T extends { labelIds: string[] }>(
   target: T,
@@ -127,12 +134,18 @@ const summaryFields = ({
   deletedAt: _deleted,
   description: _description,
   links: _links,
+  relations: _relations,
   ...fields
 }: Partial<Issue>) => fields;
 
 const applyPatch = (
   issue: IssueSummary,
-  patch: Partial<Issue> & LabelChanges
+  {
+    addBlockedByIds: _added,
+    parentId: _parent,
+    removeBlockedByIds: _removed,
+    ...patch
+  }: LabelChanges & Partial<Issue> & RelationChanges
 ) => {
   const fields = withChecklist(patch);
 

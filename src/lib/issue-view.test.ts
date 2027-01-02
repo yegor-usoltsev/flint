@@ -21,6 +21,7 @@ const issue = (
   fields: Partial<IssueSummary> = {}
 ): IssueSummary => ({
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CheckIcon, UserRoundIcon } from "lucide-react";
+import { CheckIcon, OctagonMinusIcon, UserRoundIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { Keys } from "~/components/shortcuts-dialog";
@@ -147,6 +147,21 @@ export const Checklist = ({ issue }: { issue: IssueSummary }) => {
       <span className="sr-only">Checklist </span>
       {issue.checklistDone}/{issue.checklistTotal}
     </span>
+  );
+};
+
+export const BlockedIcon = ({ blocked }: { blocked: boolean }) => {
+  if (!blocked) {
+    return null;
+  }
+
+  return (
+    <Hint label="Blocked">
+      <span className="text-swatch flex shrink-0" data-color="orange">
+        <OctagonMinusIcon aria-hidden className="size-3.5" />
+        <span className="sr-only">Blocked</span>
+      </span>
+    </Hint>
   );
 };
 

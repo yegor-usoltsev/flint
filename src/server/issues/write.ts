@@ -19,6 +19,11 @@ import type { IssueRow, Next } from "~/server/issues/changes";
 import { recordEvents, touchDescriptionEvent } from "~/server/issues/events";
 import { findIssue, selectIssue } from "~/server/issues/read";
 import {
+  announceRelated,
+  lockRelations,
+  writeRelations,
+} from "~/server/issues/relations";
+import {
   checkAssignee,
   checkLabels,
   findStatus,
@@ -47,9 +52,17 @@ export const createIssue = Effect.fn("createIssue")(function* (
   const description = input.description ?? "";
   const assigneeId = input.assigneeId ?? null;
 
+  const relations = {
+    addBlockedByIds: input.blockedByIds ?? [],
+    parentId: input.parentId ?? null,
+  };
+
   return yield* Db.transaction(
     Effect.gen(function* () {
       const db = yield* Db;
+
+      yield* lockRelations(workspaceId, relations);
+
       const status = yield* findStatus(project.id, input.statusId);
       const labelIds = yield* checkLabels(workspaceId, input.labelIds ?? []);
 
@@ -113,6 +126,8 @@ export const createIssue = Effect.fn("createIssue")(function* (
         `;
       }
 
+      const { fields } = yield* writeRelations({ id, workspaceId }, relations);
+
       yield* recordEvents(actor, id, [{ kind: "created" }]);
 
       yield* Db.afterCommit(
@@ -126,6 +141,8 @@ export const createIssue = Effect.fn("createIssue")(function* (
           Embeddings.refreshLater("issue", id)
         )
       );
+
+      yield* announceRelated({ id, workspaceId }, fields);
 
       return yield* selectIssue(id);
     })
@@ -181,6 +198,9 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
   return yield* Db.transaction(
     Effect.gen(function* () {
       const db = yield* Db;
+
+      yield* lockRelations(issue.workspaceId, changes);
+
       const row = yield* lockIssue(issue.id);
 
       if (changes.version !== undefined && changes.version !== row.version) {
@@ -212,7 +232,8 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
         title: changes.title ?? row.title,
       };
 
-      const events = changeEvents(row, next);
+      const relations = yield* writeRelations(issue, changes);
+      const events = [...changeEvents(row, next), ...relations.events];
       const descriptionChanged = row.description !== next.description;
 
       if (
@@ -255,12 +276,14 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
 
       const updated = yield* selectIssue(issue.id);
 
+      const fields = [...changedFields(row, next), ...relations.fields];
+
       yield* Db.afterCommit(
         Effect.andThen(
           Realtime.publish(issue.workspaceId, {
+            fields,
             actorId: actor.userId,
             entity: "issue",
-            fields: changedFields(row, next),
             id: issue.id,
             issue: summaryOf(updated),
             projectId: issue.projectId,
@@ -268,6 +291,8 @@ export const updateIssue = Effect.fn("updateIssue")(function* (
           Embeddings.refreshLater("issue", issue.id)
         )
       );
+
+      yield* announceRelated(issue, fields, relations.unrelated);
 
       return updated;
     })
@@ -318,6 +343,8 @@ const setDeleted = Effect.fnUntraced(function* (
           projectId: issue.projectId,
         })
       );
+
+      yield* announceRelated(issue, ["relations"]);
 
       return yield* selectIssue(issue.id);
     })

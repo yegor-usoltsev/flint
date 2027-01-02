@@ -5,9 +5,11 @@ import { generateKeyBetween } from "fractional-indexing";
 import { errors } from "~/contract/errors";
 import {
   booleanParam,
+  ColorSchema,
   list,
   normalizedText,
   requiredText,
+  StatusCategorySchema,
   TimestampSchema,
   trimmed,
   UserRefSchema,
@@ -89,8 +91,28 @@ export const GitLinkSchema = Schema.Struct({
   url: Schema.String,
 });
 
+export const RelatedIssueSchema = Schema.Struct({
+  id: Schema.String,
+  key: Schema.String,
+  projectId: Schema.String,
+  status: Schema.Struct({
+    category: StatusCategorySchema,
+    color: ColorSchema,
+    name: Schema.String,
+  }),
+  title: Schema.String,
+});
+
+export const IssueRelationsSchema = Schema.Struct({
+  blockedBy: list(RelatedIssueSchema),
+  blocks: list(RelatedIssueSchema),
+  children: list(RelatedIssueSchema),
+  parent: Schema.NullOr(RelatedIssueSchema),
+});
+
 const summaryFields = {
   assigneeId: Schema.NullOr(Schema.String),
+  blocked: Schema.Boolean,
   canceledAt: Schema.NullOr(TimestampSchema),
   checklistDone: Schema.Number,
   checklistTotal: Schema.Number,
@@ -119,6 +141,7 @@ export const IssueSchema = Schema.Struct({
   deletedAt: Schema.NullOr(TimestampSchema),
   description: Schema.String,
   links: list(GitLinkSchema),
+  relations: IssueRelationsSchema,
 });
 
 export const StatusCountSchema = Schema.Struct({
@@ -129,6 +152,8 @@ export const StatusCountSchema = Schema.Struct({
 
 export const IssueEventKindSchema = Schema.Literals([
   "assignee",
+  "blocker_added",
+  "blocker_removed",
   "comment_created",
   "comment_deleted",
   "comment_edited",
@@ -137,6 +162,7 @@ export const IssueEventKindSchema = Schema.Literals([
   "description",
   "label_added",
   "label_removed",
+  "parent",
   "priority",
   "restored",
   "status",
@@ -163,6 +189,7 @@ export const IssueFieldSchema = Schema.Literals([
   "description",
   "labels",
   "priority",
+  "relations",
   "status",
   "title",
 ]);
@@ -209,11 +236,21 @@ const LabelIds = Schema.Array(uuid("A label id")).pipe(
   )
 );
 
+const BlockerIds = Schema.Array(uuid("A blocker id")).pipe(
+  Schema.check(
+    Schema.isMaxLength(100, { message: "Pass at most 100 blockers at once" })
+  )
+);
+
+const ParentIdSchema = Schema.NullOr(uuid("The parent id"));
+
 export const CreateIssueSchema = Schema.Struct({
   assigneeId: Schema.optionalKey(AssigneeIdSchema),
+  blockedByIds: Schema.optionalKey(BlockerIds),
   description: Schema.optionalKey(DescriptionSchema),
   id: Schema.optionalKey(uuid("The issue id")),
   labelIds: Schema.optionalKey(LabelIds),
+  parentId: Schema.optionalKey(ParentIdSchema),
   priority: Schema.optionalKey(PrioritySchema),
   sortKey: Schema.optionalKey(SortKeySchema),
   statusId: Schema.optionalKey(StatusIdSchema),
@@ -223,11 +260,14 @@ export const CreateIssueSchema = Schema.Struct({
 export type CreateIssue = typeof CreateIssueSchema.Type;
 
 export const UpdateIssueSchema = Schema.Struct({
+  addBlockedByIds: Schema.optionalKey(BlockerIds),
   addLabelIds: Schema.optionalKey(LabelIds),
   assigneeId: Schema.optionalKey(AssigneeIdSchema),
   description: Schema.optionalKey(DescriptionSchema),
   labelIds: Schema.optionalKey(LabelIds),
+  parentId: Schema.optionalKey(ParentIdSchema),
   priority: Schema.optionalKey(PrioritySchema),
+  removeBlockedByIds: Schema.optionalKey(BlockerIds),
   removeLabelIds: Schema.optionalKey(LabelIds),
   sortKey: Schema.optionalKey(SortKeySchema),
   statusId: Schema.optionalKey(StatusIdSchema),
@@ -267,6 +307,7 @@ const filter = (name: string) =>
 
 const filterFields = {
   assignee: filter("assignee"),
+  blocked: Schema.optional(booleanParam("blocked")),
   label: filter("label"),
   priority: Schema.optional(
     Schema.Array(PriorityParam).pipe(
@@ -364,6 +405,10 @@ export const IssuesApi = HttpApiGroup.make("issues").add(
 export type IssueSummary = typeof IssueSummarySchema.Type;
 
 export type Issue = typeof IssueSchema.Type;
+
+export type RelatedIssue = typeof RelatedIssueSchema.Type;
+
+export type IssueRelations = typeof IssueRelationsSchema.Type;
 
 export type GitLink = typeof GitLinkSchema.Type;
 

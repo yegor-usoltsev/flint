@@ -5,6 +5,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { toast } from "~/components/ui/toast";
 import type { Issue, Member } from "~/lib/api-types";
 import { membersQuery } from "~/lib/queries";
+import { noRelations } from "~/lib/relations";
 import { cancelNotices, noticeOffscreen } from "~/lib/remote-notice";
 
 const page = { collapsed: false, row: true };
@@ -54,6 +55,7 @@ const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const issue = (id: string): Issue => ({
   id,
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,
@@ -66,6 +68,7 @@ const issue = (id: string): Issue => ({
   key: `ENG-${id}`,
   labelIds: [],
   links: [],
+  relations: noRelations,
   number: 1,
   priority: 0,
   projectId: "p",

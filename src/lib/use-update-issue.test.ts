@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 
 import { toast } from "~/components/ui/toast";
 import type { Issue, IssueSummary } from "~/lib/api-types";
+import { noRelations } from "~/lib/relations";
 import {
   findCachedIssue,
   hasPendingIssueWrites,
@@ -26,6 +27,7 @@ const issue = (id: string, statusId: string): Issue => ({
   id,
   statusId,
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,
@@ -38,6 +40,7 @@ const issue = (id: string, statusId: string): Issue => ({
   key: `ENG-${id}`,
   labelIds: [],
   links: [],
+  relations: noRelations,
   number: 1,
   priority: 0,
   projectId: "p",
@@ -52,6 +55,7 @@ const summaryOf = ({
   deletedAt: _deletedAt,
   description: _description,
   links: _links,
+  relations: _relations,
   ...summary
 }: Issue): IssueSummary => summary;
 
@@ -133,6 +137,39 @@ test("queued writes keep the account captured for each draft", async () => {
 });
 
 describe("issue writes", () => {
+  test("a relation change reaches the server and never the cached rows", async () => {
+    const a = issue("1", todo);
+    const { queryClient } = setup([a]);
+    const answer = deferred();
+    const sent: (string | undefined)[] = [];
+
+    queryClient.setQueryData(["issues", "workspace", "acme"], [summaryOf(a)]);
+
+    const rows = () =>
+      queryClient.getQueryData<IssueSummary[]>(["issues", "workspace", "acme"]);
+
+    spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(
+        async (_input: RequestInfo | URL, init?: RequestInit) => {
+          sent.push(await new Response(init?.body).text());
+
+          return await answer.promise;
+        },
+        { preconnect: fetch.preconnect }
+      )
+    );
+
+    writeIssue(queryClient, a, { addBlockedByIds: [doing], parentId: null });
+    expect(rows()).toEqual([summaryOf(a)]);
+    answer.resolve(Response.json({ ...a, blocked: true, version: 2 }));
+    await settle();
+
+    expect(sent).toEqual([
+      JSON.stringify({ addBlockedByIds: [doing], parentId: null }),
+    ]);
+    expect(rows()).toEqual([{ ...summaryOf(a), blocked: true, version: 2 }]);
+  });
+
   test("a failed write rolls back only its own issue", async () => {
     const a = { ...issue("1", todo), assigneeId: "u" };
     const b = issue("2", todo);
