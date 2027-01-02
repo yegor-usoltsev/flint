@@ -41,6 +41,7 @@ run([
 
 run([
   "bunx",
+  "--bun",
   "sharp-cli@6.1.2",
   "--input",
   ...outputs.map(([, target]) => render(target)),
