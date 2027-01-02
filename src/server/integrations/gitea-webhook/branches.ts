@@ -92,6 +92,7 @@ const provenHead = (
   return restored && acyclic(moves) ? tip : null;
 };
 
+// Gitea delivers webhooks late, twice and out of order, so the state follows from everything recorded, never from the delivery at hand.
 export const branchState = (
   moves: readonly BranchMove[],
   { blindCreations, creations, deletions }: BranchCounts

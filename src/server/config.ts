@@ -174,7 +174,7 @@ const withDefault = <S extends Schema.Top & { readonly Encoded: string }>(
   fallback: string
 ) => schema.pipe(Schema.withDecodingDefault(Effect.succeed(fallback)));
 
-const EnvSchema = Schema.Struct({
+export const EnvSchema = Schema.Struct({
   DATABASE_URL: Required,
   FLINT_APP_URL: Url,
   FLINT_DRAFT_UPLOAD_RETENTION_DAYS: withDefault(Positive, "30"),

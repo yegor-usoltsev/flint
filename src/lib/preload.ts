@@ -93,7 +93,6 @@ export const loadIssue = async (queryClient: QueryClient, key: string) => {
     staleTime: "static",
   });
 
-  // Activity loads beside the page instead of holding the navigation.
   void loadTimeline(queryClient, issue).catch(() => null);
 
   await prefetchDiagrams(queryClient, issue.description);

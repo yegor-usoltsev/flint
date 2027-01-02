@@ -10,8 +10,10 @@ export const themeItems = [
   { label: "Dark", short: "Dark", value: "dark" },
 ] as const;
 
+const knownThemes = new Set<unknown>(themes);
+
 export const isTheme = (value: unknown): value is Theme =>
-  themes.some((theme) => theme === value);
+  knownThemes.has(value);
 
 const storageKey = "theme";
 const darkQuery = "(prefers-color-scheme: dark)";

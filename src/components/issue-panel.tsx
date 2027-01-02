@@ -200,6 +200,7 @@ const ResizeHandle = ({ space, width }: { space: number; width: number }) => {
       onPointerDown={onPointerDown}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A focusable separator is the ARIA splitter pattern; an hr cannot take focus or pointer drags.
       role="separator"
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- ARIA makes a separator that takes focus a widget, and arrow keys resize the panel here.
       tabIndex={0}
     />
   );

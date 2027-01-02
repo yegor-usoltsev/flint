@@ -2,3 +2,13 @@
 bun = "1.5.0"
 # Installs the Git hook on every `mise install` and turns off a global `hook.prek`, which would run prek twice.
 prek = { version = "latest", postinstall = { run = "prek install && git config hook.prek.enabled false", when = "always" } }
+
+[tasks.check]
+description = "Run what CI runs, except the image; needs `bun run bootstrap --storage-only`"
+run = [
+  "bun install --frozen-lockfile",
+  "prek run --all-files",
+  "bun test",
+  "bun run cli:build",
+  "bun run build",
+]

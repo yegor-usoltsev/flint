@@ -40,7 +40,6 @@ const download = (href: string) => {
   anchor.remove();
 };
 
-// Links open on a plain click in editable and read-only bodies: app links in place, attachments as downloads, anything else in a new tab. A click that ends a text selection keeps the selection.
 const useLinkClicks = () => {
   const navigate = useNavigate();
 

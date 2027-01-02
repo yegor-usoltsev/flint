@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import { parseConfig, renamedVariables } from "~/server/config";
+import { EnvSchema, parseConfig, renamedVariables } from "~/server/config";
 
 const required = {
   DATABASE_URL: "postgres://flint:flint@localhost:4702/flint",
@@ -60,6 +60,57 @@ test("defaults apply when optional variables are absent", () => {
     uploadsPerUser: 4,
     webhookPrivateOrigins: [],
   });
+});
+
+test("every variable is documented with its default and has the prefix of its owner", async () => {
+  const names = Object.keys(EnvSchema.fields);
+  const guide = await Bun.file("docs/self-hosting.md").text();
+  const example = await Bun.file(".env.example").text();
+
+  const rows = [
+    ...guide.matchAll(/^\| (?<names>`[A-Z][^|]*`) \| (?<fallback>[^|]+) \|/gmu),
+  ].flatMap(({ groups }) =>
+    [...(groups?.["names"] ?? "").matchAll(/`(?<name>\w+)`/gu)].map(
+      (match) => ({
+        fallback: /^`(?<value>[^`]+)`/u.exec(groups?.["fallback"] ?? "")
+          ?.groups?.["value"],
+        name: match.groups?.["name"] ?? "",
+      })
+    )
+  );
+
+  const examples = [
+    ...example.matchAll(/^(?<off># )?(?<name>[A-Z]\w+)=(?<value>.*)$/gmu),
+  ].map(({ groups }) => ({
+    fallback:
+      groups?.["off"] === undefined || groups["value"] === ""
+        ? undefined
+        : groups["value"],
+    name: groups?.["name"] ?? "",
+  }));
+
+  expect(rows.map(({ name }) => name).toSorted()).toEqual(
+    [...names, "PORT"].toSorted()
+  );
+  expect(
+    names.filter((name) => !examples.some((entry) => entry.name === name))
+  ).toEqual([]);
+
+  for (const listed of [rows, examples]) {
+    const defaults = listed.flatMap(({ fallback, name }) =>
+      fallback === undefined ? [] : [[name, fallback] as const]
+    );
+
+    expect(parse(Object.fromEntries(defaults))).toEqual(parse({}));
+  }
+
+  expect(
+    names.filter(
+      (name) =>
+        name !== "DATABASE_URL" &&
+        !/^(?:FLINT|GITEA|OPENROUTER|S3|TYPESAFE)_/u.test(name)
+    )
+  ).toEqual([]);
 });
 
 test("every invalid or missing variable is reported by name in one error", () => {
