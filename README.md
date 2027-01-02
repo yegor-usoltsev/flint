@@ -68,7 +68,7 @@ alice/ENG-5-format-prices-for-the-customer-s-locale
 
 ## Development
 
-[docs/development.md](docs/development.md) covers worktrees, Codespaces and releases; [AGENTS.md](AGENTS.md) holds the checks and code conventions.
+[docs/development.md](docs/development.md) covers the checks, worktrees, Codespaces and releases.
 
 ## License
 

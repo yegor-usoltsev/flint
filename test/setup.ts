@@ -27,7 +27,7 @@ const maintenanceUrl = new URL(url);
 
 maintenanceUrl.pathname = "/postgres";
 
-const server = new SQL(maintenanceUrl.href);
+const server = new SQL(maintenanceUrl.href, { max: 1 });
 
 const DuplicateDatabaseSchema = Schema.Struct({
   errno: Schema.Literals(["42P04", "23505"]),
@@ -41,7 +41,16 @@ try {
   }
 }
 
-await server.close();
+const lock = `flint tests ${testDatabase}`;
+
+const [free] = await server<{ locked: boolean }[]>`
+  select pg_try_advisory_lock(hashtext(${lock})) as locked
+`;
+
+if (free?.locked !== true) {
+  console.warn(`Waiting for another test run that uses ${testDatabase}`);
+  await server`select pg_advisory_lock(hashtext(${lock}))`;
+}
 
 const migrations = new Set(
   await Array.fromAsync(

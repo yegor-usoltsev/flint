@@ -88,7 +88,7 @@ const startsLine = (node: JSONContent, parent?: JSONContent) => {
   return index <= 0 || siblings[index - 1]?.type === "hardBreak";
 };
 
-// Tiptap writes `<` and `&` as HTML entities, which agents then read through the CLI; backslash escapes keep the source readable and stable. It also leaves block markers such as `# ` or `1. ` at a line start unescaped, which turns a literal paragraph into a heading or list on the next parse.
+// Tiptap writes `<` and `&` as HTML entities, which agents then read through the CLI. It also leaves block markers such as `# ` or `1. ` at a line start unescaped, which turns a literal paragraph into a heading or list on the next parse.
 Reflect.set(
   MarkdownManager.prototype,
   "encodeTextForMarkdown",

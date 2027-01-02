@@ -27,7 +27,7 @@ const applyPending = async (
 
   if (unknown.length > 0) {
     throw new Error(
-      `The database has applied migrations that no longer exist: ${unknown.toSorted().join(", ")}. A development database from before the final 0010 needs the repair in docs/development.md.`
+      `The database has applied migrations that no longer exist: ${unknown.toSorted().join(", ")}.`
     );
   }
 

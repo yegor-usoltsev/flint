@@ -16,7 +16,6 @@ export type ResultGroup<
   | { extra: number; hits: Issue[]; kind: "issues"; open: boolean }
   | { extra: number; hits: Page[]; kind: "pages"; open: boolean };
 
-// Each kind shows its best few hits, and the kind whose best hit scores higher comes first, so a matching page never waits behind every loosely related issue.
 export const resultGroups = <Issue extends Scored, Page extends Scored>(
   issues: Issue[],
   pages: Page[],

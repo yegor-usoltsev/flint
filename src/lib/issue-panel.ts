@@ -32,8 +32,10 @@ export const issueOpenings = ["panel", "page"] as const;
 
 export type IssueOpening = (typeof issueOpenings)[number];
 
+const knownOpenings = new Set<unknown>(issueOpenings);
+
 const isOpening = (value: unknown): value is IssueOpening =>
-  issueOpenings.some((opening) => opening === value);
+  knownOpenings.has(value);
 
 interface PanelState {
   available: boolean;

@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- The viewer calls useCloseOnBack itself.
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { DownloadIcon, FileIcon } from "lucide-react";
 import PhotoSwipe from "photoswipe";
@@ -274,6 +275,7 @@ const mount = (
     dispose: () => {
       disposed = true;
 
+      // While the opening animation runs, PhotoSwipe's destroy() does nothing unless this flag is set.
       if (!pswp.isDestroying) {
         pswp.isDestroying = true;
         pswp.destroy();
@@ -339,6 +341,7 @@ export const MediaViewer = (props: ViewerProps) => {
       );
     };
 
+    // Base UI lets the editor behind the dialog take the focus back while the viewer opens.
     const keepFocus = (event: FocusEvent) => {
       if (outside(event)) {
         popup.current?.focus({ preventScroll: true });

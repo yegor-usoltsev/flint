@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- The lightbox calls useCloseOnBack itself.
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
