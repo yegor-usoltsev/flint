@@ -150,14 +150,22 @@ export const Checklist = ({ issue }: { issue: IssueSummary }) => {
   );
 };
 
-export const BlockedIcon = ({ blocked }: { blocked: boolean }) => {
+const iconClass = "text-swatch flex shrink-0";
+
+export const BlockedIcon = ({
+  blocked,
+  className,
+}: {
+  blocked: boolean;
+  className?: string;
+}) => {
   if (!blocked) {
     return null;
   }
 
   return (
     <Hint label="Blocked">
-      <span className="text-swatch flex shrink-0" data-color="orange">
+      <span className={cn(iconClass, className)} data-color="orange">
         <OctagonMinusIcon aria-hidden className="size-3.5" />
         <span className="sr-only">Blocked</span>
       </span>
@@ -219,10 +227,7 @@ export const PullRequestIcon = ({
   const { color, icon: Icon, label } = pullRequestStyles[state];
 
   return (
-    <span
-      className={cn("text-swatch flex shrink-0", className)}
-      data-color={color}
-    >
+    <span className={cn(iconClass, className)} data-color={color}>
       <Icon aria-hidden className="size-3.5" />
       <span className="sr-only">Pull request {label.toLowerCase()}</span>
     </span>
@@ -244,10 +249,7 @@ export const CiIcon = ({
 
   return (
     <Hint label={summary}>
-      <span
-        className={cn("text-swatch flex shrink-0", className)}
-        data-color={color}
-      >
+      <span className={cn(iconClass, className)} data-color={color}>
         <Icon aria-hidden className="size-3.5" />
         <span className="sr-only">{summary}</span>
       </span>

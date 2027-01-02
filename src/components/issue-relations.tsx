@@ -393,7 +393,7 @@ export const IssueRelations = ({
         </SummaryButton>
       ) : null}
       {collapsible && !expanded ? null : (
-        <div className="flex flex-col items-start" id={details}>
+        <div className="flex flex-col items-start gap-1" id={details}>
           <RelationGroups editable={editable} issue={issue} />
           {editable && !collapsible ? (
             <AddRelation issue={issue} layout="rail" />

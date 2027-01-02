@@ -1,4 +1,5 @@
-import type { IssueRelations } from "~/lib/api-types";
+import type { IssueRelations, RelatedIssue } from "~/lib/api-types";
+import { isClosedStatus } from "~/lib/issue-view";
 
 export type RelationKind = keyof IssueRelations;
 
@@ -12,15 +13,13 @@ export const noRelations: IssueRelations = {
 export const relatedIssues = (relations: IssueRelations, kind: RelationKind) =>
   [relations[kind] ?? []].flat();
 
-export const childProgress = ({ children }: IssueRelations) => {
-  const closed = children.filter(({ status }) =>
-    ["canceled", "completed"].includes(status.category)
-  );
+const openOf = (issues: RelatedIssue[]) =>
+  issues.filter(({ status }) => !isClosedStatus(status));
 
-  return `${closed.length}/${children.length}`;
-};
+export const childProgress = ({ children }: IssueRelations) =>
+  `${children.length - openOf(children).length}/${children.length}`;
 
-const named = (label: string, issues: { key: string }[]) => {
+const named = (label: string, issues: RelatedIssue[]) => {
   const [first] = issues;
 
   if (first === undefined) {
@@ -32,9 +31,17 @@ const named = (label: string, issues: { key: string }[]) => {
   return [`${label} ${what}`];
 };
 
+const blockerSummary = ({ blockedBy }: IssueRelations) => {
+  const open = openOf(blockedBy);
+
+  return blockedBy.length > 0 && open.length === 0
+    ? ["No open blockers"]
+    : named("Blocked by", open);
+};
+
 export const relationsSummary = (relations: IssueRelations) =>
   [
-    ...named("Blocked by", relations.blockedBy),
+    ...blockerSummary(relations),
     ...named("Blocks", relations.blocks),
     ...named("Part of", relatedIssues(relations, "parent")),
     ...(relations.children.length === 0
