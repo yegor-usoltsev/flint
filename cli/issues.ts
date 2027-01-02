@@ -725,6 +725,10 @@ const eventChange = async (
       return `@${members.find((member) => member.userId === id)?.username ?? id}`;
     }
 
+    if (!kind.startsWith("label")) {
+      return id;
+    }
+
     const labels = await lookup.labels(project.workspaceSlug);
 
     return labels.find((label) => label.id === id)?.name ?? id;

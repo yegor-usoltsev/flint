@@ -340,5 +340,9 @@ test("a change that related issues show is announced for each of them", async ()
   await update(waiting.key, { addBlockedByIds: [blocker.id] });
   announced();
   await deleteIssue(root, blocker.key);
-  expect(announced()).toContainEqual([waiting.key, false, ["relations"]]);
+
+  const deleted = announced();
+
+  expect(deleted).toContainEqual([parent.key, false, ["relations"]]);
+  expect(deleted).toContainEqual([waiting.key, false, ["relations"]]);
 });

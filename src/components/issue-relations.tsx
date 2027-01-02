@@ -107,7 +107,7 @@ const IssueOptions = ({
   query: string;
 }) => {
   const { slug } = useWorkspace();
-  const { failed, results } = useSearch(slug, query);
+  const { current, failed, results } = useSearch(slug, query);
   const statuses = useStatuses(slug);
   const searching = results === null && query.trim().length >= 2;
 
@@ -130,6 +130,7 @@ const IssueOptions = ({
             ? []
             : [
                 <CommandItem
+                  disabled={!current}
                   key={issue.id}
                   onSelect={() => {
                     onSelect(issue);

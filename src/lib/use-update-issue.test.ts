@@ -142,6 +142,22 @@ describe("issue writes", () => {
     const { queryClient } = setup([a]);
     const answer = deferred();
     const sent: (string | undefined)[] = [];
+    const detailKey = ["issues", a.projectId, "detail", a.key];
+
+    const relations = {
+      ...noRelations,
+      blockedBy: [
+        {
+          id: doing,
+          key: "ENG-9",
+          projectId: a.projectId,
+          status: { category: "unstarted", color: "gray", name: "Todo" },
+          title: "Blocker",
+        },
+      ],
+    };
+
+    queryClient.setQueryData(detailKey, a);
 
     queryClient.setQueryData(["issues", "workspace", "acme"], [summaryOf(a)]);
 
@@ -161,8 +177,15 @@ describe("issue writes", () => {
 
     writeIssue(queryClient, a, { addBlockedByIds: [doing], parentId: null });
     expect(rows()).toEqual([summaryOf(a)]);
-    answer.resolve(Response.json({ ...a, blocked: true, version: 2 }));
+    expect(queryClient.getQueryData<Issue>(detailKey)).toEqual(a);
+    answer.resolve(
+      Response.json({ ...a, relations, blocked: true, version: 2 })
+    );
     await settle();
+    expect(queryClient.getQueryData<Issue>(detailKey)).toMatchObject({
+      relations,
+      blocked: true,
+    });
 
     expect(sent).toEqual([
       JSON.stringify({ addBlockedByIds: [doing], parentId: null }),

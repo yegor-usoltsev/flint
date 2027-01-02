@@ -416,6 +416,9 @@ test("a blocker that closes updates the mark of a blocked row and refetches only
   expect(queryClient.getQueryData(["issues", "p"])).toEqual([
     { ...blocked, blocked: false },
   ]);
+  expect(
+    queryClient.getQueryData(["issues", "p", "detail", "ENG-1"])
+  ).toMatchObject({ blocked: false });
   expect(was(["issues", "p", "detail", "ENG-1"])).toBe(true);
   expect(was(["issues", "p"])).toBe(false);
 });
