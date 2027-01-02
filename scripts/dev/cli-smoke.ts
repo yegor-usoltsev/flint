@@ -111,6 +111,7 @@ const failure = (args: string[], code = 1) => {
 
 const IssueSchema = looseStruct({
   assigneeId: Schema.NullOr(Schema.String),
+  blocked: Schema.Boolean,
   checklistDone: Schema.Number,
   checklistTotal: Schema.Number,
   deletedAt: Schema.NullOr(Schema.String),
@@ -336,6 +337,36 @@ const issueFlows = async () => {
       [issue.key, 4, [labelId("Docs")]],
       [second.key, 4, [labelId("Docs")]],
     ]
+  );
+
+  const related = ok(IssueSchema, [
+    "issue",
+    "update",
+    second.key,
+    "--add-blocked-by",
+    issue.key,
+    "--parent",
+    issue.key,
+  ]);
+
+  assert.equal(related.blocked, true);
+  assert.equal(
+    failure(["issue", "update", issue.key, "--add-blocked-by", second.key])
+      .code,
+    "invalid_request"
+  );
+
+  const startable = ok(ListSchema, [
+    "issue",
+    "list",
+    "--no-blocked",
+    "-q",
+    run,
+  ]);
+
+  assert.deepEqual(
+    startable.map((item) => item.key),
+    [issue.key]
   );
 
   const partial = failure([

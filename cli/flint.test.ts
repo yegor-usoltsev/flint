@@ -8,6 +8,7 @@ import { Schema } from "effect";
 
 import type { FlintClient } from "../src/contract/client.ts";
 import { setChecklistItem } from "../src/lib/checklist.ts";
+import { noRelations } from "../src/lib/relations.ts";
 import {
   changes,
   fileForm,
@@ -120,6 +121,7 @@ const pageOneId = "01a10000-0000-7000-8000-00000000000e";
 
 const summary = (key: string, fields: Fields = {}) => ({
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,
@@ -146,6 +148,7 @@ const issue = (key: string, fields: Fields = {}) => ({
   deletedAt: null,
   description: "",
   links: [],
+  relations: noRelations,
   ...summary(key, fields),
 });
 
@@ -519,6 +522,81 @@ test("adding and removing labels sends only the change, so a concurrent label su
   expect(requests.at(-1)).toBe(
     `PATCH /issues/ENG-1 {"labelIds":["${docsId}"]}`
   );
+});
+
+test("relations are given as keys and sent as ids", async () => {
+  const second = "019f0000-0000-7000-8000-000000000012";
+  const third = "019f0000-0000-7000-8000-000000000013";
+
+  stubApi({
+    "GET /issues/ENG-2": reply({ ...issue("ENG-2"), id: second }),
+    "GET /issues/ENG-3": reply({ ...issue("ENG-3"), id: third }),
+    "GET /projects/ENG": project,
+    "PATCH /issues/ENG-1": echo("ENG-1"),
+    "POST /projects/ENG/issues": reply(issue("ENG-4"), 201),
+  });
+
+  expect(
+    await flint(
+      "issue",
+      "update",
+      "ENG-1",
+      "--add-blocked-by",
+      "ENG-2",
+      "--remove-blocked-by",
+      "ENG-3",
+      "--parent",
+      "ENG-2"
+    )
+  ).toBe(0);
+  expect(requests.at(-1)).toBe(
+    `PATCH /issues/ENG-1 {"addBlockedByIds":["${second}"],"parentId":"${second}","removeBlockedByIds":["${third}"]}`
+  );
+  expect(requests.filter((line) => line === "GET /issues/ENG-2")).toHaveLength(
+    1
+  );
+
+  expect(await flint("issue", "update", "ENG-1", "--parent", "none")).toBe(0);
+  expect(requests.at(-1)).toBe('PATCH /issues/ENG-1 {"parentId":null}');
+
+  expect(
+    await flint(
+      "issue",
+      "create",
+      "-p",
+      "ENG",
+      "-t",
+      "T",
+      "--parent",
+      "ENG-2",
+      "--blocked-by",
+      "ENG-3"
+    )
+  ).toBe(0);
+  expect(requests.at(-1)).toBe(
+    `POST /projects/ENG/issues {"blockedByIds":["${third}"],"labelIds":[],"parentId":"${second}","title":"T"}`
+  );
+
+  expect(await flint("issue", "update", "ENG-1", "--parent", "ENG-9")).toBe(1);
+});
+
+test("issue list asks for blocked or unblocked issues only when told to", async () => {
+  const queries: string[] = [];
+
+  stubApi({
+    "GET /projects/ENG/issues": (request) => {
+      queries.push(new URL(request.url).search);
+
+      return Response.json([]);
+    },
+  });
+
+  for (const flags of [[], ["--blocked"], ["--no-blocked"]]) {
+    // oxlint-disable-next-line no-await-in-loop -- The stub records the queries in order.
+    expect(await flint("issue", "list", "-p", "ENG", ...flags)).toBe(0);
+  }
+
+  expect(queries).toEqual(["", "?blocked=true", "?blocked=false"]);
 });
 
 test("move places a project or label after another one or first", async () => {
