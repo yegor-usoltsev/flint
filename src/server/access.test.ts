@@ -452,6 +452,9 @@ test("a read-only token reads everything its owner can and changes nothing", asy
     ...allCalls(ids).filter(
       ([endpoint]) => endpoint !== "GET /api/v1/workspaces/:slug/stream"
     ),
+    ["GET /api/v1/me", { path: "/api/v1/me" }],
+    ["GET /api/v1/me/tokens", { path: "/api/v1/me/tokens" }],
+    ["GET /api/v1/workspaces", { path: "/api/v1/workspaces" }],
     [
       "POST /api/v1/workspaces",
       { body: { name: "New", slug: "new-co" }, path: "/api/v1/workspaces" },

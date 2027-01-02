@@ -231,7 +231,7 @@ test("an agent finds its project, files an issue, works on it and comments", asy
       version: 2,
     });
     expect(
-      await call("update_issue", { assignee: "none", issue: "ENG-1" })
+      await call("update_issue", { assignee: "None", issue: "ENG-1" })
     ).toMatchObject({ assignee: null });
   });
 
@@ -350,6 +350,12 @@ test("an unknown name lists the ones that exist, and what the user cannot see do
     expect(await call("create_issue", { ...issue, title: " " })).toContain(
       "Title is required"
     );
+    expect(
+      await call("create_issue", {
+        ...issue,
+        labels: Array.from({ length: 101 }, () => "Bug"),
+      })
+    ).toContain("at most 100");
     expect(await call("list_issues", { project: "ENG" })).toMatchObject({
       total: 0,
     });

@@ -232,12 +232,13 @@ const userIdOf = Effect.fnUntraced(function* (
   assignee: string
 ) {
   const name = assignee.trim().replace(/^@/u, "");
+  const keyword = name.toLowerCase();
 
-  if (name === "none") {
+  if (keyword === "none") {
     return null;
   }
 
-  if (name === "me") {
+  if (keyword === "me") {
     return actor.userId;
   }
 

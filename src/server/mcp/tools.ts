@@ -29,6 +29,12 @@ const describe = <S extends Schema.Top>(schema: S, description: string) =>
 
 const Text = Schema.String;
 const Names = Schema.Array(Text);
+const ShortText = Text.pipe(Schema.check(Schema.isMaxLength(200)));
+
+const upTo100 = <S extends Schema.Top>(item: S) =>
+  Schema.Array(item).pipe(Schema.check(Schema.isMaxLength(100)));
+
+const NamesInput = upTo100(ShortText);
 
 const ProjectKey = describe(Text, "Project key, such as ENG");
 const WorkspaceSlug = describe(Text, "Workspace slug from list_workspaces");
@@ -147,11 +153,13 @@ export const ReadTools = Toolkit.make(
     description:
       "List the open issues of a project or a whole workspace and those closed in the last 14 days, work in progress first. Values of one filter are alternatives, and an issue has to pass every filter.",
     parameters: Schema.Struct({
-      assignee: Schema.optionalKey(describe(Names, "Usernames, me or none")),
+      assignee: Schema.optionalKey(
+        describe(NamesInput, "Usernames, me or none")
+      ),
       closed: Schema.optionalKey(
         describe(Schema.Boolean, "Only closed issues, newest first")
       ),
-      label: Schema.optionalKey(Names),
+      label: Schema.optionalKey(NamesInput),
       limit: Schema.optionalKey(
         describe(
           Schema.Number.pipe(
@@ -171,11 +179,11 @@ export const ReadTools = Toolkit.make(
           )
         )
       ),
-      priority: Schema.optionalKey(Schema.Array(PriorityName)),
+      priority: Schema.optionalKey(upTo100(PriorityName)),
       project: Schema.optionalKey(ProjectKey),
-      status: Schema.optionalKey(Names),
+      status: Schema.optionalKey(NamesInput),
       text: Schema.optionalKey(
-        describe(Text, "Words in the title or description")
+        describe(ShortText, "Words in the title or description")
       ),
       workspace: Schema.optionalKey(WorkspaceSlug),
     }),
@@ -247,7 +255,7 @@ export const WriteTools = Toolkit.make(
       ...properties,
       description: Schema.optionalKey(describe(DescriptionSchema, Markdown)),
       labels: Schema.optionalKey(
-        describe(Names, "Label names from get_project")
+        describe(NamesInput, "Label names from get_project")
       ),
       project: ProjectKey,
       title: TitleSchema,
@@ -260,10 +268,10 @@ export const WriteTools = Toolkit.make(
       "Change the given properties of an issue. A new description replaces the whole old one and needs the version that get_issue returned.",
     parameters: Schema.Struct({
       ...properties,
-      addLabels: Schema.optionalKey(Names),
+      addLabels: Schema.optionalKey(NamesInput),
       description: Schema.optionalKey(describe(DescriptionSchema, Markdown)),
       issue: IssueKey,
-      removeLabels: Schema.optionalKey(Names),
+      removeLabels: Schema.optionalKey(NamesInput),
       title: Schema.optionalKey(TitleSchema),
       version: UpdateIssueSchema.fields.version,
     }),
