@@ -1,55 +1,11 @@
 import assert from "node:assert/strict";
-
-const key = process.env["TINIFY_API_KEY"];
-
-assert.ok(
-  key !== undefined && key !== "",
-  "Set TINIFY_API_KEY before exporting production PNGs"
-);
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const run = (args: string[]) => {
   const result = Bun.spawnSync(args, { stderr: "inherit", stdout: "inherit" });
   assert.equal(result.exitCode, 0, `${args[0]} failed`);
-};
-
-const compress = async (filePath: string) => {
-  const original = await Bun.file(filePath).bytes();
-  const credentials = btoa(`api:${key}`);
-  const authorization = `Basic ${credentials}`;
-
-  const uploaded = await fetch("https://api.tinify.com/shrink", {
-    body: original,
-    headers: { Authorization: authorization },
-    method: "POST",
-    signal: AbortSignal.timeout(60_000),
-  });
-
-  assert.ok(uploaded.ok, `Tinify upload failed: HTTP ${uploaded.status}`);
-  const location = uploaded.headers.get("location");
-  assert.ok(
-    location !== null && location !== "",
-    "Tinify did not return an output URL"
-  );
-  assert.equal(new URL(location).origin, "https://api.tinify.com");
-
-  const response = await fetch(location, {
-    headers: { Authorization: authorization },
-    signal: AbortSignal.timeout(60_000),
-  });
-
-  assert.ok(response.ok, `Tinify download failed: HTTP ${response.status}`);
-  assert.equal(response.headers.get("content-type"), "image/png");
-  const compressed = await response.bytes();
-  assert.deepEqual(compressed.slice(0, 8), original.slice(0, 8));
-  assert.deepEqual(compressed.slice(16, 24), original.slice(16, 24));
-  assert.ok(
-    compressed.length < original.length,
-    "Tinify did not reduce the PNG"
-  );
-  await Bun.write(filePath, compressed);
-  process.stdout.write(
-    `${filePath}: ${original.length} -> ${compressed.length} bytes\n`
-  );
 };
 
 const outputs = [
@@ -58,6 +14,9 @@ const outputs = [
   ["icon", "icon-maskable-512", 512],
   ["icon", "apple-touch-icon", 180],
 ] as const;
+
+const dir = mkdtempSync(path.join(tmpdir(), "flint-brand-"));
+const render = (target: string) => path.join(dir, `${target}.png`);
 
 for (const [source, target, size] of outputs) {
   run([
@@ -68,23 +27,38 @@ for (const [source, target, size] of outputs) {
     `${size}`,
     `assets/${source}.svg`,
     "-o",
-    `public/${target}.png`,
+    render(target),
   ]);
 }
 
 run([
   "magick",
-  "public/icon-512.png",
+  render("icon-512"),
   "-define",
   "icon:auto-resize=48,32,16",
   "public/favicon.ico",
 ]);
 
-await Promise.all(
-  outputs.map(async ([, target]) => {
-    await compress(`public/${target}.png`);
-  })
-);
+run([
+  "bunx",
+  "--bun",
+  "sharp-cli@6.1.2",
+  "--input",
+  ...outputs.map(([, target]) => render(target)),
+  "--output",
+  "public",
+  "--format",
+  "png",
+  "--palette",
+  "--quality",
+  "95",
+  "--compressionLevel",
+  "9",
+  "--effort",
+  "10",
+]);
+
+rmSync(dir, { recursive: true });
 
 run([
   "bunx",
