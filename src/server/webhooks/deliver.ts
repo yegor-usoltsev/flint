@@ -2,12 +2,13 @@ import { createHmac } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 
-import { Effect, FiberMap, Layer, Schedule } from "effect";
+import { Effect, FiberMap, Layer, Schedule, Semaphore } from "effect";
 
 import { Db, sql } from "~/server/db/db";
 import { resolveTarget, Undeliverable } from "~/server/webhooks/target";
 
 const retentionDays = 7;
+const concurrentRequests = 20;
 
 const retryDelays = [
   "30 seconds",
@@ -47,7 +48,7 @@ const claim = Effect.fnUntraced(function* (webhookId: string) {
   return delivery;
 });
 
-const post = (
+export const post = (
   { addresses, url }: Effect.Success<ReturnType<typeof resolveTarget>>,
   headers: Record<string, string>,
   body: string
@@ -116,29 +117,36 @@ const send = ({ body, event, id, secret, url }: Claimed) =>
     })
   );
 
-export const deliverDue = Effect.fn("deliverDue")(function* (
-  webhookId: string
-) {
+const deliverNext = Effect.fnUntraced(function* (webhookId: string) {
   const db = yield* Db;
+  const delivery = yield* claim(webhookId);
 
-  for (;;) {
-    const delivery = yield* claim(webhookId);
-
-    if (delivery === undefined) {
-      return;
-    }
-
-    const { delivered, result } = yield* send(delivery);
-
-    yield* db`
-      update project_webhook_deliveries set
-        result = ${result},
-        delivered_at = case when ${delivered} then now() end,
-        next_attempt_at = case when ${delivered} then null else next_attempt_at end
-      where id = ${delivery.id}
-    `;
+  if (delivery === undefined) {
+    return false;
   }
+
+  const { delivered, result } = yield* send(delivery);
+
+  yield* db`
+    update project_webhook_deliveries set
+      result = ${result},
+      delivered_at = case when ${delivered} then now() end,
+      next_attempt_at = case when ${delivered} then null else next_attempt_at end
+    where id = ${delivery.id}
+  `;
+
+  return true;
 });
+
+const requestSlots = Semaphore.makeUnsafe(concurrentRequests);
+
+// Wait for the slot before the claim: a claimed delivery is due again after the first retry delay, so another container would send it too.
+export const deliverDue = Effect.fn("deliverDue")((webhookId: string) =>
+  Semaphore.withPermit(requestSlots, deliverNext(webhookId)).pipe(
+    Effect.repeat({ while: (found) => found }),
+    Effect.asVoid
+  )
+);
 
 export const purgeDeliveries = Effect.fn("purgeDeliveries")(function* () {
   const db = yield* Db;

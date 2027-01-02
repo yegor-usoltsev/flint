@@ -8,6 +8,7 @@ import {
   requiredKey,
   TimestampSchema,
   trimmed,
+  UserRefSchema,
 } from "~/contract/schemas";
 
 export const WebhookEventSchema = Schema.Literals([
@@ -20,8 +21,10 @@ export const WebhookEventSchema = Schema.Literals([
 
 export const WebhookSchema = Schema.Struct({
   createdAt: TimestampSchema,
+  createdBy: UserRefSchema,
   id: Schema.String,
   url: Schema.String,
+  viaApi: Schema.Boolean,
 });
 
 export const CreatedWebhookSchema = Schema.Struct({

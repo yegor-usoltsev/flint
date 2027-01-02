@@ -14,6 +14,7 @@ import {
   findProject,
   isUuid,
   requireRole,
+  userRef,
   workspaceRole,
 } from "~/server/access";
 import { Db, jsonDates, sql } from "~/server/db/db";
@@ -25,7 +26,11 @@ import { resolveTarget } from "~/server/webhooks/target";
 const maxWebhooks = 10;
 const logLength = 50;
 
-const webhookColumns = sql`h.id, h.url, h.created_at as "createdAt"`;
+const webhookColumns = sql`
+  h.id, h.url, h.created_at as "createdAt",
+  h.via_token_id is not null as "viaApi",
+  (select ${userRef} from users u where u.id = h.created_by) as "createdBy"
+`;
 
 const findOwnProject = Effect.fnUntraced(function* (actor: Actor, key: string) {
   const { project, role } = yield* findProject(actor, key);
@@ -65,8 +70,11 @@ export const createWebhook = Effect.fn("createWebhook")(function* (
   const db = yield* Db;
 
   const [webhook] = yield* db<CreatedWebhook>`
-    insert into project_webhooks as h (id, project_id, url, secret)
-    select ${Bun.randomUUIDv7()}, ${project.id}, ${url}, ${newSecret()}
+    insert into project_webhooks as h (
+      id, project_id, url, secret, created_by, via_token_id
+    )
+    select ${Bun.randomUUIDv7()}, ${project.id}, ${url}, ${newSecret()},
+      ${actor.userId}, ${actor.tokenId ?? null}
     where (
       select count(*) from project_webhooks where project_id = ${project.id}
     ) < ${maxWebhooks}

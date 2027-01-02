@@ -28,7 +28,15 @@ export const registerWebhooks = (program: Command) => {
         return {
           result: webhooks,
           text: () =>
-            table([["ID", "URL"], ...webhooks.map(({ id, url }) => [id, url])]),
+            table([
+              ["ID", "ADDED", "BY", "URL"],
+              ...webhooks.map(({ createdAt, createdBy, id, url, viaApi }) => [
+                id,
+                localTime(createdAt),
+                `@${createdBy.username}${viaApi ? " via API" : ""}`,
+                url,
+              ]),
+            ]),
         };
       })
     );

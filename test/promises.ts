@@ -67,6 +67,7 @@ import {
   createWebhook as createWebhookEffect,
   deleteWebhook as deleteWebhookEffect,
   listDeliveries as listDeliveriesEffect,
+  listWebhooks as listWebhooksEffect,
 } from "~/server/webhooks/http";
 import { movePage as movePageEffect } from "~/server/wiki/move";
 import {
@@ -147,6 +148,7 @@ export const revokeToken = promised(revokeTokenEffect);
 export const createWebhook = promised(createWebhookEffect);
 export const deleteWebhook = promised(deleteWebhookEffect);
 export const listDeliveries = promised(listDeliveriesEffect);
+export const listWebhooks = promised(listWebhooksEffect);
 export const deliverDue = promised(deliverDueEffect);
 export const purgeDeliveries = promised(purgeDeliveriesEffect);
 

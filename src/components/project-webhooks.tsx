@@ -300,7 +300,7 @@ const WebhookRow = ({
   webhook: Webhook;
 }) => (
   <SettingsRow
-    description={`Added ${formatTime(webhook.createdAt)}`}
+    description={`Added by ${webhook.createdBy.username}${webhook.viaApi ? " via API" : ""} · ${formatTime(webhook.createdAt)}`}
     label={<span className="wrap-anywhere">{webhook.url}</span>}
     stacked
   >
