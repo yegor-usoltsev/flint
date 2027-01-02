@@ -751,6 +751,18 @@ const workspaceFlows = async () => {
         .toSorted(),
       ["Getting started", "Smoked"]
     );
+
+    const webhook = ok(
+      looseStruct({ id: Schema.String, secret: Schema.String }),
+      ["webhook", "create", key, "https://1.1.1.1/smoke"]
+    );
+
+    assert.deepEqual(
+      ok(Schema.Array(IdSchema), ["webhook", "list", key]).map(({ id }) => id),
+      [webhook.id]
+    );
+    assert.deepEqual(ok(AnySchema, ["webhook", "log", webhook.id]), []);
+    ok(AnySchema, ["webhook", "delete", webhook.id, "--yes"]);
     ok(AnySchema, ["project", "delete", key, "--yes"]);
 
     const label = ok(IdSchema, [

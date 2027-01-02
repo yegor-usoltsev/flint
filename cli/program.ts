@@ -30,6 +30,7 @@ import guide from "./guide.md" with { type: "text" };
 import { registerIssues } from "./issues.ts";
 import manifest from "./package.json" with { type: "json" };
 import { registerTrash } from "./trash.ts";
+import { registerWebhooks } from "./webhooks.ts";
 import { registerWiki } from "./wiki.ts";
 import { registerWorkspaceCommands } from "./workspaces.ts";
 
@@ -465,6 +466,7 @@ export const createProgram = () => {
   registerWiki(program);
   registerTrash(program);
   registerWorkspaceCommands(program);
+  registerWebhooks(program);
   registerTools(program);
   registerCompletion(program);
 

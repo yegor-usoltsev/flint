@@ -39,6 +39,11 @@ import type {
 } from "~/contract/trash";
 import type { JevTriage as ContractJevTriage } from "~/contract/triage";
 import type {
+  CreatedWebhook as ContractCreatedWebhook,
+  Webhook as ContractWebhook,
+  WebhookDelivery as ContractWebhookDelivery,
+} from "~/contract/webhooks";
+import type {
   WikiPage as ContractWikiPage,
   WikiPageSummary as ContractWikiPageSummary,
   WikiRevision as ContractWikiRevision,
@@ -101,6 +106,12 @@ export type LabelSummary = Types.Mutable<ContractLabelSummary>;
 export type ApiToken = Types.Mutable<ContractApiToken>;
 
 export type CreatedApiToken = Types.Mutable<ContractCreatedApiToken>;
+
+export type Webhook = Types.Mutable<ContractWebhook>;
+
+export type CreatedWebhook = Types.Mutable<ContractCreatedWebhook>;
+
+export type WebhookDelivery = Types.Mutable<ContractWebhookDelivery>;
 
 export type Presence = Types.Mutable<ContractPresence>;
 

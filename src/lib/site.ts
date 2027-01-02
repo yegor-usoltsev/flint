@@ -5,6 +5,8 @@ export const site = {
   cliGuide: "https://github.com/yegor-usoltsev/flint/blob/main/cli/README.md",
   description: "Issue tracker and knowledge base",
   name: "Flint",
+  webhooksGuide:
+    "https://github.com/yegor-usoltsev/flint/blob/main/docs/webhooks.md",
 } as const;
 
 const pageTitle = (page: string) => `${page} · ${site.name}`;

@@ -83,6 +83,7 @@ FLINT_APP_URL=https://flint.example.com bun run gitea:external-tracker acme alic
 | `TYPESAFE_API_KEY` | empty | Turns on Jev, which suggests an issue's priority and labels on request; the issue's title and description, the project and the workspace's label names go to TypeSafe |
 | `FLINT_UPLOADS_PER_USER` | `4` | Uploads an account can run at once; more answer 429 |
 | `FLINT_STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
+| `FLINT_WEBHOOK_PRIVATE_ORIGINS` | empty | Origins separated by commas, such as `http://automation.internal:8080`, that [webhooks](webhooks.md#addresses) may reach although they are private or do not use https |
 | `PORT` | `3000` | Listening port |
 
 Versions up to 0.1.3 used other names for most of these; [Upgrading](#upgrading-to-020) lists them. A server that still has an old name set stops at startup and names the replacement.

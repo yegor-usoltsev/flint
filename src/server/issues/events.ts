@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { Actor } from "~/contract/auth";
 import type { IssueEventKind } from "~/contract/issues";
 import { Db } from "~/server/db/db";
+import { queueDeliveries } from "~/server/webhooks/queue";
 
 export interface EventInput {
   from?: unknown;
@@ -37,6 +38,8 @@ export const recordEvents = Effect.fnUntraced(function* (
     from jsonb_to_recordset(${rows}::jsonb)
       as e(id uuid, kind text, from_value jsonb, to_value jsonb)
   `;
+
+  yield* queueDeliveries(actor, issueId, events);
 });
 
 export const touchDescriptionEvent = Effect.fnUntraced(function* (

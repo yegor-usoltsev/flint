@@ -5,6 +5,7 @@ import { LockIcon } from "lucide-react";
 import { ConfirmDelete } from "~/components/confirm-delete";
 import { IconPicker } from "~/components/icon-picker";
 import { LoadFailed } from "~/components/load-failed";
+import { ProjectWebhooks } from "~/components/project-webhooks";
 import { RouteNotFound } from "~/components/route-not-found";
 import {
   SettingsInput,
@@ -131,6 +132,7 @@ const ProjectSettings = ({ project }: { project: ProjectDetail }) => {
           </span>
         </SettingsRow>
       </SettingsSection>
+      {isAdmin ? <ProjectWebhooks projectKey={project.key} /> : null}
       {isAdmin ? (
         <SettingsSection title="Danger zone">
           <SettingsRow
