@@ -19,6 +19,7 @@
 
 ```sh
 flint issue list -a @me --human                # my open issues and those closed in the last 14 days
+flint issue list -s Todo --no-blocked          # work that can start now
 flint issue view ENG-12 --comments
 flint issue update ENG-12 -s "In Progress" -a @me
 git switch -c "$(flint issue branch ENG-12)"   # alice/ENG-12-fix-login-redirect
@@ -31,6 +32,8 @@ flint issue status "In Review" ENG-12          # status first, then one or more 
 ```
 
 Branches, commits and pull requests that mention `ENG-12` appear on the issue with their CI checks, but Flint never changes the issue itself. Set In Progress and assign yourself when you start, In Review when the pull request opens, and Done when it merges or the work ships. Dropped work, or a pull request closed unmerged, is Canceled with a comment saying why. Before handing back, fix any status, assignee or checklist item that no longer matches.
+
+Say what has to come first instead of describing it: `flint issue update ENG-12 --add-blocked-by ENG-9 --parent ENG-3` (`--remove-blocked-by ENG-9` and `--parent none` undo it; `issue create` takes `--blocked-by` and `--parent`). An open issue is blocked, `"blocked":true`, until each of its blockers is completed, canceled or deleted, and `issue view` lists its `relations`. Related issues share a workspace, and a relation that would close a circle fails with `invalid_request`. A parent does not wait for its sub-issues unless they also block it.
 
 Before filing an issue, search with `flint issue list -q` and `flint search`; if an open issue covers the problem, comment there. Copy priority and labels from similar issues, never create a label for one issue, and put the evidence and the open decision in the description. New issues start in Backlog, so pass `-s Todo` for work planned next.
 
@@ -66,14 +69,14 @@ flint wiki append notes/agent-log -d "- 2026-10-23: migrated the cache"
 2. Write with that base: `flint issue update ENG-12 -F new.md --if-version 7` or `flint wiki put guides/deploy -F new.md --id <id> --base-revision 4`.
 3. On `error.code` `conflict`, `error.current` holds the current object. Apply your change to its `description` or `body` and retry with its `version` or `revision`, so the other edit survives.
 
-Status, priority, assignee, comments, `wiki append`, `--add-label` and `--remove-label` need no base, because the server applies them atomically; `-l` replaces all labels. `issue check` and `attach --inline` send the version or revision themselves. If `attach --inline` still ends in `conflict`, its files are uploaded and listed in `attachments`: add their urls yourself instead of uploading them again. View the issue before rerunning `check`, because item numbers may have shifted.
+Status, priority, assignee, parent, blockers, comments, `wiki append`, `--add-label` and `--remove-label` need no base, because the server applies them atomically; `-l` replaces all labels. `issue check` and `attach --inline` send the version or revision themselves. If `attach --inline` still ends in `conflict`, its files are uploaded and listed in `attachments`: add their urls yourself instead of uploading them again. View the issue before rerunning `check`, because item numbers may have shifted.
 
 ## More
 
 ```sh
 flint issue list -w acme -s "In Progress" -l bug -q "login"   # a whole workspace; filters repeat
 flint issue list --closed --limit 20                           # completed and canceled, newest first
-flint issue update ENG-12 ENG-13 --priority low --add-label blocked
+flint issue update ENG-12 ENG-13 --priority low --add-label bug
 flint issue create -t "Crash on save" -F report.md --jev      # Jev fills in a missing priority and labels
 flint issue triage ENG-12                                      # Jev sets the priority and adds labels
 ```
