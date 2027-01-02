@@ -8,11 +8,13 @@ import {
   findIssue,
   findListedIssueByKey,
 } from "~/lib/issue-focus";
+import { noRelations } from "~/lib/relations";
 
 const issue = (id: string, deletedAt: string | null = null): Issue => ({
   deletedAt,
   id,
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,
@@ -24,6 +26,7 @@ const issue = (id: string, deletedAt: string | null = null): Issue => ({
   key: `ENG-${id}`,
   labelIds: [],
   links: [],
+  relations: noRelations,
   number: 1,
   priority: 0,
   projectId: "p",

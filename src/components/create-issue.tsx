@@ -138,6 +138,7 @@ const pendingIssue = (
   return {
     ...draft,
     sortKey: draft.sortKey ?? sortKeyBetween(undefined, undefined),
+    blocked: false,
     canceledAt: null,
     checklistDone: done,
     checklistTotal: total,
@@ -404,6 +405,7 @@ const CreateForm = ({
 
   const draft: IssueSummary = {
     ...properties,
+    blocked: false,
     canceledAt: null,
     checklistDone: 0,
     checklistTotal: 0,

@@ -7,6 +7,7 @@ import { toast } from "~/components/ui/toast";
 import type { Issue, IssueSummary } from "~/lib/api-types";
 import { deleteIssues } from "~/lib/issue-actions";
 import { issueHref, rememberRecent } from "~/lib/recent";
+import { noRelations } from "~/lib/relations";
 import { hasPendingIssueWrites, writeIssue } from "~/lib/use-update-issue";
 
 import { parse } from "../../test/schema";
@@ -17,6 +18,7 @@ const doing = "01a10000-0000-7000-8000-000000000002";
 
 const base: Issue = {
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,
@@ -30,6 +32,7 @@ const base: Issue = {
   key: "ENG-1",
   labelIds: [],
   links: [],
+  relations: noRelations,
   number: 1,
   priority: 0,
   projectId: "p",

@@ -9,6 +9,7 @@ import { assignedIssuesQuery } from "~/lib/queries";
 const summary = (id: string) => ({
   id,
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,

@@ -26,6 +26,7 @@ export const summaryOf = ({
   deletedAt: _deletedAt,
   description: _description,
   links: _links,
+  relations: _relations,
   ...summary
 }: Issue): IssueSummary => summary;
 

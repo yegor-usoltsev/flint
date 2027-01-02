@@ -18,7 +18,7 @@
 
 Flint is a self-hosted issue tracker and Markdown wiki for teams on [Gitea](https://about.gitea.com). People sign in with their Gitea accounts, and any branch, commit or pull request that mentions `ENG-12` shows up on that issue with its CI checks. A CLI does everything the UI does, so coding agents can work in Flint too.
 
-- **Issues:** lists and boards per project and across projects in My issues, labels, checklists, keyboard shortcuts and a Cmd+K command menu that remembers recent issues and pages. An issue opens in a side panel beside the list or as a full page, as you choose in Preferences.
+- **Issues:** lists and boards per project and across projects in My issues, labels, checklists, sub-issues, blockers, keyboard shortcuts and a Cmd+K command menu that remembers recent issues and pages. An issue opens in a side panel beside the list or as a full page, as you choose in Preferences.
 - **Wiki:** nested pages with revision history, Mermaid diagrams and issue links, listed in a tree you can fold and filter.
 - **Search:** full text, plus optional semantic search through an embeddings API.
 - **Live:** edits and comments reach every open tab. A teammate's comment waits behind a pill while you are writing a reply or reading further up, a notice says when their change moves an issue out of your view, the header shows when the connection drops and Flint reconnects, and avatars in the issue and project headers show who else has them open.

@@ -21,7 +21,7 @@ import {
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { AttachButton } from "~/components/attach-button";
@@ -29,7 +29,8 @@ import { ConflictDialog, SaveState } from "~/components/conflict-dialog";
 import { IssueAttachments } from "~/components/issue-attachments";
 import { IssueDevelopment } from "~/components/issue-development";
 import { Hint } from "~/components/issue-parts";
-import { IssueProperties, PillButton } from "~/components/issue-properties";
+import { IssueProperties, PropertyButton } from "~/components/issue-properties";
+import { AddRelation, IssueRelations } from "~/components/issue-relations";
 import { IssueTimeline } from "~/components/issue-timeline";
 import { JevButton } from "~/components/jev-button";
 import { LoadFailed } from "~/components/load-failed";
@@ -87,6 +88,7 @@ import {
 } from "~/lib/queries";
 import { forgetRecentHrefs, issueHref, useRememberRecent } from "~/lib/recent";
 import type { RecentItem } from "~/lib/recent";
+import { noRelations } from "~/lib/relations";
 import { usePageTitle } from "~/lib/site";
 import { useIssueDraft } from "~/lib/use-draft";
 import { useHotkey } from "~/lib/use-hotkey";
@@ -98,6 +100,7 @@ const placeholderIssue = (summary: IssueSummary): Issue => ({
   deletedAt: null,
   description: "",
   links: [],
+  relations: noRelations,
 });
 
 const useOrigin = (project: ProjectDetail): IssueOrigin => {
@@ -350,8 +353,9 @@ const AttachmentsChip = ({ issue }: { issue: Issue }) => {
   }
 
   return (
-    <PillButton
+    <PropertyButton
       aria-label={count === 1 ? "1 attachment" : `${count} attachments`}
+      layout="pills"
       onClick={() => {
         const section = document.querySelector<HTMLElement>(
           `#${CSS.escape(sectionId)}`
@@ -368,7 +372,7 @@ const AttachmentsChip = ({ issue }: { issue: Issue }) => {
     >
       <PaperclipIcon aria-hidden className="text-muted-foreground size-3.5" />
       <span className="tabular-nums">{count}</span>
-    </PillButton>
+    </PropertyButton>
   );
 };
 
@@ -811,10 +815,14 @@ const IssueBody = ({
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap gap-1.5">
               {properties("pills")}
+              {editable ? <AddRelation issue={data} layout="pills" /> : null}
               {ready ? <AttachmentsChip issue={data} /> : null}
             </div>
             {ready ? (
-              <IssueDevelopment collapsible issue={data} key={data.id} />
+              <Fragment key={data.id}>
+                <IssueRelations collapsible editable={editable} issue={data} />
+                <IssueDevelopment collapsible issue={data} />
+              </Fragment>
             ) : null}
           </div>
         )}
@@ -845,6 +853,7 @@ const IssueBody = ({
           {properties("rail")}
           {ready ? (
             <>
+              <IssueRelations editable={editable} issue={data} />
               <IssueDevelopment issue={data} key={data.id} />
               <IssueAttachments compact editable={editable} issue={data} />
             </>

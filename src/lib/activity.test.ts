@@ -104,6 +104,23 @@ describe("activityFeed", () => {
     ).toEqual([[{ added: ["ui"], kind: "labels", removed: [] }]]);
   });
 
+  test("keeps the net change of blockers and the parent", () => {
+    expect(
+      changes([
+        event("blocker_added", 0, { to: "ENG-1" }),
+        event("blocker_added", 1, { to: "ENG-2" }),
+        event("parent", 2, { to: "ENG-3" }),
+        event("blocker_removed", 3, { from: "ENG-1" }),
+        event("parent", 4, { from: "ENG-3", to: "ENG-4" }),
+      ])
+    ).toEqual([
+      [
+        { added: ["ENG-2"], kind: "blockers", removed: [] },
+        { from: null, kind: "parent", to: "ENG-4" },
+      ],
+    ]);
+  });
+
   test("keeps changes by Jev apart from the same user's own", () => {
     expect(
       changes([

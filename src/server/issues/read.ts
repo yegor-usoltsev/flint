@@ -48,6 +48,16 @@ const stateAt = (sha: typeof linkSha) => sql`
 
 const linkState = stateAt(linkSha);
 
+const isBlocked = sql`
+  (
+    i.completed_at is null and i.canceled_at is null and exists (
+      select 1 from issue_blockers b join issues r on r.id = b.blocker_id
+      where b.issue_id = i.id and r.deleted_at is null
+        and r.completed_at is null and r.canceled_at is null
+    )
+  )
+`;
+
 export const summaryColumns = sql`
   i.id, p.key || '-' || i.number as key, i.number,
   i.project_id as "projectId", i.title, i.status_id as "statusId",
@@ -59,7 +69,7 @@ export const summaryColumns = sql`
   i.sort_key as "sortKey", i.checklist_done as "checklistDone",
   i.checklist_total as "checklistTotal", i.completed_at as "completedAt",
   i.canceled_at as "canceledAt", i.created_at as "createdAt",
-  i.updated_at as "updatedAt", i.version,
+  i.updated_at as "updatedAt", i.version, ${isBlocked} as blocked,
   (
     select g.state from git_links g
     where g.issue_id = i.id and g.kind = 'pull_request'
@@ -76,12 +86,42 @@ export const summaryColumns = sql`
   ) as "ciState"
 `;
 
+// oxlint-disable-next-line typescript/promise-function-async -- Returns an unexecuted Bun SQL fragment, which is thenable.
+const relatedIssues = (condition: typeof isBlocked) => sql`
+  coalesce((
+    select json_agg(json_build_object(
+      'id', r.id, 'key', rp.key || '-' || r.number,
+      'projectId', r.project_id, 'title', r.title,
+      'status', json_build_object(
+        'category', rs.category, 'color', rs.color, 'name', rs.name
+      )
+    ) order by rp.key, r.number)
+    from issues r
+    join projects rp on rp.id = r.project_id
+    join statuses rs on rs.id = r.status_id
+    where r.deleted_at is null and ${condition}
+  ), '[]')
+`;
+
+const relations = sql`
+  json_build_object(
+    'blockedBy', ${relatedIssues(sql`r.id in (
+      select blocker_id from issue_blockers where issue_id = i.id
+    )`)},
+    'blocks', ${relatedIssues(sql`r.id in (
+      select issue_id from issue_blockers where blocker_id = i.id
+    )`)},
+    'children', ${relatedIssues(sql`r.parent_id = i.id`)},
+    'parent', (${relatedIssues(sql`r.id = i.parent_id`)}) -> 0
+  )
+`;
+
 export const selectIssue = Effect.fnUntraced(function* (id: string) {
   const db = yield* Db;
 
   const [issue] = yield* db<Issue>`
     select ${summaryColumns}, i.description_md as description,
-      i.deleted_at as "deletedAt",
+      i.deleted_at as "deletedAt", ${relations} as relations,
       coalesce((
         select json_agg(json_build_object(
           'id', g.id, 'kind', g.kind, 'repo', g.repo_full_name,
@@ -187,6 +227,7 @@ export const escapeLike = (text: string) => text.replaceAll(/[\\%_]/gu, "\\$&");
 
 interface Filters {
   assignee: string[];
+  blocked: boolean | undefined;
   label: string[];
   priority: number[];
   q: string;
@@ -204,6 +245,7 @@ const lower = (values: readonly string[] = []) =>
 
 const filtersOf = (query: IssueCountsQuery): Filters => ({
   assignee: lower(query.assignee),
+  blocked: query.blocked,
   label: lower(query.label),
   priority: [...(query.priority ?? [])],
   q: query.q ?? "",
@@ -267,6 +309,7 @@ const issueFilters = (actor: Actor, query: Filters) => {
             )
           )`
     }
+    ${query.blocked === undefined ? sql`` : sql`and ${isBlocked} = ${query.blocked}`}
     ${
       query.q === ""
         ? sql``

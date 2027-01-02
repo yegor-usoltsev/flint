@@ -9,6 +9,7 @@ import type {
   GitLink,
   Issue,
   IssueEvent,
+  IssueRelations,
   IssueSummary,
   Label,
   Member,
@@ -106,12 +107,25 @@ const requireTitle = (title: string | undefined) => {
 };
 
 const lookups = (config: Config) => {
+  const issueIds = new Map<string, Promise<string>>();
   const projects = new Map<string, Promise<ProjectDetail>>();
   const labels = new Map<string, Promise<Label[]>>();
   const members = new Map<string, Promise<Member[]>>();
 
   return {
     config,
+    issueIds: async (keys: string[] | undefined) =>
+      keys &&
+      (await Promise.all(
+        keys.map(
+          async (key) =>
+            await cached(issueIds, key.toUpperCase(), async () => {
+              const { id } = await getIssue(config, key);
+
+              return id;
+            })
+        )
+      )),
     labels: async (slug: string) =>
       await cached(
         labels,
@@ -200,6 +214,12 @@ const resolveAssignee = async (
   return member.userId;
 };
 
+const resolveParent = async (lookup: Lookups, key: string) => {
+  const ids = await lookup.issueIds(key === "none" ? [] : [key]);
+
+  return ids?.[0] ?? null;
+};
+
 const resolveLabels = async (
   lookup: Lookups,
   slug: string,
@@ -219,6 +239,7 @@ interface PropertyOptions {
   description?: string;
   file?: string;
   label?: string[];
+  parent?: string;
   priority?: string;
   status?: string;
   title?: string;
@@ -243,7 +264,8 @@ const addProperties = (command: Command) =>
         "4",
       ])
     )
-    .option("-a, --assignee <user>", "@me, a username or none");
+    .option("-a, --assignee <user>", "@me, a username or none")
+    .option("--parent <key>", "parent issue, or none");
 
 type Update = UpdateIssue;
 
@@ -262,6 +284,10 @@ const properties = async (
     options.assignee === undefined
       ? undefined
       : await resolveAssignee(lookup, project.workspaceSlug, options.assignee),
+  parentId:
+    options.parent === undefined
+      ? undefined
+      : await resolveParent(lookup, options.parent),
   priority:
     options.priority === undefined
       ? undefined
@@ -287,6 +313,28 @@ const linkLine = (link: GitLink) => {
 
   return `  ${link.kind.replace("_", " ")} ${id}${suffix} ${link.title} ${link.url}`;
 };
+
+const relationTitles = {
+  blockedBy: "Blocked by",
+  blocks: "Blocks",
+  children: "Sub-issues",
+  parent: "Parent",
+} satisfies Record<keyof IssueRelations, string>;
+
+const relationLines = (relations: IssueRelations) =>
+  (["parent", "blockedBy", "blocks", "children"] as const).flatMap((kind) => {
+    const related = [relations[kind] ?? []].flat();
+
+    return related.length === 0
+      ? []
+      : [
+          "",
+          `${relationTitles[kind]}:`,
+          ...related.map(
+            ({ key, status, title }) => `  ${key} [${status.name}] ${title}`
+          ),
+        ];
+  });
 
 const describeIssue = async (lookup: Lookups, issue: Issue) => {
   const project = await lookup.project(projectKeyOf(issue.key));
@@ -318,6 +366,7 @@ const describeIssue = async (lookup: Lookups, issue: Issue) => {
     new URL(`/${project.workspaceSlug}/issue/${issue.key}`, lookup.config.url)
       .href,
     ...(issue.description === "" ? [] : ["", issue.description]),
+    ...relationLines(issue.relations),
     ...(issue.links.length === 0
       ? []
       : ["", "Development:", ...issue.links.map(linkLine)]),
@@ -341,7 +390,7 @@ const issueRows = async (lookup: Lookups, issues: IssueSummary[]) => {
 
       return [
         issue.key,
-        statusName(project, issue.statusId),
+        `${statusName(project, issue.statusId)}${issue.blocked ? " (blocked)" : ""}`,
         priorities[issue.priority],
         assignee === undefined ? "" : `@${assignee.username}`,
         issue.title,
@@ -402,8 +451,10 @@ const forEachIssue = async (
 };
 
 interface UpdateOptions extends PropertyOptions {
+  addBlockedBy?: string[];
   addLabel?: string[];
   ifVersion?: string;
+  removeBlockedBy?: string[];
   removeLabel?: string[];
 }
 
@@ -440,6 +491,9 @@ const updateIssues = async (keys: string[], options: UpdateOptions) => {
       options.status,
       options.priority,
       options.assignee,
+      options.parent,
+      options.addBlockedBy,
+      options.removeBlockedBy,
       ...labelsChange,
     ].every((value) => value === undefined)
   ) {
@@ -476,6 +530,8 @@ const updateIssues = async (keys: string[], options: UpdateOptions) => {
     return await patchIssue(lookup.config, key, {
       ...(await properties(lookup, project, options, description)),
       ...labels,
+      addBlockedByIds: await lookup.issueIds(options.addBlockedBy),
+      removeBlockedByIds: await lookup.issueIds(options.removeBlockedBy),
       title: options.title,
       version,
     });
@@ -484,6 +540,7 @@ const updateIssues = async (keys: string[], options: UpdateOptions) => {
 
 interface ListOptions extends Scope {
   assignee?: string[];
+  blocked?: boolean;
   closed?: boolean;
   label?: string[];
   limit?: string;
@@ -500,6 +557,7 @@ const listIssues = async (options: ListOptions): Promise<Output> => {
 
   const query = {
     assignee: options.assignee?.map((value) => value.replace(/^@/u, "")),
+    blocked: options.blocked,
     closed: options.closed,
     label: options.label,
     limit:
@@ -545,6 +603,7 @@ const listIssues = async (options: ListOptions): Promise<Output> => {
 };
 
 interface CreateOptions extends PropertyOptions, Scope {
+  blockedBy?: string[];
   jev?: boolean;
   title: string;
 }
@@ -571,6 +630,7 @@ const createIssue = async (options: CreateOptions): Promise<Output> => {
 
   const body = {
     ...(await properties(lookup, project, options, description)),
+    blockedByIds: await lookup.issueIds(options.blockedBy),
     labelIds: await resolveLabels(lookup, project.workspaceSlug, options.label),
     title: options.title,
   };
@@ -637,7 +697,7 @@ const viewIssue = async (
   };
 };
 
-const changes = new Set(["assignee", "priority", "status", "title"]);
+const changes = new Set(["assignee", "parent", "priority", "status", "title"]);
 
 const eventChange = async (
   lookup: Lookups,
@@ -665,12 +725,16 @@ const eventChange = async (
       return `@${members.find((member) => member.userId === id)?.username ?? id}`;
     }
 
+    if (!kind.startsWith("label")) {
+      return id;
+    }
+
     const labels = await lookup.labels(project.workspaceSlug);
 
     return labels.find((label) => label.id === id)?.name ?? id;
   };
 
-  if (kind === "label_added" || kind === "label_removed") {
+  if (kind.endsWith("_added") || kind.endsWith("_removed")) {
     return await name(toValue ?? fromValue);
   }
 
@@ -876,6 +940,8 @@ export const registerIssues = (program: Command) => {
       "none|urgent|high|medium|low or 0-4 (repeatable)",
       collect
     )
+    .option("--blocked", "only open issues that wait for an open blocker")
+    .option("--no-blocked", "only issues without an open blocker")
     .option("-q, --query <text>", "title or key text, or full-text search")
     .option("--closed", "list completed and canceled issues, newest first")
     .option(
@@ -903,6 +969,7 @@ export const registerIssues = (program: Command) => {
       )
   )
     .option(labelFlag, "label name (repeatable)", collect)
+    .option("--blocked-by <key>", "issue that blocks it (repeatable)", collect)
     .option("--jev", "let Jev fill in a missing priority and labels")
     .action(
       action(async (options: CreateOptions) => {
@@ -926,6 +993,12 @@ export const registerIssues = (program: Command) => {
     .option(labelFlag, "replace the labels (repeatable)", collect)
     .option("--add-label <name>", "add a label (repeatable)", collect)
     .option("--remove-label <name>", "remove a label (repeatable)", collect)
+    .option("--add-blocked-by <key>", "add a blocker (repeatable)", collect)
+    .option(
+      "--remove-blocked-by <key>",
+      "remove a blocker (repeatable)",
+      collect
+    )
     .option(
       "--if-version <n>",
       "fail with conflict unless the issue is still at this version"

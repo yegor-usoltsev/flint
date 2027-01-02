@@ -6,7 +6,9 @@ import type { Envelope } from "~/contract/errors";
 import type {
   Issue as ContractIssue,
   IssueEvent as ContractIssueEvent,
+  IssueRelations as ContractIssueRelations,
   IssueSummary as ContractIssueSummary,
+  RelatedIssue as ContractRelatedIssue,
   StatusCount as ContractStatusCount,
 } from "~/contract/issues";
 import type {
@@ -69,6 +71,10 @@ export type {
 export type IssueSummary = Types.Mutable<ContractIssueSummary>;
 
 export type Issue = Types.Mutable<ContractIssue>;
+
+export type IssueRelations = Types.Mutable<ContractIssueRelations>;
+
+export type RelatedIssue = Types.Mutable<ContractRelatedIssue>;
 
 export type IssueEvent = Types.Mutable<ContractIssueEvent>;
 

@@ -333,52 +333,41 @@ const LeadIcon = ({ lead }: { lead: GitLink }) => {
   );
 };
 
-const SummaryButton = ({
+export const SummaryButton = ({
+  children,
   details,
   expanded,
-  links,
+  icon,
   onToggle,
 }: {
+  children: ReactNode;
   details: string;
   expanded: boolean;
-  links: GitLink[];
+  icon: ReactNode;
   onToggle: (expanded: boolean) => void;
-}) => {
-  const summary = developmentSummary(links);
-
-  return (
-    <button
-      aria-controls={expanded ? details : undefined}
-      aria-expanded={expanded}
-      className="hover:bg-accent/60 focus-visible:ring-ring -mx-2 flex h-11 items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2"
-      onClick={() => {
-        onToggle(!expanded);
-      }}
-      type="button"
-    >
-      {summary === null ? null : (
-        <>
-          <span aria-hidden className="text-muted-foreground flex shrink-0">
-            <LeadIcon lead={summary.lead} />
-          </span>
-          <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium">{summary.text}</span>
-            {summary.checks === null ? null : (
-              <span className="text-muted-foreground"> · {summary.checks}</span>
-            )}
-          </span>
-        </>
+}) => (
+  <button
+    aria-controls={expanded ? details : undefined}
+    aria-expanded={expanded}
+    className="hover:bg-accent/60 focus-visible:ring-ring -mx-2 flex h-11 items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2"
+    onClick={() => {
+      onToggle(!expanded);
+    }}
+    type="button"
+  >
+    <span aria-hidden className="text-muted-foreground flex shrink-0">
+      {icon}
+    </span>
+    <span className="min-w-0 flex-1 truncate">{children}</span>
+    <ChevronRightIcon
+      aria-hidden
+      className={cn(
+        "text-muted-foreground size-4 shrink-0 transition-transform duration-(--duration-fast) motion-reduce:transition-none",
+        expanded && "rotate-90"
       )}
-      <ChevronRightIcon
-        aria-hidden
-        className={cn(
-          "text-muted-foreground size-4 shrink-0 transition-transform duration-(--duration-fast) motion-reduce:transition-none",
-          expanded && "rotate-90"
-        )}
-      />
-    </button>
-  );
-};
+    />
+  </button>
+);
 
 export const IssueDevelopment = ({
   collapsible = false,
@@ -394,8 +383,9 @@ export const IssueDevelopment = ({
   const branches = issue.links.filter((link) => link.kind === "branch");
   const commits = issue.links.filter((link) => link.kind === "commit");
   const manyRepos = new Set(issue.links.map((link) => link.repo)).size > 1;
+  const summary = developmentSummary(issue.links);
 
-  if (issue.links.length === 0) {
+  if (summary === null) {
     return null;
   }
 
@@ -415,9 +405,14 @@ export const IssueDevelopment = ({
         <SummaryButton
           details={details}
           expanded={expanded}
-          links={issue.links}
+          icon={<LeadIcon lead={summary.lead} />}
           onToggle={setExpanded}
-        />
+        >
+          <span className="font-medium">{summary.text}</span>
+          {summary.checks === null ? null : (
+            <span className="text-muted-foreground"> · {summary.checks}</span>
+          )}
+        </SummaryButton>
       ) : null}
       {collapsible && !expanded ? null : (
         <div className="flex flex-col" id={details}>

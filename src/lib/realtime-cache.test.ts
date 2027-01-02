@@ -15,11 +15,13 @@ import type {
   WikiPageSummary,
 } from "~/lib/api-types";
 import { applyEvents } from "~/lib/realtime-cache";
+import { noRelations } from "~/lib/relations";
 
 const bob = { avatarUrl: "", displayName: "Bob", id: "b", username: "bob" };
 
 const row = (id: string, patch: Partial<IssueSummary> = {}): IssueSummary => ({
   assigneeId: null,
+  blocked: false,
   canceledAt: null,
   checklistDone: 0,
   checklistTotal: 0,
@@ -97,6 +99,7 @@ const detail = (issue: IssueSummary): Issue => ({
   deletedAt: null,
   description: "",
   links: [],
+  relations: noRelations,
 });
 
 type Cached =
@@ -400,6 +403,24 @@ test("a description edit refetches only the shown detail of that issue", async (
   expect(queryClient.getQueryData(["issues", "p"])).toMatchObject([
     { checklistTotal: 1 },
   ]);
+});
+
+test("a blocker that closes updates the mark of a blocked row and refetches only its detail", async () => {
+  const { queryClient, shown, was } = setup();
+  const blocked = row("1", { blocked: true, title: "Local edit" });
+
+  shown(["issues", "p"], [blocked]);
+  shown(["issues", "p", "detail", "ENG-1"], detail(blocked));
+  await applyEvents(queryClient, "acme", [edited(row("1"), ["relations"])]);
+
+  expect(queryClient.getQueryData(["issues", "p"])).toEqual([
+    { ...blocked, blocked: false },
+  ]);
+  expect(
+    queryClient.getQueryData(["issues", "p", "detail", "ENG-1"])
+  ).toMatchObject({ blocked: false });
+  expect(was(["issues", "p", "detail", "ENG-1"])).toBe(true);
+  expect(was(["issues", "p"])).toBe(false);
 });
 
 test("creates, deletes and restores refetch the project lists and counters", async () => {

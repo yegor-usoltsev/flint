@@ -39,6 +39,7 @@ import { IssueListActions } from "~/components/issue-list-actions";
 import { IssueContextMenu } from "~/components/issue-menu";
 import {
   Assignee,
+  BlockedIcon,
   CheckBox,
   Checklist,
   IssueLabels,
@@ -270,13 +271,15 @@ const RowContent = ({
     </span>
     <span
       className={cn(
-        "order-first w-[calc(100%-1.875rem)] font-medium break-words max-md:line-clamp-2 md:order-none md:w-auto md:min-w-0 md:flex-1 md:truncate",
+        "order-first w-[calc(100%-1.875rem)] font-medium break-words max-md:line-clamp-2 md:order-none md:w-auto md:min-w-0 md:truncate",
+        issue.blocked ? "md:flex-initial" : "md:flex-1",
         (!assignee || issue.assigneeId === null) && "max-md:w-full",
         remote?.field("title")
       )}
     >
       {issue.title}
     </span>
+    <BlockedIcon blocked={issue.blocked} className="md:mr-auto" />
     <span
       className={cn(
         "flex max-w-[40%] min-w-0 shrink items-center gap-1 overflow-hidden empty:hidden md:w-40 md:max-w-none md:shrink-0 md:justify-end md:@max-3xl/list:w-24 md:@max-xl/list:hidden @5xl/list:hidden"
@@ -393,6 +396,7 @@ const CardContent = ({
           <PriorityIcon priority={issue.priority} />
         </span>
       )}
+      <BlockedIcon blocked={issue.blocked} />
       <span className={cn("flex items-center gap-1.5 empty:hidden")}>
         <IssueLabels
           className={remote?.field("labels")}

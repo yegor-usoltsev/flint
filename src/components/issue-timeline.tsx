@@ -183,8 +183,9 @@ const useNames = (project: ProjectDetail) => {
   return { label, member, status };
 };
 
-const labelClause = (
+const listClause = (
   verb: string,
+  what: "blocker" | "label",
   ids: string[],
   name: (id: string) => ReactNode
 ) =>
@@ -192,7 +193,7 @@ const labelClause = (
     ? []
     : [
         <>
-          {verb} {ids.length === 1 ? "label" : "labels"}{" "}
+          {verb} {ids.length === 1 ? what : `${what}s`}{" "}
           {joinClauses(ids.map(name))}
         </>,
       ];
@@ -225,8 +226,23 @@ const clauses = (
   item.changes.flatMap((change): ReactNode[] => {
     if (change.kind === "labels") {
       return [
-        ...labelClause("added", change.added, names.label),
-        ...labelClause("removed", change.removed, names.label),
+        ...listClause("added", "label", change.added, names.label),
+        ...listClause("removed", "label", change.removed, names.label),
+      ];
+    }
+
+    if (change.kind === "blockers") {
+      return [
+        ...listClause("added", "blocker", change.added, String),
+        ...listClause("removed", "blocker", change.removed, String),
+      ];
+    }
+
+    if (change.kind === "parent") {
+      return [
+        change.to === null
+          ? `removed parent ${change.from}`
+          : `set parent to ${change.to}`,
       ];
     }
 
