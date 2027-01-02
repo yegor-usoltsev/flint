@@ -1,8 +1,10 @@
 # Development
 
-[README.md](../README.md#quick-start) starts the stack and [AGENTS.md](../AGENTS.md) lists checks and conventions. [mise](https://mise.jdx.dev) installs Bun and the pre-commit hook.
+[README.md](../README.md#quick-start) starts the stack. [mise](https://mise.jdx.dev) installs Bun and the pre-commit hook; `mise run check` runs what CI runs, for which `bun run bootstrap --storage-only` prepares PostgreSQL and S3.
 
-Docker runs only dependencies; Flint always runs with `bun run dev`. `bun run bootstrap --storage-only` prepares PostgreSQL and S3 for tests, which make one database per checkout: run one `bun test` at a time in a checkout, because two runs truncate each other's tables. Dependency ports are PostgreSQL `4702`, S3 `4703` and its console `4704`, plus Gitea `4701`. `PUBLIC_HOST_BIND` controls their host binding. Webhooks use `host-relay`; its target defaults to `host.docker.internal` and can be overridden with `DEV_SERVER_HOST` in `.env`. Devcontainers pass their own IP instead and check reachability before seeding.
+Docker runs only the dependencies: Gitea on port `4701`, PostgreSQL on `4702`, S3 on `4703` and its console on `4704`. Gitea reaches the dev server through the container `host-relay`; set `DEV_SERVER_HOST` in `.env` if that machine is not `host.docker.internal`.
+
+`bun run cli:smoke` drives every group of CLI commands as alice against the running app with `bun run demo` data; `FLINT_BIN="node cli/dist/flint.js"` runs the CLI that `bun run cli:build` made instead. Run `scripts/dev/viewer-focus.sh` after a change to the media viewer; its header says what it needs.
 
 ## Worktrees
 
@@ -31,43 +33,14 @@ docker exec flint-postgres-1 psql -U flint -d "${DATABASE_URL##*/}" -c "insert i
 agent-browser cookies set flint_session "$T" --url http://$PUBLIC_HOST:4710
 ```
 
-Delete it afterwards with `delete from sessions where token_hash = '<H>'`.
-
-Every checkout, dev server and test run shares the bucket `flint`. The storage sweep only deletes objects under the workspaces of its own database, so a database copied with `createdb -T` would delete the source's newer files: start a server on such a copy with `FLINT_STORAGE_SWEEP_CRON="0 0 29 2 *"`, and keep tests to keys under their own workspace ids.
-
-## Viewer focus regression check
-
-With `bun run demo` data and an `agent-browser` session signed in as Alice, check that a delayed editor focus cannot steal keyboard input while the viewer opens. The last check catches the command palette opening over the image.
-
-```sh
-agent-browser open "http://${PUBLIC_HOST:-localhost}:4700/acme/wiki/getting-started"
-agent-browser wait '.tiptap img[alt="Command menu"]'
-agent-browser scrollintoview '.tiptap img[alt="Command menu"]'
-agent-browser click '.tiptap img[alt="Command menu"]'
-agent-browser wait '.pswp--ui-visible'
-agent-browser eval 'document.querySelector(".tiptap").focus(); if (!document.activeElement.closest("[role=dialog]")) throw Error("Editor reclaimed focus")'
-agent-browser press Control+k
-agent-browser eval 'if (document.querySelectorAll("[role=dialog]").length !== 1) throw Error("Shortcut escaped the viewer")'
-agent-browser press Escape
-```
-
-## Databases from before the final migration 0010
-
-Migrations `0010` to `0014` existed only on the Effect branch and were folded into one final `0010`. A development database that applied the old ones stops `bun run migrate` with the names it does not know. Repair it with:
-
-```sh
-docker exec flint-postgres-1 psql -U flint -d "${DATABASE_URL##*/}" -c "drop table if exists object_deletions, pending_prefixes, git_branch_moves, git_branch_deletions, git_branch_counts cascade; drop function if exists queue_attachment_deletion, reject_queued_storage_key, register_deleted_workspace_prefix, claim_storage_key cascade; delete from schema_migrations where name >= '0010'"
-bun run migrate
-```
-
-`bun test` recreates its own database when it has applied a migration that no longer exists.
+Every checkout, dev server and test run shares the bucket `flint`. The storage sweep deletes the files of its own database only, but a database copied with `createdb -T` owns the source's files too: start a server on such a copy with `FLINT_STORAGE_SWEEP_CRON="0 0 29 2 *"`.
 
 ## Codespaces
 
-Choose **Code → Codespaces → Create codespace** on the branch, then open port 4700 from **Ports** and sign in as `alice` with the password `password`. The dev container runs the same bootstrap and `bun run dev`, waits for `/api/health` and seeds the demo. Repeated starts reuse one background server; its log and PID are in `tmp/dev-server/`. After pulling, run `bun install --frozen-lockfile`, stop the managed server with `kill -- -"$(cat tmp/dev-server/server.pid)"`, then run `.devcontainer/start.sh`.
+Choose **Code → Codespaces → Create codespace** on the branch, then open port 4700 from **Ports** and sign in as `alice` with the password `password`. After pulling, run `bun install --frozen-lockfile`, stop the server with `kill -- -"$(cat tmp/dev-server/server.pid)"` and run `.devcontainer/start.sh`; its log is in the same directory.
 
-The ports are private: their URLs need your GitHub sign-in, so the demo checks Flint at `DEMO_HEALTH_URL=http://localhost:4700` instead of `FLINT_APP_URL`. Pull request code runs with your repository token, so open only pull requests you trust. Stop or delete codespaces at <https://github.com/codespaces>; a short idle timeout and retention period in [your settings](https://github.com/settings/codespaces) keep a forgotten one from using up the free quota.
+The ports are private: their URLs need your GitHub sign-in. Pull request code runs with your repository token, so open only pull requests you trust.
 
 ## Releases
 
-Run the manual `bump.yml` workflow on `main`. It bumps `package.json` and `cli/package.json`, commits `Release vX.Y.Z`, pushes the tag and starts `release.yml`, which publishes the multi-arch image (`vX.Y.Z`, `vX.Y`, `vX`, `latest`), the CLI and a GitHub release listing the commits since the last version. Nothing else starts `release.yml`, so a hand-made tag publishes nothing. Docker Hub needs the `DOCKER_PASSWORD` secret; npm trusts `release.yml` as a publisher.
+Run the manual `bump.yml` workflow on `main`. It commits and tags the new version and starts `release.yml`, which publishes the image, the CLI and a GitHub release. A tag made by hand publishes nothing.

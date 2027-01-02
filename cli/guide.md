@@ -11,7 +11,7 @@
 
 - Output is JSON when piped (`--human` prints tables); writes print the updated object.
 - JSON carries ids such as `statusId`, `assigneeId` and `labelIds`; `flint project view KEY`, `flint label list` and `flint member list` name them. `priority` runs 0 none, 1 urgent, 2 high, 3 medium, 4 low. Flags take names: `-s "In Review"`, `-l bug`, `-a @me`, `-a none`, `--priority high`.
-- Exit code 1 means the API refused or a local step failed; 2 is a usage error, such as an unknown flag, status, label or checklist item; an unknown status or label given to `create`, `update` or `status` lists the valid names (`issue list` passes `-s` and `-l` to the API as is), and an ambiguous checklist item lists its matches. JSON errors go to stdout as `{"error": {"code": "…", "message": "…"}}`; a request the API rejects as malformed has `code` `invalid_request` and a `message` that names the first problem, such as `Title is required`. Through `flint api`, boolean query values such as `counts` must be exactly `true` or `false`.
+- Exit code 1 means the API refused or a local step failed, 2 a usage error, such as an unknown flag, status or label. JSON errors go to stdout as `{"error": {"code": "…", "message": "…"}}`, and the message says what to change. Only `issue list` does not check the names of `-s` and `-l`.
 - Pass Markdown with `-F <file>` or `-F -` (stdin). Text starting with `-` needs `-d` or `-F`, or it reads as a flag.
 - Outside a terminal, deletes, `member remove`, `token revoke` and `workspace logo --remove` need `--yes`.
 
@@ -47,7 +47,7 @@ Fixed: the editor keeps the draft now.
 EOF
 ```
 
-`--inline` appends files as the editor does: images other than SVG inline, video and audio as players, the rest as links. Elsewhere, put a file's url on a line of its own as `![alt](url)`, `<video src="url" controls></video>`, `<audio src="url" controls></audio>` or `[name](url)`. If an upload fails midway, a top-level `attachments` lists the files already uploaded, so retry only the rest. Files are capped at 25 MB by default (`too_large`), an account can run 4 uploads at once by default (`rate_limited`: wait for one to finish and retry), a body without a length answers `length_required`, and static JPEG, PNG and WebP images are scaled down to 2560 px. `flint attachment download <id>` saves an image, video, audio file or PDF under its name and any other file as `flint-<name>.download`, so a download never lands as a dotfile or a name that tools load or run, such as `package.json` or `x.test.ts`. It never overwrites a file; `-o <path>` writes exactly the path it names.
+`--inline` appends files as the editor does: images other than SVG inline, video and audio as players, the rest as links. Elsewhere, put a file's url on a line of its own as `![alt](url)`, `<video src="url" controls></video>`, `<audio src="url" controls></audio>` or `[name](url)`. If an upload fails midway, a top-level `attachments` lists the files already uploaded, so retry only the rest. Files are capped at 25 MB by default, and static JPEG, PNG and WebP images are scaled down to 2560 px. `flint attachment download <id>` saves an image, video, audio file or PDF under its name and any other file as `flint-<name>.download`, so no tool loads or runs it by accident. It never overwrites a file; `-o <path>` writes exactly the path it names.
 
 ## Wiki
 
@@ -66,7 +66,7 @@ flint wiki append notes/agent-log -d "- 2026-10-23: migrated the cache"
 2. Write with that base: `flint issue update ENG-12 -F new.md --if-version 7` or `flint wiki put guides/deploy -F new.md --id <id> --base-revision 4`.
 3. On `error.code` `conflict`, `error.current` holds the current object. Apply your change to its `description` or `body` and retry with its `version` or `revision`, so the other edit survives.
 
-Status, priority, assignee, comments, `wiki append`, `--add-label` and `--remove-label` need no base, because the server applies them atomically; `-l` replaces all labels. `issue check` and `attach --inline` send the version or revision themselves. If `attach --inline` still ends in `conflict`, its files are already uploaded and listed in `attachments`: add their urls with the read-modify-write above for an issue, or with `wiki append` for a page, instead of rerunning it, which uploads them again. View the issue before rerunning `check`, because item numbers may have shifted.
+Status, priority, assignee, comments, `wiki append`, `--add-label` and `--remove-label` need no base, because the server applies them atomically; `-l` replaces all labels. `issue check` and `attach --inline` send the version or revision themselves. If `attach --inline` still ends in `conflict`, its files are uploaded and listed in `attachments`: add their urls yourself instead of uploading them again. View the issue before rerunning `check`, because item numbers may have shifted.
 
 ## More
 
@@ -78,9 +78,9 @@ flint issue create -t "Crash on save" -F report.md --jev      # Jev fills in a m
 flint issue triage ENG-12                                      # Jev sets the priority and adds labels
 ```
 
-Jev reads the title and description and picks a priority and labels only when it is confident; it never creates labels or removes them. `issue triage` changes the issue as Jev, so `issue activity` shows `Jev for @you`, and it fails with `jev_disabled` when the server has no Jev key. `issue create --jev` puts Jev's picks into the new issue as your own values; when Jev is off or fails, it warns on stderr and creates the issue without them.
+Jev reads the title and description and picks a priority and labels only when it is confident; it never creates labels or removes them. When the server has no Jev key, `issue triage` fails with `jev_disabled`, and `issue create --jev` warns on stderr and creates the issue without Jev's picks.
 
-`issue list` returns at most 1000 issues (50 with `--closed`; `--limit` up to 1000), listed by status with work in progress first. A cut list keeps the first issues of every status and prints `Showing 1-1000 of N issues` on stderr; page on with `--offset` or narrow the filters. The API sends the full count in the `X-Total-Count` header.
+`issue list` returns at most 1000 issues (50 with `--closed`; `--limit` up to 1000), listed by status with work in progress first. A cut list keeps the first issues of every status and prints `Showing 1-1000 of N issues` on stderr; page on with `--offset` or narrow the filters.
 
 A bulk update changes each issue on its own. If some fail, it exits 1 with `error.code` `bulk_failed`, `error.failed` (each `key`, `message` and API `response`) and a top-level `issues` listing those that changed; retry only the failed keys.
 

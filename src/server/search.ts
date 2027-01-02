@@ -52,7 +52,6 @@ type PageSummary = Omit<WikiPageHit, "score">;
 
 type PageRow = PageSummary & Partial<TextRank> & { distance?: number };
 
-// Text matches of both kinds share one order, from an exact key down to the full-text rank, so scores compare across issues and pages.
 const byText = (a: TextRank, b: TextRank) =>
   Number(b.exact) - Number(a.exact) ||
   Number(b.titleMatch) - Number(a.titleMatch) ||

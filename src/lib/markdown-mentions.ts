@@ -177,7 +177,6 @@ export const atomize = (
   return tr;
 };
 
-// Only a key the user is typing waits; loaded, replaced or read-only content converts at once, including a key at the initial caret.
 const typingCaret = (
   editor: Editor,
   transactions: readonly Transaction[],
@@ -195,7 +194,7 @@ const typingCaret = (
   return typed ? state.selection.head : null;
 };
 
-// Tiptap drops marks on inline atoms when it writes Markdown, so only unformatted keys and links become mentions. Mentions stay plain `KEY-N` and `[title](/doc/<id>)` in Markdown; the editor turns them into atoms, so the caret steps over a chip and Backspace removes it whole.
+// Tiptap drops marks on inline atoms when it writes Markdown, so only unformatted keys and links become mentions.
 export const Mentions = Extension.create<{ pattern: () => RegExp | null }>({
   addOptions: () => ({ pattern: () => null }),
   addProseMirrorPlugins() {

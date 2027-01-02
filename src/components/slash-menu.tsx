@@ -42,7 +42,6 @@ interface SlashItem {
 
 const mediaTypes = "image/*,video/*,audio/*";
 
-// The slash menu's groups, names and shortcuts, with Table and Divider listed too.
 const slashItems: SlashItem[] = [
   {
     group: 0,
