@@ -810,11 +810,23 @@ const workspaceFlows = async () => {
     const restricted = ok(
       looseStruct({
         id: Schema.String,
+        readOnly: Schema.Boolean,
         token: Schema.String,
         workspaces: Schema.Array(looseStruct({ slug: Schema.String })),
       }),
-      ["token", "create", `smoke-${run}`, "-w", slug, "-w", "acme"]
+      [
+        "token",
+        "create",
+        `smoke-${run}`,
+        "-w",
+        slug,
+        "-w",
+        "acme",
+        "--read-only",
+      ]
     );
+
+    assert.ok(restricted.readOnly);
 
     assert.deepEqual(
       restricted.workspaces.map((item) => item.slug).toSorted(),

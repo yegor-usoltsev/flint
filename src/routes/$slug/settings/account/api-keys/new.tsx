@@ -72,6 +72,7 @@ const NewApiKey = () => {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"all" | "selected">("all");
   const [selected, setSelected] = useState(() => new Set([workspace.slug]));
+  const [readOnly, setReadOnly] = useState(false);
   const chosen = workspaces.filter((item) => selected.has(item.slug));
   const missing = scope === "selected" && chosen.length === 0;
 
@@ -81,8 +82,12 @@ const NewApiKey = () => {
         client.tokens.create({
           payload:
             scope === "all"
-              ? { name }
-              : { name, workspaces: chosen.map((item) => item.slug) },
+              ? { name, readOnly }
+              : {
+                  name,
+                  readOnly,
+                  workspaces: chosen.map((item) => item.slug),
+                },
         })
       ),
     onSuccess: async () => {
@@ -200,6 +205,31 @@ const NewApiKey = () => {
                     Choose at least one workspace.
                   </p>
                 ) : null}
+              </fieldset>
+              <fieldset className="flex flex-col gap-3">
+                <legend className="mb-1 flex flex-col gap-0.5">
+                  <span className="font-medium">Permissions</span>
+                  <span className="text-muted-foreground">
+                    Limit what the key can do there
+                  </span>
+                </legend>
+                <RadioGroup
+                  onValueChange={(value) => {
+                    setReadOnly(value === "read");
+                  }}
+                  value={readOnly ? "read" : "write"}
+                >
+                  {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- RadioGroupItem renders the radio inside this label. */}
+                  <label className="flex items-center gap-2">
+                    <RadioGroupItem value="write" />
+                    Read and write
+                  </label>
+                  {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- RadioGroupItem renders the radio inside this label. */}
+                  <label className="flex items-center gap-2">
+                    <RadioGroupItem value="read" />
+                    Read only
+                  </label>
+                </RadioGroup>
               </fieldset>
               {create.isError ? (
                 <FieldError>{create.error.message}</FieldError>

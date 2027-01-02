@@ -133,8 +133,14 @@ const setup = async () => {
     workspace: "globex",
   });
 
+  const aliceReadOnly = await createToken(alice, {
+    name: "read only",
+    readOnly: true,
+  });
+
   return {
     aliceGlobex: `Bearer ${aliceGlobex.token}`,
+    aliceReadOnly: `Bearer ${aliceReadOnly.token}`,
     ids: {
       attachmentId: attachment.id,
       commentId: comment.id,
@@ -436,4 +442,33 @@ test("the same reads succeed for an admin of the workspace", async () => {
   );
 
   expect(answers.filter(({ status }) => status !== 200)).toEqual([]);
+});
+
+test("a read-only token reads everything its owner can and changes nothing", async () => {
+  const { aliceReadOnly, ids } = await setup();
+  const before = await snapshot();
+
+  const calls: [string, Call][] = [
+    ...allCalls(ids).filter(
+      ([endpoint]) => endpoint !== "GET /api/v1/workspaces/:slug/stream"
+    ),
+    [
+      "POST /api/v1/workspaces",
+      { body: { name: "New", slug: "new-co" }, path: "/api/v1/workspaces" },
+    ],
+  ];
+
+  const answers = await Promise.all(
+    calls.map(
+      async ([endpoint, call]) => await send(aliceReadOnly, endpoint, call)
+    )
+  );
+
+  expect(
+    answers.filter(
+      ({ endpoint, status }) =>
+        status !== (endpoint.startsWith("GET ") ? 200 : 403)
+    )
+  ).toEqual([]);
+  expect(await snapshot()).toEqual(before);
 });
