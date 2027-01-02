@@ -4,6 +4,10 @@ import { Config } from "~/server/config";
 import { Embeddings } from "~/server/integrations/openrouter";
 import { sweepStorage } from "~/server/storage/sweep";
 import { purgeTrash } from "~/server/trash";
+import {
+  purgeDeliveries,
+  WebhookDeliveriesLayer,
+} from "~/server/webhooks/deliver";
 
 const nextRun = (expression: string, from: number) => {
   try {
@@ -81,7 +85,14 @@ export const JobsLayer = Layer.unwrap(
         "FLINT_TRASH_PURGE_CRON",
         config.trashPurgeCron,
         purgeTrash()
-      )
+      ),
+      cronJob(
+        "Webhook log purge",
+        "FLINT_TRASH_PURGE_CRON",
+        config.trashPurgeCron,
+        purgeDeliveries()
+      ),
+      WebhookDeliveriesLayer
     )
   )
 );

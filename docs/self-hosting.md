@@ -79,6 +79,7 @@ FLINT_APP_URL=https://flint.example.com bun run gitea:external-tracker acme alic
 | `TYPESAFE_API_KEY` | empty | Turns on Jev, which suggests an issue's priority and labels on request; the issue's title and description, the project and the workspace's label names go to TypeSafe |
 | `FLINT_UPLOADS_PER_USER` | `4` | Uploads an account can run at once; more answer 429 |
 | `FLINT_STREAMS_PER_USER` | `20` | Live-update streams an account can hold open; more answer 429 |
+| `FLINT_WEBHOOK_PRIVATE_ORIGINS` | empty | Origins separated by commas, such as `http://automation.internal:8080`, that [webhooks](webhooks.md#addresses) may reach although they are private or do not use https |
 | `PORT` | `3000` | Listening port |
 
 Cron schedules use the container's time zone, UTC unless `TZ` is set. They take the syntax of `Bun.cron`: five fields (minute, hour, day of month, month, day of week; `7` and `SUN` both mean Sunday) or a nickname such as `@daily`, `@weekly` or `@hourly`; a six-field form with seconds is rejected. A schedule that does not parse, or never fires (`0 0 31 2 *`), stops startup and names its variable. After setting `OPENROUTER_API_KEY` or changing the model, embed existing content once with `docker exec flint bun dist/embeddings-backfill.js`. Semantic ranking is exact, so its cost grows with a workspace's content.

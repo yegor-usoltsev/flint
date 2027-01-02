@@ -19,6 +19,8 @@ import type {
   ProjectDetail,
   ProjectSummary,
   StatusCount,
+  Webhook,
+  WebhookDelivery,
 } from "~/lib/api-types";
 import { filterKeys, isFiltered } from "~/lib/issue-view";
 import type { IssueSearch } from "~/lib/issue-view";
@@ -48,6 +50,23 @@ export const projectQuery = (key: string) =>
     queryFn: async (): Promise<ProjectDetail> =>
       await flint((client) => client.projects.get({ params: { key } })),
     queryKey: ["projects", key],
+  });
+
+export const webhooksQuery = (key: string) =>
+  queryOptions({
+    queryFn: async (): Promise<Webhook[]> =>
+      await flint((client) => client.webhooks.list({ params: { key } })),
+    queryKey: ["projects", key, "webhooks"],
+  });
+
+export const webhookDeliveriesQuery = (webhookId: string) =>
+  queryOptions({
+    queryFn: async (): Promise<WebhookDelivery[]> =>
+      await flint((client) =>
+        client.webhooks.deliveries({ params: { webhookId } })
+      ),
+    queryKey: ["webhooks", webhookId, "deliveries"],
+    refetchInterval: 5000,
   });
 
 export const membersQuery = (slug: string) =>

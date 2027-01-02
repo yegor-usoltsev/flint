@@ -12,6 +12,7 @@ Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in; th
 - Record the key of an object with `ObjectDeletions.intend` before you put it into S3 and never use a key twice. The sweep never lists the bucket, so an unrecorded object stays until someone runs `bun run storage:orphans`.
 - Bun SQL encodes `${value}::jsonb` itself: pass the raw value. Pass arrays as `sql.array(ids, "uuid")`.
 - Users see fixed messages for failures of Gitea, OpenRouter and Jev, never the host, status or text of the answer. A column that keeps error text stores `redactText(...)`.
+- Any user can become a workspace admin and choose where webhooks go, so request these URLs only through `src/server/webhooks/deliver.ts`: it connects only to addresses it has checked, follows no redirects and keeps nothing of the answer but its status.
 - Endpoint functions use `Effect.fn`, so error logs name them; helpers that run on every request use the cheaper `Effect.fnUntraced`.
 - Most of what models remember about Effect is v3. Look an API up in `node_modules/effect/dist/*.d.ts` before you use it.
 

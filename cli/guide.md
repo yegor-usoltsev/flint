@@ -86,4 +86,6 @@ A bulk update changes each issue on its own. If some fail, it exits 1 with `erro
 
 In Markdown, a bare `ENG-12` shows as an issue chip, and `[Title](/doc/<page id>)` links a page across moves. Deleted issues and pages stay in the trash for 30 days by default: `flint trash list`, then `flint trash restore <KEY or page id>`. Deleted workspaces, projects, labels and attachments are gone at once. A new token is shown once and, without `-w`, reaches all your workspaces.
 
+`flint webhook create ENG https://example.com/hook` (workspace admins only) sends a signed request for each new issue, status or label change and comment in the project and prints the `secret` once; `flint webhook log <id>` shows the last deliveries and why one failed.
+
 `flint --help` lists every command and `flint <group> <command> --help` its flags. `flint api <METHOD> <path>` calls any `/api/v1` endpoint: `-f key=value` sends a string, `-F key=value` (not a file here) a number, boolean or null, and `--input file.json` a whole body.

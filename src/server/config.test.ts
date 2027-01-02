@@ -58,6 +58,7 @@ test("defaults apply when optional variables are absent", () => {
     trashRetentionDays: 30,
     typesafeApiKey: "",
     uploadsPerUser: 4,
+    webhookPrivateOrigins: [],
   });
 });
 
@@ -162,6 +163,23 @@ test("numbers must be whole and positive", () => {
   expect(problems({ FLINT_STREAMS_PER_USER: "-1" })).toEqual([
     "FLINT_STREAMS_PER_USER: must be a whole number",
   ]);
+});
+
+test("FLINT_WEBHOOK_PRIVATE_ORIGINS takes origins and drops their paths", () => {
+  const origins = parse({
+    FLINT_WEBHOOK_PRIVATE_ORIGINS:
+      "http://hooks.test:8080/, https://N8N.test/x,",
+  });
+
+  expect(
+    origins._tag === "Success" ? origins.success.webhookPrivateOrigins : []
+  ).toEqual(["http://hooks.test:8080", "https://n8n.test"]);
+
+  for (const value of ["hooks.test:8080", "*", "mailto:hooks@example.test"]) {
+    expect(problems({ FLINT_WEBHOOK_PRIVATE_ORIGINS: value })).toEqual([
+      `FLINT_WEBHOOK_PRIVATE_ORIGINS: must list origins such as https://hooks.example.com, got "${value}"`,
+    ]);
+  }
 });
 
 test("FLINT_INSTANCE_ADMINS takes Gitea usernames and refuses anything else, a lone @ included", () => {

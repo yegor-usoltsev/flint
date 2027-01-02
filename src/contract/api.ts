@@ -14,6 +14,7 @@ import { SearchApi } from "~/contract/search";
 import { TokensApi } from "~/contract/tokens";
 import { TrashApi } from "~/contract/trash";
 import { TriageApi } from "~/contract/triage";
+import { WebhooksApi } from "~/contract/webhooks";
 import { WikiApi } from "~/contract/wiki";
 import { WorkspacesApi } from "~/contract/workspaces";
 
@@ -31,6 +32,7 @@ export class FlintApi extends HttpApi.make("flint")
   .add(TokensApi)
   .add(TrashApi)
   .add(TriageApi)
+  .add(WebhooksApi)
   .add(WikiApi)
   .add(WorkspacesApi)
   .middleware(Authentication)

@@ -21,6 +21,7 @@ import { startServerRuntime } from "~/server/server-runtime";
 import { TokensHandlers } from "~/server/tokens";
 import { TrashHandlers } from "~/server/trash";
 import { TriageHandlers } from "~/server/triage";
+import { WebhooksHandlers } from "~/server/webhooks/http";
 import { WikiHandlers } from "~/server/wiki/http";
 import { WorkspacesHandlers } from "~/server/workspaces";
 
@@ -73,6 +74,7 @@ const ApiRoutes = Layer.mergeAll(
       TokensHandlers,
       TrashHandlers,
       TriageHandlers,
+      WebhooksHandlers,
       WikiHandlers,
       WorkspacesHandlers
     )

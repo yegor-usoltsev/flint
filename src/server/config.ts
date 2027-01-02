@@ -97,11 +97,14 @@ const wholeNumber = (minimum: number, message: string) =>
 
 const Positive = wholeNumber(1, "must be at least 1");
 
-const parseUsernames = (value: string) => {
-  const entries = value
+const listed = (value: string) =>
+  value
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
+
+const parseUsernames = (value: string) => {
+  const entries = listed(value);
 
   if (value.trim() !== "" && entries.length === 0) {
     return "has no usernames; leave it empty to keep the first-user bootstrap";
@@ -139,6 +142,33 @@ const Usernames = Schema.String.pipe(
   )
 );
 
+const originOf = (value: string) => {
+  const url = URL.parse(value);
+
+  return url !== null && /^https?:$/u.test(url.protocol) ? url.origin : null;
+};
+
+const Origins = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value: string) => {
+      const invalid = listed(value).find((entry) => originOf(entry) === null);
+
+      return (
+        invalid === undefined ||
+        `must list origins such as https://hooks.example.com, got ${JSON.stringify(invalid)}`
+      );
+    })
+  ),
+  Schema.decodeTo(
+    Schema.Array(Schema.String),
+    SchemaTransformation.transform({
+      decode: (value: string): readonly string[] =>
+        listed(value).map((entry) => originOf(entry) ?? entry),
+      encode: (origins: readonly string[]) => origins.join(","),
+    })
+  )
+);
+
 const withDefault = <S extends Schema.Top & { readonly Encoded: string }>(
   schema: S,
   fallback: string
@@ -163,6 +193,7 @@ export const EnvSchema = Schema.Struct({
   FLINT_TRASH_PURGE_CRON: withDefault(Cron, "0 0 * * *"),
   FLINT_TRASH_RETENTION_DAYS: withDefault(Positive, "30"),
   FLINT_UPLOADS_PER_USER: withDefault(Positive, "4"),
+  FLINT_WEBHOOK_PRIVATE_ORIGINS: withDefault(Origins, ""),
   GITEA_CLIENT_ID: Required,
   GITEA_CLIENT_SECRET: Required,
   GITEA_PUBLIC_URL: Url,
@@ -213,6 +244,7 @@ const toConfig = (env: typeof EnvSchema.Type) => ({
   trashRetentionDays: env.FLINT_TRASH_RETENTION_DAYS,
   typesafeApiKey: env.TYPESAFE_API_KEY,
   uploadsPerUser: env.FLINT_UPLOADS_PER_USER,
+  webhookPrivateOrigins: env.FLINT_WEBHOOK_PRIVATE_ORIGINS,
 });
 
 export type AppConfig = ReturnType<typeof toConfig>;

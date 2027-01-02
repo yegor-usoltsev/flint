@@ -59,6 +59,16 @@ import {
   purgeTrash as purgeTrashEffect,
 } from "~/server/trash";
 import { triage as triageEffect } from "~/server/triage";
+import {
+  deliverDue as deliverDueEffect,
+  purgeDeliveries as purgeDeliveriesEffect,
+} from "~/server/webhooks/deliver";
+import {
+  createWebhook as createWebhookEffect,
+  deleteWebhook as deleteWebhookEffect,
+  listDeliveries as listDeliveriesEffect,
+  listWebhooks as listWebhooksEffect,
+} from "~/server/webhooks/http";
 import { movePage as movePageEffect } from "~/server/wiki/move";
 import {
   getPage as getPageEffect,
@@ -134,6 +144,13 @@ export const deleteLabel = promised(deleteLabelEffect);
 
 export const createToken = promised(createTokenEffect);
 export const revokeToken = promised(revokeTokenEffect);
+
+export const createWebhook = promised(createWebhookEffect);
+export const deleteWebhook = promised(deleteWebhookEffect);
+export const listDeliveries = promised(listDeliveriesEffect);
+export const listWebhooks = promised(listWebhooksEffect);
+export const deliverDue = promised(deliverDueEffect);
+export const purgeDeliveries = promised(purgeDeliveriesEffect);
 
 export const updatePresence = promised(updatePresenceEffect);
 export const listPresence = promised(listPresenceEffect);

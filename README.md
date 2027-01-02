@@ -22,6 +22,7 @@ Flint is a self-hosted issue tracker and Markdown wiki for teams on [Gitea](http
 - **Wiki:** nested pages with revision history, Mermaid diagrams and issue links, listed in a tree you can fold and filter.
 - **Search:** full text, plus optional semantic search through an embeddings API.
 - **Live:** edits and comments reach every open tab. A teammate's comment waits behind a pill while you are writing a reply or reading further up, a notice says when their change moves an issue out of your view, the header shows when the connection drops and Flint reconnects, and avatars in the issue and project headers show who else has them open.
+- **Webhooks:** a project sends [signed requests](docs/webhooks.md) to your scripts and automations when an issue is created, its status or labels change, or someone comments.
 - **Phone to 4K:** every page fits a 393 px phone, and wide screens put the list next to the full issue layout and give wiki diagrams and tables more room.
 
 ## Quick start

@@ -21,6 +21,7 @@ import {
   createIssue,
   createProject,
   createToken,
+  createWebhook,
   createWorkspace,
   deleteIssue,
   deletePage,
@@ -128,6 +129,10 @@ const setup = async () => {
 
   const rootToken = await createToken(root, { name: "root" });
 
+  const webhook = await createWebhook(root, "ENG", {
+    url: "https://1.1.1.1/hook",
+  });
+
   const aliceGlobex = await createToken(alice, {
     name: "globex only",
     workspace: "globex",
@@ -144,6 +149,7 @@ const setup = async () => {
       pageId: page.id,
       tokenId: rootToken.id,
       trashedKey: trashed.key,
+      webhookId: webhook.id,
     },
     alice: await sessionCookieFor(alice.userId),
     mallory: await sessionCookieFor(mallory.userId),
@@ -163,6 +169,7 @@ const contractCalls = (
   const token = `/api/v1/me/tokens/${ids.tokenId}`;
   const comment = `/api/v1/comments/${ids.commentId}`;
   const page = `/api/v1/wiki/${ids.pageId}`;
+  const webhook = `/api/v1/webhooks/${ids.webhookId}`;
   const wikiPath = `${workspace}/wiki/plans`;
 
   return {
@@ -275,6 +282,15 @@ const contractCalls = (
     "DELETE /api/v1/trash/wiki/:pageId": {
       path: `/api/v1/trash/wiki/${ids.oldPageId}`,
     },
+    "GET /api/v1/projects/:key/webhooks": { path: `${project}/webhooks` },
+    "POST /api/v1/projects/:key/webhooks": {
+      body: { url: "https://1.1.1.1/spam" },
+      path: `${project}/webhooks`,
+    },
+    "DELETE /api/v1/webhooks/:webhookId": { path: webhook },
+    "GET /api/v1/webhooks/:webhookId/deliveries": {
+      path: `${webhook}/deliveries`,
+    },
     "GET /api/v1/workspaces/:slug/wiki": { path: `${workspace}/wiki` },
     "DELETE /api/v1/workspaces/:slug/wiki/:path": { path: wikiPath },
     "GET /api/v1/workspaces/:slug/wiki/:path": { path: wikiPath },
@@ -353,6 +369,8 @@ const tables = [
   "issue_labels",
   "issues",
   "labels",
+  "project_webhook_deliveries",
+  "project_webhooks",
   "projects",
   "wiki_pages",
   "wiki_revisions",
@@ -415,6 +433,7 @@ test("every contract endpoint has an outsider scenario", () => {
     pageId: "",
     tokenId: "",
     trashedKey: "",
+    webhookId: "",
   };
 
   expect([...Object.keys(contractCalls(ids)), ...unscoped].toSorted()).toEqual(
