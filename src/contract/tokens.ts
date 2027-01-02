@@ -16,6 +16,7 @@ export const ApiTokenSchema = Schema.Struct({
   lastUsedAt: Schema.NullOr(TimestampSchema),
   name: Schema.String,
   prefix: Schema.String,
+  readOnly: Schema.Boolean,
   workspaces: Schema.NullOr(list(WorkspaceRefSchema)),
 });
 
@@ -28,6 +29,9 @@ const WorkspaceSlugSchema = requiredText("A workspace", 100);
 
 export const CreateTokenSchema = Schema.Struct({
   name: requiredKey("Name", requiredText("Name", 100)),
+  readOnly: Schema.optionalKey(
+    Schema.Boolean.annotate({ message: "readOnly must be true or false" })
+  ),
   workspace: Schema.optionalKey(WorkspaceSlugSchema),
   workspaces: Schema.optionalKey(
     Schema.Array(WorkspaceSlugSchema).pipe(

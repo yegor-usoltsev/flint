@@ -4,6 +4,7 @@ import { HttpApiMiddleware } from "effect/http-api";
 import { errors } from "~/contract/errors";
 
 export interface Actor {
+  readonly readOnly?: boolean;
   readonly sessionId?: string;
   readonly tokenId?: string;
   readonly userId: string;

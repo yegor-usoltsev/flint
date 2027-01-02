@@ -186,7 +186,8 @@ const TokenRows = () => {
           <code className="font-mono">{token.prefix}…</code> ·{" "}
           {token.workspaces?.map(({ name }) => name).join(", ") ??
             "All workspaces"}{" "}
-          · Created {formatDate(token.createdAt)} ·{" "}
+          · {token.readOnly ? "Read only · " : ""}Created{" "}
+          {formatDate(token.createdAt)} ·{" "}
           {token.lastUsedAt === null
             ? "Never used"
             : `Last used ${formatDate(token.lastUsedAt)}`}

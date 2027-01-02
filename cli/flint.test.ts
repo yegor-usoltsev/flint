@@ -1390,3 +1390,37 @@ test("an uploaded file carries the media type of its extension, as Node would no
     });
   });
 });
+
+test("token create passes --read-only, and token list shows it", async () => {
+  const token = {
+    createdAt: "2026-09-10T00:00:00.000Z",
+    id: "01980000-0000-7000-8000-000000000001",
+    lastUsedAt: null,
+    name: "reader",
+    prefix: "flint_abcdefgh",
+    readOnly: true,
+    workspaces: null,
+  };
+
+  stubApi({
+    "GET /me/tokens": () => Response.json([token]),
+    "POST /me/tokens": () =>
+      Response.json({ ...token, token: "flint_secret" }, { status: 201 }),
+  });
+
+  expect(await flint("token", "create", "reader", "--read-only")).toBe(0);
+  expect(requests).toEqual([
+    'POST /me/tokens {"name":"reader","readOnly":true}',
+  ]);
+
+  const { argv } = process;
+
+  process.argv = [...argv, "--human"];
+
+  try {
+    expect(await flint("token", "list")).toBe(0);
+    expect(printed.join("")).toMatch(/reader +all +read +never/u);
+  } finally {
+    process.argv = argv;
+  }
+});

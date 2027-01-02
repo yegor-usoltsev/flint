@@ -4,7 +4,7 @@
 
 ## Setup
 
-1. Run `flint whoami`. On `not_logged_in`, ask the user to create an API token under Settings → API keys, ideally limited to the workspaces the task needs, and to run `flint login --url <url>` in their own terminal. Login refuses `http://` except on localhost, because the token would travel unencrypted; `--insecure` allows it on a trusted network. Never put a token in a command you run, since other processes can read command lines. `FLINT_URL` and `FLINT_TOKEN` override the stored login.
+1. Run `flint whoami`. On `not_logged_in`, ask the user to create an API token under Settings → API keys, ideally limited to the workspaces the task needs and read-only when it changes nothing, and to run `flint login --url <url>` in their own terminal. Login refuses `http://` except on localhost, because the token would travel unencrypted; `--insecure` allows it on a trusted network. Never put a token in a command you run, since other processes can read command lines. `FLINT_URL` and `FLINT_TOKEN` override the stored login.
 2. Once the user picks a repository's project, run `flint link -w <workspace> -p <KEY>` there. The `.flint.json` it writes saves `-w` and `-p` on later commands.
 
 ## Output and errors
@@ -84,6 +84,6 @@ Jev reads the title and description and picks a priority and labels only when it
 
 A bulk update changes each issue on its own. If some fail, it exits 1 with `error.code` `bulk_failed`, `error.failed` (each `key`, `message` and API `response`) and a top-level `issues` listing those that changed; retry only the failed keys.
 
-In Markdown, a bare `ENG-12` shows as an issue chip, and `[Title](/doc/<page id>)` links a page across moves. Deleted issues and pages stay in the trash for 30 days by default: `flint trash list`, then `flint trash restore <KEY or page id>`. Deleted workspaces, projects, labels and attachments are gone at once. A new token is shown once and, without `-w`, reaches all your workspaces.
+In Markdown, a bare `ENG-12` shows as an issue chip, and `[Title](/doc/<page id>)` links a page across moves. Deleted issues and pages stay in the trash for 30 days by default: `flint trash list`, then `flint trash restore <KEY or page id>`. Deleted workspaces, projects, labels and attachments are gone at once. A new token is shown once and, without `-w`, reaches all your workspaces; with `--read-only` every change answers `forbidden`.
 
 `flint --help` lists every command and `flint <group> <command> --help` its flags. `flint api <METHOD> <path>` calls any `/api/v1` endpoint: `-f key=value` sends a string, `-F key=value` (not a file here) a number, boolean or null, and `--input file.json` a whole body.

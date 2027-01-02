@@ -10,6 +10,7 @@ import { Authentication, CurrentActor } from "~/contract/auth";
 import type { Actor } from "~/contract/auth";
 import {
   Conflict,
+  forbidden,
   Forbidden,
   Internal,
   InvalidRequest,
@@ -28,7 +29,7 @@ export const maxJsonBytes = 4 * 1024 * 1024;
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const sessionCookie = "flint_session";
 
-const unauthorized = (message: string) =>
+export const unauthorized = (message: string) =>
   new Unauthorized({ code: "unauthorized", message });
 
 const isSameOrigin = (
@@ -44,13 +45,14 @@ const isSameOrigin = (
 
 interface TokenRow {
   id: string;
+  readOnly: boolean;
   restricted: boolean;
   stale: boolean;
   userId: string;
   workspaceIds: string[];
 }
 
-const tokenActor = Effect.fnUntraced(function* (header: string) {
+export const tokenActor = Effect.fnUntraced(function* (header: string) {
   const db = yield* Db;
   const token = /^Bearer\s+(?<token>\S+)$/iu.exec(header)?.groups?.["token"];
 
@@ -59,6 +61,7 @@ const tokenActor = Effect.fnUntraced(function* (header: string) {
       ? []
       : yield* db<TokenRow>`
           select t.id, t.user_id as "userId", t.restricted,
+            t.read_only as "readOnly",
             (t.last_used_at is null
               or t.last_used_at < now() - interval '1 minute') as stale,
             array(
@@ -81,13 +84,15 @@ const tokenActor = Effect.fnUntraced(function* (header: string) {
     `;
   }
 
+  const actor = {
+    readOnly: row.readOnly,
+    tokenId: row.id,
+    userId: row.userId,
+  };
+
   return row.restricted
-    ? {
-        tokenId: row.id,
-        userId: row.userId,
-        workspaceIds: [...row.workspaceIds],
-      }
-    : { tokenId: row.id, userId: row.userId };
+    ? { ...actor, workspaceIds: [...row.workspaceIds] }
+    : actor;
 });
 
 const sessionActor = Effect.fnUntraced(function* (
@@ -237,10 +242,16 @@ export const AuthenticationLive = Layer.effect(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        const actor = yield* authenticate(request).pipe(
+        const actor: Actor = yield* authenticate(request).pipe(
           Effect.provideContext(context),
           Effect.catchTag("SqlError", (error) => Effect.die(error))
         );
+
+        const safe = safeMethods.has(request.method);
+
+        if (!safe && actor.readOnly === true) {
+          return yield* forbidden("This API token can only read");
+        }
 
         const handled = httpEffect.pipe(
           Effect.provideService(CurrentActor, actor),
@@ -250,7 +261,7 @@ export const AuthenticationLive = Layer.effect(
           )
         );
 
-        const response = yield* safeMethods.has(request.method)
+        const response = yield* safe
           ? handled
           : Effect.uninterruptible(handled);
 

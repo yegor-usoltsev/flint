@@ -654,11 +654,12 @@ const registerTokens = (program: Command) => {
           result: tokens,
           text: () =>
             table([
-              ["ID", "NAME", "WORKSPACES", "LAST USED"],
+              ["ID", "NAME", "WORKSPACES", "ACCESS", "LAST USED"],
               ...tokens.map((item) => [
                 item.id,
                 item.name,
                 tokenScope(item),
+                item.readOnly ? "read" : "write",
                 item.lastUsedAt === null ? "never" : localTime(item.lastUsedAt),
               ]),
             ]),
@@ -675,20 +676,30 @@ const registerTokens = (program: Command) => {
       "restrict the token to a workspace (repeat for several)",
       collect
     )
+    .option("--read-only", "refuse every change made with the token")
     .action(
-      action(async (name: string, options: { workspace?: string[] }) => {
-        const created = await flint(await readConfig(), (client) =>
-          client.tokens.create({
-            payload: present({ name, workspaces: options.workspace }),
-          })
-        );
+      action(
+        async (
+          name: string,
+          options: { readOnly?: true; workspace?: string[] }
+        ) => {
+          const created = await flint(await readConfig(), (client) =>
+            client.tokens.create({
+              payload: present({
+                name,
+                readOnly: options.readOnly,
+                workspaces: options.workspace,
+              }),
+            })
+          );
 
-        return {
-          result: created,
-          text: () =>
-            `${created.token}\nStore it now: Flint shows a token only once.`,
-        };
-      })
+          return {
+            result: created,
+            text: () =>
+              `${created.token}\nStore it now: Flint shows a token only once.`,
+          };
+        }
+      )
     );
 
   token

@@ -5,6 +5,7 @@ Issue tracker and Markdown wiki on TanStack Start and Bun with Gitea sign-in; th
 ## Server
 
 - Every product feature is an endpoint of the contract in `src/contract/`, which the server, the browser and the CLI share. The compiler and the tests ask for the parts of a new endpoint, except for its CLI command and `cli/guide.md`, which `flint skill` prints for agents.
+- The MCP tools in `src/server/mcp/` call the same functions as the endpoints and take names instead of ids. Every tool costs the agent context, so offer only what agents without the CLI need often.
 - What lies outside the caller's workspaces answers 404, never 403, so its existence does not leak: look objects up with `src/server/access.ts`.
 - Take the database as `const db = yield* Db` inside the effect that queries, so the query joins the open transaction.
 - Inside a transaction never call a service that has its own `Db`, such as `ObjectDeletions`: once such transactions hold every connection of the pool, they wait for each other forever.

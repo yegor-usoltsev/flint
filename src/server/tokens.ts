@@ -13,7 +13,8 @@ import { Realtime } from "~/server/realtime/hub";
 import { hashToken, newSecret } from "~/server/secrets";
 
 const tokenColumns = sql`
-  t.id, t.name, t.prefix, t.created_at as "createdAt",
+  t.id, t.name, t.prefix, t.read_only as "readOnly",
+  t.created_at as "createdAt",
   t.last_used_at as "lastUsedAt",
   case when t.restricted then coalesce((
     select json_agg(
@@ -55,7 +56,7 @@ const selectToken = Effect.fn("selectToken")(function* (id: string) {
 
 export const createToken = Effect.fn("createToken")(function* (
   actor: Actor,
-  { name, workspace, workspaces }: CreateToken
+  { name, readOnly = false, workspace, workspaces }: CreateToken
 ) {
   const slugs = workspaces ?? (workspace === undefined ? null : [workspace]);
 
@@ -82,9 +83,11 @@ export const createToken = Effect.fn("createToken")(function* (
       const db = yield* Db;
 
       yield* db`
-        insert into api_tokens (id, user_id, restricted, name, token_hash, prefix)
+        insert into api_tokens (
+          id, user_id, restricted, read_only, name, token_hash, prefix
+        )
         values (
-          ${id}, ${actor.userId}, ${scope !== null}, ${name},
+          ${id}, ${actor.userId}, ${scope !== null}, ${readOnly}, ${name},
           ${hashToken(token)}, ${token.slice(0, 14)}
         )
       `;
