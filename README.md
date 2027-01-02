@@ -56,6 +56,15 @@ alice/ENG-5-format-prices-for-the-customer-s-locale
 
 `npx skills add yegor-usoltsev/flint` teaches a coding agent to use it. More in [cli/README.md](cli/README.md).
 
+Agents that cannot run the CLI connect to the MCP server at `/api/mcp` (Streamable HTTP) with an API key. Claude Code reads the key from the variable `FLINT_TOKEN` after:
+
+```sh
+claude mcp add --transport http flint https://flint.example.com/api/mcp \
+  --header 'Authorization: Bearer ${FLINT_TOKEN}'
+```
+
+Its tools list, search and read issues and wiki pages, create and update issues, comment, and write pages. A read-only key offers only those that read. Files, deletions and settings need the CLI.
+
 ## Limitations
 
 - **Gitea only**, and every workspace member sees links from every repository on the instance, private ones included.

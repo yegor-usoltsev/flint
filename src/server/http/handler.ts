@@ -10,6 +10,7 @@ import { AuthenticationLive } from "~/server/http/auth";
 import { finishResponse } from "~/server/http/compress";
 import { IssuesHandlers } from "~/server/issues/http";
 import { LabelsHandlers } from "~/server/labels";
+import { McpRoutes } from "~/server/mcp/http";
 import { MeHandlers } from "~/server/me";
 import { MembersHandlers } from "~/server/members";
 import { ProjectsHandlers } from "~/server/projects";
@@ -56,6 +57,7 @@ const unmatched = HttpRouter.add("*", "/*", (request) =>
 
 const ApiRoutes = Layer.mergeAll(
   HttpApiBuilder.layer(FlintApi),
+  McpRoutes,
   unmatched
 ).pipe(
   Layer.provide(

@@ -8,6 +8,7 @@ import { handleApi } from "~/server/http/handler";
 import { healthResponse } from "~/server/http/health";
 import { failureResponse, methodNotAllowed } from "~/server/http/respond";
 import { receiveGiteaWebhook } from "~/server/integrations/gitea-webhook/receive";
+import { mcpPath } from "~/server/mcp/http";
 import type { ServerServices } from "~/server/runtime";
 import { startServerRuntime } from "~/server/server-runtime";
 
@@ -112,7 +113,9 @@ const answer = async (
 };
 
 const isContractPath = (pathname: string) =>
-  pathname === "/api/v1" || pathname.startsWith("/api/v1/");
+  pathname === "/api/v1" ||
+  pathname.startsWith("/api/v1/") ||
+  pathname === mcpPath;
 
 export const handleServer = async (
   request: Request
