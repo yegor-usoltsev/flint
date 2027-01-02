@@ -1447,11 +1447,11 @@ const PageEditor = ({
     write: write("body"),
   });
 
-  const statuses = [title.status, body.status];
+  const statuses = new Set<string>([title.status, body.status]);
 
   const status =
     ["error", "saving", "pending", "conflict"].find((value) =>
-      statuses.some((item) => item === value)
+      statuses.has(value)
     ) ?? "saved";
 
   const save = () => {
