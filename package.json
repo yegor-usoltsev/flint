@@ -94,7 +94,7 @@
     "tailwindcss": "4.3.5",
     "tw-animate-css": "1.5.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "ultracite": "8.4.2",
+    "ultracite": "8.4.3",
     "vite": "8.4.6"
   }
 }
